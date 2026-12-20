@@ -39,7 +39,7 @@ import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
  * already-on-disk candidate is returned, or empty when none exists. A missing
  * placeholder file is never returned as a playable match.
  */
-public final class CompositeTrackLibrary implements TrackLibraryPort {
+public final class CompositeTrackLibrary implements TrackLibraryPort, AutoCloseable {
 
     static final Path PLACEHOLDER_ROOT = Path.of("aimbient-catalog-placeholder");
 
@@ -90,6 +90,74 @@ public final class CompositeTrackLibrary implements TrackLibraryPort {
         freePack.start();
         session.start();
         refreshLocalDigests();
+    }
+
+    /**
+     * True when a local, free-pack, or session file can play without a download.
+     *
+     * @return whether an on-disk playable track exists
+     */
+    public synchronized boolean hasOnDiskPlayable() {
+        for (LibraryTrack track : local.indexedTracks()) {
+            if (usableOnDisk(track)) {
+                return true;
+            }
+        }
+        for (LibraryTrack track : freePack.playableTracks()) {
+            if (usableOnDisk(track) && !unplayable.contains(track.id())) {
+                return true;
+            }
+        }
+        for (LibraryTrack track : session.playableTracks()) {
+            if (usableOnDisk(track) && !unplayable.contains(track.id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True when a catalog candidate can still be downloaded this session.
+     *
+     * @return whether remote catalog entries remain
+     */
+    public synchronized boolean hasCatalogCandidates() {
+        for (CatalogCandidate candidate : catalog.values()) {
+            String id = candidate.entry.trackId();
+            if (!unplayable.contains(id)
+                    && !freePack.isUnplayable(id)
+                    && !session.isUnplayable(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Persists the free-pack index and drops session-only Library Pass files.
+     */
+    public synchronized void endSession() {
+        for (CompletableFuture<Optional<LibraryTrack>> future : inFlight.values()) {
+            future.cancel(true);
+        }
+        inFlight.clear();
+        freePack.endSession();
+        session.endSession();
+        local.endSession();
+    }
+
+    /**
+     * Restarts caches after a world join. Local scanners restart with the library.
+     */
+    public synchronized void startSession() {
+        local.start();
+        start();
+    }
+
+    @Override
+    public void close() {
+        endSession();
+        local.close();
     }
 
     /**

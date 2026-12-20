@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -43,6 +44,8 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
 
     private volatile boolean sessionUnavailable;
     private volatile boolean closed;
+    private volatile Consumer<String> finishedListener = requestId -> {
+    };
 
     /**
      * Production port.
@@ -66,6 +69,17 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         this.library = library;
     }
 
+    /**
+     * Listener invoked when a generate request finishes or is cancelled.
+     * The budget gate uses this because it does not complete itself.
+     *
+     * @param finishedListener callback, or null to clear
+     */
+    public void setFinishedListener(Consumer<String> finishedListener) {
+        this.finishedListener = finishedListener == null ? requestId -> {
+        } : finishedListener;
+    }
+
     @Override
     public GenerationAvailability availability() {
         if (closed || apiKey.isBlank() || sessionUnavailable) {
@@ -77,9 +91,11 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     @Override
     public void requestAsync(TrackRequest request, String requestId) {
         if (closed || request == null || requestId == null || requestId.isBlank()) {
+            notifyFinished(requestId);
             return;
         }
         if (availability() != GenerationAvailability.AVAILABLE) {
+            notifyFinished(requestId);
             return;
         }
         String prompt = ContextPromptBuilder.build(request);
@@ -114,6 +130,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         if (future != null) {
             future.cancel(true);
         }
+        notifyFinished(requestId);
     }
 
     /**
@@ -140,8 +157,12 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     @Override
     public void close() {
         closed = true;
-        for (CompletableFuture<?> future : inFlight.values()) {
-            future.cancel(true);
+        for (String requestId : inFlight.keySet().toArray(String[]::new)) {
+            CompletableFuture<?> future = inFlight.remove(requestId);
+            if (future != null) {
+                future.cancel(true);
+            }
+            notifyFinished(requestId);
         }
         inFlight.clear();
     }
@@ -192,5 +213,17 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     private void complete(String requestId, CompletableFuture<Void> completion) {
         inFlight.remove(requestId, completion);
         completion.complete(null);
+        notifyFinished(requestId);
+    }
+
+    private void notifyFinished(String requestId) {
+        if (requestId == null || requestId.isBlank()) {
+            return;
+        }
+        try {
+            finishedListener.accept(requestId);
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Stability generation finished listener failed: {}", ex.getMessage());
+        }
     }
 }

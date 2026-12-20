@@ -123,6 +123,16 @@ public class FoundationLayerTest {
             .because("Prompt builder must stay pure Java");
 
     @ArchTest
+    static final ArchRule generation_should_stay_free_of_minecraft_forge_mojang_and_lwjgl = noClasses()
+            .that().resideInAPackage("..generation..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "net.minecraft..",
+                    "net.minecraftforge..",
+                    "com.mojang..",
+                    "org.lwjgl..")
+            .because("Generation gate and last-select signal must stay pure Java");
+
+    @ArchTest
     static final ArchRule event_bus_interfaces_should_be_interfaces = classes()
             .that().haveSimpleNameEndingWith("EventBus")
             .and().resideInAPackage("..foundation.eventbus..")

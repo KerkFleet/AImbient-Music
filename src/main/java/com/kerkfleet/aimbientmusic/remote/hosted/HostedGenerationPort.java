@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 import org.apache.logging.log4j.LogManager;
@@ -56,6 +57,8 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
 
     private volatile long retryAfterUntilNanos;
     private volatile boolean closed;
+    private volatile Consumer<String> finishedListener = requestId -> {
+    };
 
     /**
      * Production port using monotonic time and UTC wall clock.
@@ -142,6 +145,17 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
         return accounts.snapshot().statusLine();
     }
 
+    /**
+     * Listener invoked when a generate request finishes or is cancelled.
+     * The budget gate uses this because it does not complete itself.
+     *
+     * @param finishedListener callback, or null to clear
+     */
+    public void setFinishedListener(Consumer<String> finishedListener) {
+        this.finishedListener = finishedListener == null ? requestId -> {
+        } : finishedListener;
+    }
+
     @Override
     public GenerationAvailability availability() {
         if (closed || token.isBlank()) {
@@ -156,12 +170,15 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
     @Override
     public void requestAsync(TrackRequest request, String requestId) {
         if (closed || request == null || requestId == null || requestId.isBlank()) {
+            notifyFinished(requestId);
             return;
         }
         if (availability() != GenerationAvailability.AVAILABLE) {
+            notifyFinished(requestId);
             return;
         }
         if (!retryAllowed()) {
+            notifyFinished(requestId);
             return;
         }
         String json = ContractV1Codec.writeGenerateRequest(GenerateRequestV1.fromTrackRequest(request));
@@ -191,6 +208,7 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
         if (future != null) {
             future.cancel(true);
         }
+        notifyFinished(requestId);
     }
 
     /**
@@ -217,8 +235,12 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
     @Override
     public void close() {
         closed = true;
-        for (CompletableFuture<?> future : inFlight.values()) {
-            future.cancel(true);
+        for (String requestId : inFlight.keySet().toArray(String[]::new)) {
+            CompletableFuture<?> future = inFlight.remove(requestId);
+            if (future != null) {
+                future.cancel(true);
+            }
+            notifyFinished(requestId);
         }
         inFlight.clear();
     }
@@ -314,6 +336,18 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
     private void complete(String requestId, CompletableFuture<Void> completion) {
         inFlight.remove(requestId, completion);
         completion.complete(null);
+        notifyFinished(requestId);
+    }
+
+    private void notifyFinished(String requestId) {
+        if (requestId == null || requestId.isBlank()) {
+            return;
+        }
+        try {
+            finishedListener.accept(requestId);
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Hosted generation finished listener failed: {}", ex.getMessage());
+        }
     }
 
     private void handleError(int status, RemoteResponse response) {

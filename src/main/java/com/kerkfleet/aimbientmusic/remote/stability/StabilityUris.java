@@ -10,6 +10,9 @@ public final class StabilityUris {
     /** Production Stability Stable Audio 2 text-to-audio path. */
     public static final String TEXT_TO_AUDIO_PATH = "/v2beta/audio/stable-audio-2/text-to-audio";
 
+    /** Production Stability API origin used when YAML has no override. */
+    public static final URI PRODUCTION_ORIGIN = URI.create("https://api.stability.ai");
+
     private StabilityUris() {
     }
 

@@ -15,22 +15,22 @@ import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 /**
  * Shared helpers for cache download tests.
  */
-final class CacheTestSupport {
+public final class CacheTestSupport {
 
     private CacheTestSupport() {
     }
 
-    static String sha256Hex(byte[] body) throws Exception {
+    public static String sha256Hex(byte[] body) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         return HexFormat.of().formatHex(digest.digest(body));
     }
 
-    static CatalogV1 parseFixture(String relativePath) throws Exception {
+    public static CatalogV1 parseFixture(String relativePath) throws Exception {
         String json = Files.readString(Path.of(relativePath), StandardCharsets.UTF_8);
         return ContractV1Codec.parseCatalog(json);
     }
 
-    static CatalogTrackV1 rewrite(CatalogTrackV1 source, String url, String sha256) {
+    public static CatalogTrackV1 rewrite(CatalogTrackV1 source, String url, String sha256) {
         return new CatalogTrackV1(
                 source.trackId(),
                 source.tier(),
@@ -43,7 +43,7 @@ final class CacheTestSupport {
                 source.licenseSource());
     }
 
-    static LibraryTrack join(java.util.concurrent.CompletableFuture<java.util.Optional<LibraryTrack>> future) {
+    public static LibraryTrack join(java.util.concurrent.CompletableFuture<java.util.Optional<LibraryTrack>> future) {
         return future.orTimeout(10, TimeUnit.SECONDS).join().orElseThrow();
     }
 

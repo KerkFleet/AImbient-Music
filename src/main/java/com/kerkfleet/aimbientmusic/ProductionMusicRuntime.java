@@ -1,0 +1,513 @@
+package com.kerkfleet.aimbientmusic;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Random;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntSupplier;
+import java.util.function.LongSupplier;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import com.kerkfleet.aimbientmusic.configuration.ConnectionConfig;
+import com.kerkfleet.aimbientmusic.configuration.ConnectionMode;
+import com.kerkfleet.aimbientmusic.configuration.CredentialsFile;
+import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
+import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
+import com.kerkfleet.aimbientmusic.configuration.PlayerSettings;
+import com.kerkfleet.aimbientmusic.configuration.StatusModeLine;
+import com.kerkfleet.aimbientmusic.contract.v1.CatalogV1;
+import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
+import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
+import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
+import com.kerkfleet.aimbientmusic.generation.CompletingGenerationPort;
+import com.kerkfleet.aimbientmusic.generation.GenerationBudgetGate;
+import com.kerkfleet.aimbientmusic.generation.LastSelectLibrary;
+import com.kerkfleet.aimbientmusic.library.CompositeTrackLibrary;
+import com.kerkfleet.aimbientmusic.library.FreePackTrackCache;
+import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
+import com.kerkfleet.aimbientmusic.library.SessionTrackCache;
+import com.kerkfleet.aimbientmusic.remote.RemoteBackoff;
+import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
+import com.kerkfleet.aimbientmusic.remote.catalog.CatalogFetchResult;
+import com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClient;
+import com.kerkfleet.aimbientmusic.remote.hosted.EffectiveGenerationClamp;
+import com.kerkfleet.aimbientmusic.remote.hosted.HostedAccountSnapshot;
+import com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerationPort;
+import com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort;
+import com.kerkfleet.aimbientmusic.remote.stability.StabilityUris;
+
+/**
+ * Production connection-mode wiring for {@link MusicSystemManager}.
+ *
+ * {@code LOCAL_ONLY} never constructs a remote executor. Hosted and BYOK start
+ * HTTP only on session start. Catalog and account retries use exponential
+ * backoff. This class never imports Minecraft client types.
+ */
+public final class ProductionMusicRuntime implements AutoCloseable {
+
+    private static final Logger LOGGER = LogManager.getLogger(ProductionMusicRuntime.class);
+
+    private final Path configDirectory;
+    private final IConfigurationManager configManager;
+    private final Clock clock;
+    private final LongSupplier nanoTime;
+    private final Random libraryRandom;
+    private final Random gateRandom;
+    private final URI stabilityBase;
+    private final RemoteBackoff catalogBackoff;
+
+    private ConnectionConfig connection;
+    private CredentialsFile credentials;
+    private LocalTrackLibrary localLibrary;
+    private CompositeTrackLibrary compositeLibrary;
+    private LastSelectLibrary lastSelectLibrary;
+    private FreePackTrackCache freePackCache;
+    private SessionTrackCache sessionCache;
+    private RemoteHttpTransport transport;
+    private FreePackCatalogClient catalogClient;
+    private HostedGenerationPort hostedGeneration;
+    private StabilityGenerationPort stabilityGeneration;
+    private GenerationBudgetGate budgetGate;
+    private GenerationPort generation;
+    private TrackLibraryPort library;
+    private boolean sessionActive;
+    private boolean catalogOffline;
+    private boolean remoteClosed = true;
+    private final AtomicBoolean catalogRefreshInFlight = new AtomicBoolean(false);
+
+    ProductionMusicRuntime(
+            Path configDirectory,
+            IConfigurationManager configManager,
+            Clock clock,
+            Random libraryRandom,
+            Random gateRandom,
+            URI stabilityBase) {
+        this.configDirectory = Objects.requireNonNull(configDirectory, "configDirectory");
+        this.configManager = configManager;
+        this.clock = clock == null ? Clock.systemUTC() : clock;
+        this.nanoTime = () -> TimeUnit.MILLISECONDS.toNanos(this.clock.millis());
+        this.libraryRandom = libraryRandom == null ? new Random() : libraryRandom;
+        this.gateRandom = gateRandom == null ? new Random() : gateRandom;
+        this.stabilityBase = stabilityBase == null ? StabilityUris.PRODUCTION_ORIGIN : stabilityBase;
+        this.catalogBackoff = new RemoteBackoff(nanoTime);
+        wireFromConfig();
+    }
+
+    ConnectionMode mode() {
+        return connection.mode();
+    }
+
+    TrackLibraryPort library() {
+        return library;
+    }
+
+    GenerationPort generation() {
+        return generation;
+    }
+
+    GenerationBudgetGate budgetGate() {
+        return budgetGate;
+    }
+
+    LocalTrackLibrary localLibrary() {
+        return localLibrary;
+    }
+
+    CompositeTrackLibrary compositeLibrary() {
+        return compositeLibrary;
+    }
+
+    RemoteHttpTransport transport() {
+        return transport;
+    }
+
+    boolean hasPlayableMusic() {
+        if (connection.mode() == ConnectionMode.LOCAL_ONLY) {
+            return localLibrary != null && !localLibrary.indexedTracks().isEmpty();
+        }
+        if (compositeLibrary != null && compositeLibrary.hasOnDiskPlayable()) {
+            return true;
+        }
+        return compositeLibrary != null && compositeLibrary.hasCatalogCandidates() && !catalogOffline;
+    }
+
+    boolean generationUnavailable() {
+        if (connection.mode() == ConnectionMode.LOCAL_ONLY) {
+            return false;
+        }
+        int saved = PlayerSettings.load(configManager).generationFrequency();
+        if (saved <= 0) {
+            return false;
+        }
+        if (connection.mode() == ConnectionMode.BYOK_STABILITY) {
+            if (credentials.stabilityApiKey().isBlank()) {
+                return false;
+            }
+            return generation == null
+                    || generation.availability() != GenerationAvailability.AVAILABLE;
+        }
+        if (credentials.hostedAccountToken().isBlank() || connection.serverUrl().isEmpty()) {
+            return false;
+        }
+        HostedAccountSnapshot snapshot = hostedSnapshot();
+        return EffectiveGenerationClamp.mustClamp(snapshot)
+                || EffectiveGenerationClamp.effectiveFrequency(saved, snapshot) <= 0;
+    }
+
+    String modeLine() {
+        boolean onDisk = hasOnDiskPlayable();
+        boolean offline = connection.mode() != ConnectionMode.LOCAL_ONLY
+                && (connection.treatedAsOffline() || catalogOffline);
+        return StatusModeLine.format(
+                connection.mode(),
+                hostedSnapshot(),
+                connection.mode() == ConnectionMode.BYOK_STABILITY
+                        && credentials.stabilityApiKey().isBlank(),
+                offline,
+                onDisk,
+                generationUnavailable());
+    }
+
+    void startSession() {
+        reloadConnection();
+        if (sessionActive) {
+            return;
+        }
+        if (remoteClosed || library == null) {
+            disposePorts();
+            wireFromConfig();
+        }
+        sessionActive = true;
+        catalogOffline = connection.treatedAsOffline();
+        if (localLibrary != null && !localLibrary.scannersRunning()) {
+            localLibrary.start();
+        }
+        if (compositeLibrary != null) {
+            compositeLibrary.startSession();
+        }
+        if (connection.mode() == ConnectionMode.LOCAL_ONLY) {
+            return;
+        }
+        ensureRemote();
+        refreshRemote(true);
+    }
+
+    void endSession() {
+        if (!sessionActive && transport == null) {
+            persistLocalOnly();
+            return;
+        }
+        sessionActive = false;
+        cancelGeneration();
+        persistCaches();
+        closeRemote();
+        catalogRefreshInFlight.set(false);
+    }
+
+    void tickRemote() {
+        if (!sessionActive || connection.mode() == ConnectionMode.LOCAL_ONLY) {
+            return;
+        }
+        if (catalogBackoff.isReady()) {
+            refreshRemote(false);
+        }
+    }
+
+    void applyPendingModeIfIdle() {
+        if (sessionActive) {
+            return;
+        }
+        ConnectionConfig next = ConnectionConfig.load(configManager);
+        CredentialsFile nextCredentials = CredentialsFile.load(configDirectory);
+        if (next.mode() == connection.mode()
+                && nextCredentials.hostedAccountToken().equals(credentials.hostedAccountToken())
+                && nextCredentials.stabilityApiKey().equals(credentials.stabilityApiKey())) {
+            connection = next;
+            credentials = nextCredentials;
+            return;
+        }
+        disposePorts();
+        wireFromConfig();
+    }
+
+    @Override
+    public void close() {
+        endSession();
+        disposePorts();
+        library = null;
+        generation = new NoGeneration();
+        budgetGate = null;
+    }
+
+    private void wireFromConfig() {
+        connection = ConnectionConfig.load(configManager);
+        credentials = CredentialsFile.load(configDirectory);
+        Path tracks = configDirectory.resolve("aimbient-music").resolve("tracks");
+        localLibrary = MusicSystemManager.startProductionLibrary(configManager, tracks);
+        catalogOffline = connection.treatedAsOffline();
+        if (connection.mode() == ConnectionMode.LOCAL_ONLY) {
+            lastSelectLibrary = new LastSelectLibrary(localLibrary);
+            library = lastSelectLibrary;
+            generation = new NoGeneration();
+            budgetGate = null;
+            return;
+        }
+        freePackCache = new FreePackTrackCache(
+                FreePackTrackCache.cacheDirectory(configDirectory),
+                connection.freePackCacheMb(),
+                clock);
+        sessionCache = new SessionTrackCache(
+                SessionTrackCache.cacheDirectory(configDirectory),
+                connection.sessionCacheMb(),
+                clock);
+        ensureRemote();
+        compositeLibrary = new CompositeTrackLibrary(
+                localLibrary, freePackCache, sessionCache, transport, libraryRandom);
+        compositeLibrary.start();
+        lastSelectLibrary = new LastSelectLibrary(compositeLibrary);
+        library = lastSelectLibrary;
+        generation = wireGeneration();
+        if (budgetGate != null) {
+            lastSelectLibrary.setTrackStartedListener(budgetGate::noteTrackStarted);
+        }
+    }
+
+    private GenerationPort wireGeneration() {
+        GenerationPort inner;
+        if (connection.mode() == ConnectionMode.BYOK_STABILITY) {
+            stabilityGeneration = new StabilityGenerationPort(
+                    transport,
+                    stabilityBase,
+                    credentials.stabilityApiKey(),
+                    localLibraryTracks(),
+                    localLibrary);
+            inner = stabilityGeneration;
+        } else if (connection.serverUrl().isPresent()) {
+            hostedGeneration = new HostedGenerationPort(
+                    transport,
+                    connection.serverUrl().get(),
+                    credentials.hostedAccountToken(),
+                    localLibraryTracks(),
+                    localLibrary,
+                    nanoTime,
+                    clock);
+            inner = hostedGeneration;
+        } else {
+            inner = new NoGeneration();
+        }
+        GenerationBudgetGate[] holder = new GenerationBudgetGate[1];
+        CompletingGenerationPort completing = new CompletingGenerationPort(inner, requestId -> {
+            GenerationBudgetGate gate = holder[0];
+            if (gate != null) {
+                gate.complete(requestId);
+            }
+        });
+        IntSupplier frequency = this::effectiveFrequency;
+        holder[0] = new GenerationBudgetGate(completing, gateRandom, frequency, lastSelectLibrary);
+        budgetGate = holder[0];
+        return budgetGate;
+    }
+
+    private int effectiveFrequency() {
+        int saved = 0;
+        try {
+            Integer configured = configManager == null
+                    ? null
+                    : configManager.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY);
+            saved = configured == null
+                    ? PlayerSettings.defaults().generationFrequency()
+                    : configured.intValue();
+        } catch (RuntimeException ex) {
+            saved = PlayerSettings.load(configManager).generationFrequency();
+        }
+        if (connection.mode() == ConnectionMode.HOSTED) {
+            if (credentials.hostedAccountToken().isBlank() || connection.serverUrl().isEmpty()) {
+                return 0;
+            }
+            return EffectiveGenerationClamp.effectiveFrequency(saved, hostedSnapshot());
+        }
+        if (connection.mode() == ConnectionMode.BYOK_STABILITY
+                && credentials.stabilityApiKey().isBlank()) {
+            return 0;
+        }
+        return saved;
+    }
+
+    private void ensureRemote() {
+        if (transport != null) {
+            return;
+        }
+        transport = new RemoteHttpTransport();
+        remoteClosed = false;
+        catalogClient = new FreePackCatalogClient(
+                transport, FreePackCatalogClient.cacheFile(configDirectory), nanoTime, clock);
+        catalogClient.lastGoodCatalog().ifPresent(this::installFreePackCatalog);
+    }
+
+    private void refreshRemote(boolean force) {
+        if (transport == null || catalogRefreshInFlight.get()) {
+            return;
+        }
+        if (!force && !catalogBackoff.isReady()) {
+            return;
+        }
+        catalogRefreshInFlight.set(true);
+        if (connection.mode() == ConnectionMode.BYOK_STABILITY) {
+            catalogRefreshInFlight.set(false);
+            catalogBackoff.reset();
+            catalogOffline = false;
+            return;
+        }
+        Optional<URI> catalogUrl = connection.freePackCatalogUrl();
+        if (hostedGeneration != null && !credentials.hostedAccountToken().isBlank()) {
+            hostedGeneration.startSession().whenComplete((snapshot, error) ->
+                    fetchHostedCatalog(catalogUrl.orElse(null)));
+            return;
+        }
+        if (catalogUrl.isEmpty()) {
+            catalogRefreshInFlight.set(false);
+            catalogOffline = !hasOnDiskPlayable();
+            return;
+        }
+        catalogClient.refresh(catalogUrl.get()).whenComplete(this::finishCatalogRefresh);
+    }
+
+    private void fetchHostedCatalog(URI freePackCatalogUrl) {
+        if (hostedGeneration == null) {
+            catalogRefreshInFlight.set(false);
+            return;
+        }
+        hostedGeneration.accounts()
+                .fetchActiveCatalog(freePackCatalogUrl)
+                .whenComplete((catalog, error) -> {
+                    catalogRefreshInFlight.set(false);
+                    if (error != null || catalog == null || catalog.isEmpty()) {
+                        catalogBackoff.recordFailure();
+                        catalogOffline = catalogClient.lastGoodCatalog().isEmpty() && !hasOnDiskPlayable();
+                        catalogClient.lastGoodCatalog().ifPresent(this::installFreePackCatalog);
+                        return;
+                    }
+                    catalogBackoff.reset();
+                    catalogOffline = false;
+                    CatalogV1 loaded = catalog.get();
+                    boolean libraryPass = hostedSnapshot().usesLibraryPassCatalog();
+                    compositeLibrary.replaceCatalog(
+                            libraryPass
+                                    ? com.kerkfleet.aimbientmusic.library.CatalogSource.LIBRARY_PASS
+                                    : com.kerkfleet.aimbientmusic.library.CatalogSource.FREE_PACK,
+                            loaded.tracks());
+                });
+    }
+
+    private void finishCatalogRefresh(CatalogFetchResult result, Throwable error) {
+        catalogRefreshInFlight.set(false);
+        if (error != null || result == null || result.isOffline()) {
+            catalogBackoff.recordFailure();
+            Optional<CatalogV1> cached = catalogClient.lastGoodCatalog();
+            if (cached.isPresent()) {
+                installFreePackCatalog(cached.get());
+                catalogOffline = false;
+                return;
+            }
+            catalogOffline = true;
+            return;
+        }
+        catalogBackoff.reset();
+        catalogOffline = false;
+        result.catalog().ifPresent(this::installFreePackCatalog);
+    }
+
+    private void installFreePackCatalog(CatalogV1 catalog) {
+        if (compositeLibrary != null && catalog != null) {
+            compositeLibrary.replaceCatalog(
+                    com.kerkfleet.aimbientmusic.library.CatalogSource.FREE_PACK, catalog.tracks());
+        }
+    }
+
+    private void cancelGeneration() {
+        if (hostedGeneration != null) {
+            hostedGeneration.close();
+        }
+        if (stabilityGeneration != null) {
+            stabilityGeneration.close();
+        }
+    }
+
+    private void persistCaches() {
+        if (compositeLibrary != null) {
+            compositeLibrary.endSession();
+            return;
+        }
+        persistLocalOnly();
+    }
+
+    private void persistLocalOnly() {
+        if (localLibrary != null) {
+            localLibrary.endSession();
+        }
+    }
+
+    private void closeRemote() {
+        if (transport != null) {
+            transport.endSession();
+            transport = null;
+        }
+        catalogClient = null;
+        remoteClosed = true;
+    }
+
+    private void disposePorts() {
+        if (hostedGeneration != null) {
+            hostedGeneration.close();
+            hostedGeneration = null;
+        }
+        if (stabilityGeneration != null) {
+            stabilityGeneration.close();
+            stabilityGeneration = null;
+        }
+        if (compositeLibrary != null) {
+            compositeLibrary.close();
+            compositeLibrary = null;
+        } else if (localLibrary != null) {
+            localLibrary.close();
+        }
+        localLibrary = null;
+        closeRemote();
+    }
+
+    private void reloadConnection() {
+        if (configManager instanceof com.kerkfleet.aimbientmusic.configuration.YamlConfigurationManager yaml) {
+            try {
+                yaml.reload();
+            } catch (RuntimeException ex) {
+                LOGGER.debug("Could not reload YAML before session start: {}", ex.getMessage());
+            }
+        }
+        applyPendingModeIfIdle();
+    }
+
+    private boolean hasOnDiskPlayable() {
+        if (compositeLibrary != null) {
+            return compositeLibrary.hasOnDiskPlayable();
+        }
+        return localLibrary != null && !localLibrary.indexedTracks().isEmpty();
+    }
+
+    private HostedAccountSnapshot hostedSnapshot() {
+        if (hostedGeneration == null) {
+            return HostedAccountSnapshot.unauthenticated();
+        }
+        return hostedGeneration.accounts().snapshot();
+    }
+
+    private Path localLibraryTracks() {
+        return configDirectory.resolve("aimbient-music").resolve("tracks");
+    }
+}
