@@ -170,6 +170,10 @@ public final class RemoteHttpTransport implements AutoCloseable {
         if (token != null && !token.isBlank() && headerSafe(token)) {
             builder.header("Authorization", "Bearer " + token);
         }
+        String ifNoneMatch = request.ifNoneMatch();
+        if (ifNoneMatch != null && !ifNoneMatch.isBlank() && headerSafe(ifNoneMatch)) {
+            builder.header("If-None-Match", ifNoneMatch);
+        }
         if ("POST".equals(request.method())) {
             String json = request.jsonBody() == null ? "" : request.jsonBody();
             builder.header("Content-Type", "application/json");

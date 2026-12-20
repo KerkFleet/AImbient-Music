@@ -109,7 +109,10 @@
 
     <!-- Read-only directory fixture uses world-readable POSIX bits on purpose. -->
     <Match>
-        <Class name="com.kerkfleet.aimbientmusic.configuration.CredentialsFileTest"/>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.configuration.CredentialsFileTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClientTest"/>
+        </Or>
         <Bug pattern="OVERLY_PERMISSIVE_FILE_PERMISSION"/>
     </Match>
 
@@ -120,6 +123,9 @@
             <Class name="com.kerkfleet.aimbientmusic.remote.RemoteLimitsTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.SecretRedactionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.LocalHttpFixture"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClientTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.catalog.CatalogParseTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.catalog.CatalogHttpFixture"/>
         </Or>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>
