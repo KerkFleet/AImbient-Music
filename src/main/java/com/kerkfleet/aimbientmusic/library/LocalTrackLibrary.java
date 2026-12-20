@@ -64,6 +64,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     private volatile boolean started;
     private volatile String lastDiskIoThread = "";
     private int indexWriteCount;
+    private volatile boolean closed;
 
     /**
      * Creates a library with the default 500 MB cache cap.
@@ -337,7 +338,17 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
 
     @Override
     public void close() {
+        closed = true;
         endSession();
+    }
+
+    /**
+     * True after {@link #close()}. Session-end persist does not set this flag.
+     *
+     * @return whether {@link #close()} has run
+     */
+    public boolean isClosed() {
+        return closed;
     }
 
     Path tracksDirectory() {

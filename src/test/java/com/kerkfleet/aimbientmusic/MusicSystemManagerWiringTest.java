@@ -23,6 +23,7 @@ import java.util.Random;
 import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
@@ -256,7 +257,7 @@ class MusicSystemManagerWiringTest {
         library.close();
     }
 
-    @Test
+    @RepeatedTest(20)
     @DisplayName("Session end persists the library once off the caller thread and later ticks do not save again")
     void sessionEndPersistsLibraryOnceOffCallerThread() throws Exception {
         Path tracks = Files.createTempDirectory("aimbient-session-library");
@@ -269,13 +270,14 @@ class MusicSystemManagerWiringTest {
         int writesBeforeEnd = library.indexWriteCount();
 
         manager.onClientSessionEnded();
-        assertEquals(writesBeforeEnd, library.indexWriteCount());
+        assertFalse(caller.equals(library.lastDiskIoThread()));
         manager.awaitLibraryDiskWork();
 
         assertEquals(writesBeforeEnd + 1, library.indexWriteCount());
         assertEquals("aimbient-library-session", library.lastDiskIoThread());
         assertFalse(caller.equals(library.lastDiskIoThread()));
         assertFalse(library.scannersRunning());
+        assertFalse(library.isClosed());
         assertTrue(audio.stopReasons.contains(FadeReason.SESSION_END));
 
         manager.onClientSessionEnded();
@@ -285,7 +287,6 @@ class MusicSystemManagerWiringTest {
 
         manager.onTick(plains());
         manager.awaitLibraryDiskWork();
-        library.start().get(5L, TimeUnit.SECONDS);
         assertTrue(library.scannersRunning());
         library.close();
     }
@@ -304,6 +305,7 @@ class MusicSystemManagerWiringTest {
 
         assertTrue(manager.isShutdown());
         assertTrue(audio.closed);
+        assertTrue(library.isClosed());
         assertFalse(library.scannersRunning());
     }
 
