@@ -27,9 +27,12 @@ class ClientRegistrationTest {
         assertEquals(1, count(lifecycle, "EVENT_BUS.register(ClientEvents.class)"));
         assertTrue(events.contains("LoggingOut"));
         assertTrue(events.contains("LevelEvent.Unload"));
-        assertTrue(events.contains("SoundSource") || Files.readString(Path.of(
-                "src/main/java/com/kerkfleet/aimbientmusic/client/audio/VanillaMusicSilencer.java"))
-                .contains("SoundSource.MUSIC"));
+        assertTrue(events.contains("PlaySoundEvent"));
+        assertTrue(events.contains("setSound(null)"));
+        String silencer = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/audio/VanillaMusicSilencer.java"));
+        assertTrue(silencer.contains("stopPlaying()"));
+        assertFalse(silencer.contains("SoundSource.MUSIC"));
     }
 
     private static int count(String text, String needle) {

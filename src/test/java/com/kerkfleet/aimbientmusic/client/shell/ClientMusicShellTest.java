@@ -2,6 +2,8 @@ package com.kerkfleet.aimbientmusic.client.shell;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -14,7 +16,7 @@ import com.kerkfleet.aimbientmusic.client.modpack.YieldPreference;
 class ClientMusicShellTest {
 
     @Test
-    @DisplayName("Another music mod present: still stop SoundSource.MUSIC and tick the pipeline")
+    @DisplayName("Another music mod present: still own vanilla suppression and tick the pipeline")
     void knownModStillStopsVanilla() {
         RecordingControl control = new RecordingControl();
         AtomicInteger ticks = new AtomicInteger();
@@ -23,19 +25,22 @@ class ClientMusicShellTest {
         shell.acceptClientTick(true, true, 20L, true, true, control, ticks::incrementAndGet);
 
         assertEquals(1, control.stops);
+        assertTrue(shell.ownsMusic());
         assertEquals(1, ticks.get());
     }
 
     @Test
-    @DisplayName("No known music mod: stop SoundSource.MUSIC when vanilla disable is on")
+    @DisplayName("No known music mod: stop vanilla MusicManager once when vanilla disable is on")
     void absentModStopsVanilla() {
         RecordingControl control = new RecordingControl();
         AtomicInteger ticks = new AtomicInteger();
         ClientMusicShell shell = shell(modId -> false, false);
 
         shell.acceptClientTick(true, true, 40L, true, true, control, ticks::incrementAndGet);
+        shell.acceptClientTick(true, true, 41L, true, true, control, ticks::incrementAndGet);
 
         assertEquals(1, control.stops);
+        assertTrue(shell.ownsMusic());
         assertEquals(1, ticks.get());
     }
 
@@ -49,6 +54,7 @@ class ClientMusicShellTest {
         });
 
         assertEquals(1, control.stops);
+        assertTrue(shell.ownsMusic());
     }
 
     @Test
@@ -65,10 +71,11 @@ class ClientMusicShellTest {
 
         assertEquals(0, ticks.get());
         assertEquals(0, control.stops);
+        assertFalse(shell.ownsMusic());
     }
 
     @Test
-    @DisplayName("Leaving the world stops SoundSource.MUSIC after this mod stopped it")
+    @DisplayName("Leaving the world releases ownership after this mod claimed it")
     void worldLeaveStopsAfterTheChannelWasStopped() {
         RecordingControl control = new RecordingControl();
         ClientMusicShell claimed = shell(modId -> false, false);
@@ -80,11 +87,11 @@ class ClientMusicShellTest {
         ClientMusicShell knownMod = shell(modId -> "musictriggers".equals(modId), false);
         knownMod.acceptClientTick(true, true, 20L, true, true, control, () -> {
         });
-        int stopsAfterKnownMod = control.stops;
         knownMod.onSessionEnded(control);
 
-        assertEquals(3, stopsAfterKnownMod);
-        assertEquals(4, control.stops);
+        assertEquals(2, control.stops);
+        assertFalse(claimed.ownsMusic());
+        assertFalse(knownMod.ownsMusic());
     }
 
     @Test
@@ -112,6 +119,34 @@ class ClientMusicShellTest {
         shell.acceptClientTick(true, true, 20L, false, false, new RecordingControl(), ticks::incrementAndGet);
 
         assertEquals(0, ticks.get());
+        assertFalse(shell.ownsMusic());
+    }
+
+    @Test
+    @DisplayName("Mute and a disabled system hand vanilla music back")
+    void muteAndDisabledHandBack() {
+        RecordingControl control = new RecordingControl();
+        ClientMusicShell shell = shell(modId -> false, false);
+
+        shell.acceptClientTick(true, true, 20L, true, true, false, control, () -> {
+        });
+        assertTrue(shell.ownsMusic());
+        assertEquals(1, control.stops);
+
+        shell.acceptClientTick(true, true, 21L, true, true, true, control, () -> {
+        });
+        assertFalse(shell.ownsMusic());
+        assertEquals(1, control.stops);
+
+        shell.acceptClientTick(true, true, 22L, true, true, false, control, () -> {
+        });
+        assertTrue(shell.ownsMusic());
+        assertEquals(2, control.stops);
+
+        shell.acceptClientTick(true, true, 23L, true, false, false, control, () -> {
+        });
+        assertFalse(shell.ownsMusic());
+        assertEquals(2, control.stops);
     }
 
     private static ClientMusicShell shell(com.kerkfleet.aimbientmusic.client.modpack.ModLoadedProbe probe,
