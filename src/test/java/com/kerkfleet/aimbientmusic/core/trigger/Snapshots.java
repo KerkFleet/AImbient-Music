@@ -74,6 +74,21 @@ final class Snapshots {
             return this;
         }
 
+        Builder timeOfDay(String timeOfDay) {
+            this.timeOfDay = timeOfDay;
+            return this;
+        }
+
+        Builder weather(String weather) {
+            this.weather = weather;
+            return this;
+        }
+
+        Builder health(float health) {
+            this.health = health;
+            return this;
+        }
+
         Builder elytraFlying(boolean elytraFlying) {
             this.elytraFlying = elytraFlying;
             return this;

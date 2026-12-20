@@ -51,6 +51,12 @@
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
 
+    <!-- Director tests inject a fixed seed so pacing draws stay deterministic. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.core.trigger.SeededRandom"/>
+        <Bug pattern="PREDICTABLE_RANDOM"/>
+    </Match>
+
     <!-- Tests assert event field identity with assertSame; == is the intended check. -->
     <Match>
         <Or>

@@ -1,0 +1,943 @@
+package com.kerkfleet.aimbientmusic.core.trigger;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Random;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
+import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
+import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
+import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
+import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
+import com.kerkfleet.aimbientmusic.domain.models.InterruptionStyle;
+import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
+import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
+import com.kerkfleet.aimbientmusic.domain.models.PlaybackEndReason;
+import com.kerkfleet.aimbientmusic.domain.models.PlaybackListener;
+import com.kerkfleet.aimbientmusic.domain.models.PlaybackOptions;
+import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
+import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
+import com.kerkfleet.aimbientmusic.domain.models.TransitionMode;
+
+/**
+ * Four-state pacing director. It is the only caller of the library, audio, and
+ * generation ports. Every tick evaluates settled context, including while a
+ * track is playing, so combat and boss can preempt.
+ *
+ * Listener callbacks are queued and applied on the next {@link #onTick}.
+ * Clock and {@link Random} are injected. This class never opens a network
+ * connection.
+ *
+ * @author KerkFleet
+ * @since 1.0.0
+ */
+public final class MusicDirector implements PlaybackListener {
+
+    static final long LOADING_TIMEOUT_MILLIS = 30_000L;
+    static final long NO_MATCH_RETRY_MILLIS = 30_000L;
+    static final long CROSSFADE_MILLIS = 3_000L;
+    static final long AMBIENT_FADE_MIN_MILLIS = 2_000L;
+    static final long AMBIENT_FADE_MAX_MILLIS = 6_000L;
+    static final long AMBIENT_DELAY_MIN_MILLIS = 0L;
+    static final long AMBIENT_DELAY_MAX_MILLIS = 2_000L;
+    static final long HARD_FADE_MIN_MILLIS = 500L;
+    static final long HARD_FADE_MAX_MILLIS = 1_000L;
+    static final long DEATH_FADE_MILLIS = 1_000L;
+
+    private final Clock clock;
+    private final Random random;
+    private final TrackLibraryPort library;
+    private final AudioPlaybackPort audio;
+    private final GenerationPort generation;
+    private final ContextStabilizer stabilizer;
+    private final PacingPolicy pacingPolicy;
+    private final TrackLengthPolicy trackLengthPolicy;
+    private final PauseAwareTimer warmupTimer;
+    private final PauseAwareTimer cooldownTimer;
+    private final PauseAwareTimer loadingTimer;
+    private final PauseAwareTimer entryDelayTimer;
+    private final PauseAwareTimer idleTimer;
+    private final PauseAwareTimer noMatchRetryTimer;
+    private final ConcurrentLinkedQueue<QueuedPlaybackEvent> playbackEvents = new ConcurrentLinkedQueue<>();
+
+    private DirectorSettings settings;
+    private DirectorSettings pendingSettings;
+    private MusicDirectorState state = MusicDirectorState.IDLE;
+    private String sessionId;
+    private ContextSnapshot settled;
+    private ContextSnapshot previousSettled;
+    private boolean paused;
+    private boolean ducked;
+    private boolean dead;
+    private boolean looping;
+    private boolean combatOrBossActive;
+    private boolean failedAlternateAttempted;
+    private boolean ambientArmed;
+    private boolean warmupAmbientArmed;
+    private boolean dawnActive;
+    private boolean duskActive;
+    private boolean thunderstormActive;
+    private boolean skippedAmbientThisTick;
+    private long cooldownDurationMillis;
+    private long entryDelayDurationMillis;
+    private long settledIdleMillis;
+    private long lastSettledChangeElapsed;
+    private LibraryTrack currentTrack;
+    private TrackRequest pendingRequest;
+    private PlaybackPriority currentPriority = PlaybackPriority.AMBIENT;
+    private String generationRequestId;
+    private PendingStart pendingStart;
+    private TriggerPlan deferredPreempt;
+
+    /**
+     * Creates a director with injected collaborators.
+     *
+     * @param clock      monotonic clock
+     * @param random     source for rolls, gaps, fades, and vignettes
+     * @param library    local track library
+     * @param audio      playback port
+     * @param generation generation port; Phase 1a uses {@code NoGeneration}
+     * @param settings   player and pacing settings
+     */
+    public MusicDirector(
+            Clock clock,
+            Random random,
+            TrackLibraryPort library,
+            AudioPlaybackPort audio,
+            GenerationPort generation,
+            DirectorSettings settings) {
+        this.clock = Objects.requireNonNull(clock, "clock cannot be null");
+        this.random = Objects.requireNonNull(random, "random cannot be null");
+        this.library = Objects.requireNonNull(library, "library cannot be null");
+        this.audio = Objects.requireNonNull(audio, "audio cannot be null");
+        this.generation = Objects.requireNonNull(generation, "generation cannot be null");
+        this.settings = Objects.requireNonNull(settings, "settings cannot be null");
+        this.stabilizer = new ContextStabilizer(clock, random);
+        this.pacingPolicy = new PacingPolicy(random);
+        this.trackLengthPolicy = new TrackLengthPolicy(random);
+        this.warmupTimer = new PauseAwareTimer(clock);
+        this.cooldownTimer = new PauseAwareTimer(clock);
+        this.loadingTimer = new PauseAwareTimer(clock);
+        this.entryDelayTimer = new PauseAwareTimer(clock);
+        this.idleTimer = new PauseAwareTimer(clock);
+        this.noMatchRetryTimer = new PauseAwareTimer(clock);
+        this.audio.setListener(this);
+    }
+
+    /**
+     * Evaluates one 1 Hz snapshot. Applies queued playback callbacks first.
+     *
+     * @param snapshot current observation
+     */
+    public void onTick(ContextSnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "snapshot cannot be null");
+        skippedAmbientThisTick = false;
+        applyQueuedCallbacks();
+        paused = snapshot.paused();
+        applyPauseAudio(paused);
+
+        StabilizerTick tick = stabilizer.tick(snapshot);
+        if (sessionId == null || !snapshot.sessionId().equals(sessionId)) {
+            beginSession(snapshot, tick);
+        }
+
+        tickTimers(paused);
+        settled = tick.settled();
+        updateIdleClock(tick);
+
+        if (isDead(snapshot)) {
+            handleDeath();
+            previousSettled = settled;
+            return;
+        }
+        dead = false;
+
+        if (!warmupComplete()) {
+            previousSettled = settled;
+            return;
+        }
+        if (!warmupAmbientArmed) {
+            warmupAmbientArmed = true;
+            ambientArmed = true;
+        }
+
+        if (state == MusicDirectorState.LOADING_OR_GENERATING) {
+            handleLoadingTick();
+        }
+        if (state == MusicDirectorState.COOLDOWN && cooldownTimer.hasReached(cooldownDurationMillis)) {
+            enterIdle();
+        }
+
+        combatOrBossActive = tick.inCombat() || tick.nearBoss();
+        evaluateTriggers(tick);
+        maybeAmbientNudge();
+        maybeAmbientIdleStart();
+        maybeNoMatchRetry();
+        previousSettled = settled;
+    }
+
+    /**
+     * Queues settings. Interruption Style applies immediately; other values
+     * apply at the next transition.
+     *
+     * @param next new settings
+     */
+    public void updateSettings(DirectorSettings next) {
+        Objects.requireNonNull(next, "settings cannot be null");
+        pendingSettings = next;
+        settings = settings.withInterruptionStyle(next.interruptionStyle());
+    }
+
+    /**
+     * Stops playback and clears session state.
+     */
+    public void endSession() {
+        audio.stopAll(FadeReason.SESSION_END);
+        resetDirectorState();
+        sessionId = null;
+        settled = null;
+        previousSettled = null;
+    }
+
+    /**
+     * Current director state.
+     *
+     * @return IDLE, PLAYING, LOADING_OR_GENERATING, or COOLDOWN
+     */
+    public MusicDirectorState state() {
+        return state;
+    }
+
+    /**
+     * Last settled snapshot, always a real observation after the first tick.
+     *
+     * @return settled snapshot, or null before the first tick
+     */
+    public ContextSnapshot settled() {
+        return settled;
+    }
+
+    /**
+     * Settings currently in effect, including a pending Interruption Style.
+     *
+     * @return active settings
+     */
+    public DirectorSettings settings() {
+        return settings;
+    }
+
+    /**
+     * Unpaused warm-up time accumulated this session.
+     *
+     * @return warm-up milliseconds
+     */
+    public long warmupElapsedMillis() {
+        return warmupTimer.elapsedMillis();
+    }
+
+    /**
+     * Unpaused cooldown time.
+     *
+     * @return cooldown milliseconds
+     */
+    public long cooldownElapsedMillis() {
+        return cooldownTimer.elapsedMillis();
+    }
+
+    /**
+     * Drawn cooldown duration for the current or last gap.
+     *
+     * @return cooldown duration milliseconds
+     */
+    public long cooldownDurationMillis() {
+        return cooldownDurationMillis;
+    }
+
+    /**
+     * Unpaused loading timeout time.
+     *
+     * @return loading milliseconds
+     */
+    public long loadingElapsedMillis() {
+        return loadingTimer.elapsedMillis();
+    }
+
+    /**
+     * Unpaused entry-delay time for the current start.
+     *
+     * @return entry delay milliseconds
+     */
+    public long entryDelayElapsedMillis() {
+        return entryDelayTimer.elapsedMillis();
+    }
+
+    /**
+     * Drawn entry delay for the current or last start.
+     *
+     * @return entry delay duration milliseconds
+     */
+    public long entryDelayDurationMillis() {
+        return entryDelayDurationMillis;
+    }
+
+    /**
+     * Whether a start is waiting on entry delay.
+     *
+     * @return true when play is deferred
+     */
+    public boolean waitingForEntryDelay() {
+        return pendingStart != null;
+    }
+
+    /**
+     * Whether combat or boss looping is requested.
+     *
+     * @return true when looping
+     */
+    public boolean looping() {
+        return looping;
+    }
+
+    /**
+     * Whether pause ducking is currently applied.
+     *
+     * @return true when ducked
+     */
+    public boolean ducked() {
+        return ducked;
+    }
+
+    @Override
+    public void onPlaybackStarted(String trackId) {
+        playbackEvents.add(QueuedPlaybackEvent.started(trackId));
+    }
+
+    @Override
+    public void onPlaybackEnded(String trackId, PlaybackEndReason reason) {
+        playbackEvents.add(QueuedPlaybackEvent.ended(trackId, reason));
+    }
+
+    private void beginSession(ContextSnapshot snapshot, StabilizerTick tick) {
+        if (sessionId != null) {
+            audio.stopAll(FadeReason.SESSION_END);
+        }
+        resetDirectorState();
+        sessionId = snapshot.sessionId();
+        settled = tick.settled();
+        previousSettled = settled;
+        warmupTimer.reset();
+        idleTimer.reset();
+        lastSettledChangeElapsed = 0L;
+        dawnActive = isDawn(settled);
+        duskActive = isDusk(settled);
+        thunderstormActive = isThunderstorm(settled);
+    }
+
+    private void resetDirectorState() {
+        state = MusicDirectorState.IDLE;
+        paused = false;
+        ducked = false;
+        dead = false;
+        looping = false;
+        combatOrBossActive = false;
+        failedAlternateAttempted = false;
+        ambientArmed = false;
+        warmupAmbientArmed = false;
+        skippedAmbientThisTick = false;
+        cooldownDurationMillis = 0L;
+        entryDelayDurationMillis = 0L;
+        settledIdleMillis = 0L;
+        currentTrack = null;
+        pendingRequest = null;
+        currentPriority = PlaybackPriority.AMBIENT;
+        generationRequestId = null;
+        pendingStart = null;
+        deferredPreempt = null;
+        playbackEvents.clear();
+        warmupTimer.reset();
+        cooldownTimer.reset();
+        loadingTimer.reset();
+        entryDelayTimer.reset();
+        idleTimer.reset();
+        noMatchRetryTimer.reset();
+        applyPendingSettings();
+    }
+
+    private void tickTimers(boolean pausedNow) {
+        warmupTimer.tick(pausedNow);
+        idleTimer.tick(pausedNow);
+        if (state == MusicDirectorState.COOLDOWN) {
+            cooldownTimer.tick(pausedNow);
+        }
+        if (state == MusicDirectorState.LOADING_OR_GENERATING) {
+            loadingTimer.tick(pausedNow);
+        }
+        if (pendingStart != null) {
+            entryDelayTimer.tick(pausedNow);
+            if (!pausedNow && entryDelayTimer.hasReached(entryDelayDurationMillis)) {
+                commitPendingStart();
+            }
+        }
+        if (state == MusicDirectorState.IDLE) {
+            noMatchRetryTimer.tick(pausedNow);
+        }
+    }
+
+    private void applyPauseAudio(boolean pausedNow) {
+        if (pausedNow && !ducked) {
+            audio.setDucked(true);
+            ducked = true;
+        } else if (!pausedNow && ducked) {
+            audio.setDucked(false);
+            ducked = false;
+        }
+    }
+
+    private void applyQueuedCallbacks() {
+        QueuedPlaybackEvent event;
+        while ((event = playbackEvents.poll()) != null) {
+            if (event.ended) {
+                handlePlaybackEnded(event.trackId, event.reason);
+            }
+        }
+    }
+
+    private void handlePlaybackEnded(String trackId, PlaybackEndReason reason) {
+        if (currentTrack == null || trackId == null || !trackId.equals(currentTrack.id())) {
+            return;
+        }
+        if (reason == PlaybackEndReason.FAILED) {
+            handleFailedPlayback();
+            return;
+        }
+        if (reason == PlaybackEndReason.STOPPED) {
+            currentTrack = null;
+            pendingStart = null;
+            if (state == MusicDirectorState.PLAYING) {
+                enterCooldown(false);
+            }
+            return;
+        }
+        if (deferredPreempt != null) {
+            TriggerPlan plan = deferredPreempt;
+            deferredPreempt = null;
+            currentTrack = null;
+            startTrack(plan.priority, plan.loop, plan.hard, TransitionMode.START);
+            return;
+        }
+        if (combatOrBossActive && looping) {
+            currentTrack = null;
+            startTrack(currentPriority, true, true, TransitionMode.START);
+            return;
+        }
+        currentTrack = null;
+        enterCooldown(false);
+    }
+
+    private void handleFailedPlayback() {
+        library.markUnplayable(currentTrack.id());
+        currentTrack = null;
+        pendingStart = null;
+        if (!failedAlternateAttempted) {
+            failedAlternateAttempted = true;
+            startTrack(currentPriority, looping, isHardPriority(currentPriority), TransitionMode.START);
+            if (state == MusicDirectorState.PLAYING || pendingStart != null) {
+                return;
+            }
+        }
+        failedAlternateAttempted = false;
+        enterCooldown(false);
+    }
+
+    private void evaluateTriggers(StabilizerTick tick) {
+        List<StabilizedTrigger> triggers = tick.triggers();
+        if (!tick.inCombat() && !tick.nearBoss() && looping) {
+            looping = false;
+            audio.setLooping(false);
+        }
+        if (triggers.isEmpty()) {
+            if (combatOrBossActive
+                    && state != MusicDirectorState.PLAYING
+                    && pendingStart == null
+                    && warmupComplete()) {
+                tryStartFromIdleOrCooldown(hardCombatPriority(tick), true);
+            }
+            return;
+        }
+        for (StabilizedTrigger trigger : ordered(triggers)) {
+            handleTrigger(trigger, tick);
+        }
+    }
+
+    private void handleTrigger(StabilizedTrigger trigger, StabilizerTick tick) {
+        if (trigger == StabilizedTrigger.COMBAT_END || trigger == StabilizedTrigger.BOSS_END) {
+            handleCombatOrBossEnd();
+            return;
+        }
+        TriggerPlan plan = planFor(trigger);
+        if (plan == null) {
+            return;
+        }
+        if (state == MusicDirectorState.PLAYING || pendingStart != null) {
+            maybePreempt(plan);
+            return;
+        }
+        if (state == MusicDirectorState.LOADING_OR_GENERATING && plan.hard) {
+            cancelLoading();
+        }
+        tryStartFromIdleOrCooldown(plan.priority, plan.hard);
+    }
+
+    private void handleCombatOrBossEnd() {
+        if (stabilizer.inCombat() || stabilizer.nearBoss()) {
+            return;
+        }
+        combatOrBossActive = false;
+        if (looping) {
+            looping = false;
+            audio.setLooping(false);
+        }
+        if ((state == MusicDirectorState.PLAYING || pendingStart != null) && shouldFadeOnCombatExit()) {
+            pendingStart = null;
+            audio.fadeOutAndStop(CROSSFADE_MILLIS, FadeReason.TRACK_END);
+            currentTrack = null;
+            enterCooldown(false);
+        }
+    }
+
+    private boolean shouldFadeOnCombatExit() {
+        InterruptionStyle style = settings.interruptionStyle();
+        return style == InterruptionStyle.BALANCED || style == InterruptionStyle.RESPONSIVE;
+    }
+
+    private void maybePreempt(TriggerPlan plan) {
+        if (shouldCrossfade(plan)) {
+            startTrack(plan.priority, plan.loop, plan.hard, TransitionMode.CROSSFADE);
+            return;
+        }
+        deferredPreempt = plan;
+    }
+
+    private boolean shouldCrossfade(TriggerPlan plan) {
+        InterruptionStyle style = settings.interruptionStyle();
+        if (style == InterruptionStyle.GENTLE) {
+            return false;
+        }
+        if (plan.priority == PlaybackPriority.COMBAT || plan.priority == PlaybackPriority.BOSS) {
+            return style == InterruptionStyle.BALANCED || style == InterruptionStyle.RESPONSIVE;
+        }
+        return style == InterruptionStyle.RESPONSIVE;
+    }
+
+    private void tryStartFromIdleOrCooldown(PlaybackPriority priority, boolean hard) {
+        if (state == MusicDirectorState.PLAYING || pendingStart != null) {
+            return;
+        }
+        if (state == MusicDirectorState.COOLDOWN
+                && !hardCombatOrBoss(priority)
+                && !cooldownTimer.hasReached(cooldownDurationMillis)) {
+            return;
+        }
+        if (state == MusicDirectorState.IDLE && !hard && !rollSoftTrigger()) {
+            skippedAmbientThisTick = true;
+            return;
+        }
+        startTrack(priority, hardCombatOrBoss(priority), hard, TransitionMode.START);
+    }
+
+    private boolean rollSoftTrigger() {
+        if (settings.musicFrequency() == MusicFrequency.CONTINUOUS) {
+            return true;
+        }
+        return random.nextDouble() < settings.softTriggerRoll();
+    }
+
+    private void startTrack(PlaybackPriority priority, boolean loop, boolean hard, TransitionMode mode) {
+        applyPendingSettings();
+        TrackRequest request = buildRequest(priority, loop);
+        pendingRequest = request;
+        currentPriority = priority;
+        Optional<LibraryTrack> match = library.select(request);
+        if (match.isPresent()) {
+            maybeRequestGeneration(request);
+            schedulePlay(match.get(), request, hard, mode);
+            return;
+        }
+        if (canGenerate()) {
+            enterLoading(request);
+            return;
+        }
+        noMatchRetryTimer.reset();
+        if (state != MusicDirectorState.COOLDOWN) {
+            state = MusicDirectorState.IDLE;
+        }
+    }
+
+    private void schedulePlay(LibraryTrack track, TrackRequest request, boolean hard, TransitionMode mode) {
+        PlaybackOptions options = drawPlaybackOptions(hard, request.loop(), mode);
+        entryDelayDurationMillis = options.entryDelayMillis();
+        entryDelayTimer.reset();
+        pendingStart = new PendingStart(track, options);
+        state = MusicDirectorState.PLAYING;
+        currentTrack = track;
+        looping = request.loop();
+        ambientArmed = false;
+        deferredPreempt = null;
+        if (entryDelayDurationMillis <= 0L && !paused) {
+            commitPendingStart();
+        }
+    }
+
+    private void commitPendingStart() {
+        if (pendingStart == null) {
+            return;
+        }
+        PendingStart start = pendingStart;
+        pendingStart = null;
+        library.recordPlayed(start.track.id());
+        audio.play(start.track, start.options);
+        audio.setLooping(start.options.loop());
+        currentTrack = start.track;
+        state = MusicDirectorState.PLAYING;
+        failedAlternateAttempted = false;
+    }
+
+    private PlaybackOptions drawPlaybackOptions(boolean hard, boolean loop, TransitionMode mode) {
+        if (mode == TransitionMode.CROSSFADE) {
+            long fade = hard ? drawInclusive(HARD_FADE_MIN_MILLIS, HARD_FADE_MAX_MILLIS) : CROSSFADE_MILLIS;
+            return new PlaybackOptions(TransitionMode.CROSSFADE, fade, 0L, loop);
+        }
+        if (hard) {
+            return new PlaybackOptions(
+                    TransitionMode.START,
+                    drawInclusive(HARD_FADE_MIN_MILLIS, HARD_FADE_MAX_MILLIS),
+                    0L,
+                    loop);
+        }
+        return new PlaybackOptions(
+                TransitionMode.START,
+                drawInclusive(AMBIENT_FADE_MIN_MILLIS, AMBIENT_FADE_MAX_MILLIS),
+                drawInclusive(AMBIENT_DELAY_MIN_MILLIS, AMBIENT_DELAY_MAX_MILLIS),
+                loop);
+    }
+
+    private TrackRequest buildRequest(PlaybackPriority priority, boolean loop) {
+        boolean combat = priority == PlaybackPriority.COMBAT || stabilizer.inCombat();
+        boolean boss = priority == PlaybackPriority.BOSS || stabilizer.nearBoss();
+        TrackLengthBucket bucket = trackLengthPolicy.choose(
+                settled,
+                combat,
+                boss,
+                settledIdleMillis,
+                settings.trackLength(),
+                settings.vignetteChance());
+        return new TrackRequest(fingerprint(settled, combat, boss), bucket, priority, loop);
+    }
+
+    private void maybeRequestGeneration(TrackRequest request) {
+        if (!canGenerate()) {
+            return;
+        }
+        generationRequestId = nextRequestId();
+        generation.requestAsync(request, generationRequestId);
+    }
+
+    private boolean canGenerate() {
+        return settings.requestsGeneration()
+                && generation.availability() == GenerationAvailability.AVAILABLE;
+    }
+
+    private void enterLoading(TrackRequest request) {
+        pendingRequest = request;
+        generationRequestId = nextRequestId();
+        generation.requestAsync(request, generationRequestId);
+        loadingTimer.reset();
+        state = MusicDirectorState.LOADING_OR_GENERATING;
+        ambientArmed = false;
+    }
+
+    private void handleLoadingTick() {
+        if (pendingRequest != null) {
+            Optional<LibraryTrack> match = library.select(pendingRequest);
+            if (match.isPresent()) {
+                boolean hard = isHardPriority(pendingRequest.priority());
+                schedulePlay(match.get(), pendingRequest, hard, TransitionMode.START);
+                return;
+            }
+        }
+        if (loadingTimer.hasReached(LOADING_TIMEOUT_MILLIS)) {
+            cancelLoading();
+            enterCooldown(false);
+        }
+    }
+
+    private void cancelLoading() {
+        if (generationRequestId != null) {
+            generation.cancel(generationRequestId);
+            generationRequestId = null;
+        }
+        loadingTimer.reset();
+    }
+
+    private void enterCooldown(boolean combatExitZero) {
+        applyPendingSettings();
+        pendingStart = null;
+        currentTrack = null;
+        if (combatExitZero || combatOrBossActive) {
+            cooldownDurationMillis = 0L;
+        } else {
+            cooldownDurationMillis = pacingPolicy.drawSilenceGapMillis(settings.musicFrequency());
+        }
+        cooldownTimer.reset();
+        state = MusicDirectorState.COOLDOWN;
+        ambientArmed = false;
+        if (cooldownDurationMillis <= 0L) {
+            enterIdle();
+        }
+    }
+
+    private void enterIdle() {
+        state = MusicDirectorState.IDLE;
+        cooldownTimer.reset();
+        noMatchRetryTimer.reset();
+        ambientArmed = true;
+    }
+
+    private void maybeAmbientNudge() {
+        if (previousSettled == null || settled == null) {
+            return;
+        }
+        boolean dawnStart = isDawn(settled) && !dawnActive;
+        boolean duskStart = isDusk(settled) && !duskActive;
+        boolean thunderStart = isThunderstorm(settled) && !thunderstormActive;
+        dawnActive = isDawn(settled);
+        duskActive = isDusk(settled);
+        thunderstormActive = isThunderstorm(settled);
+        rollAmbientMoment(dawnStart);
+        rollAmbientMoment(duskStart);
+        rollAmbientMoment(thunderStart);
+    }
+
+    private void rollAmbientMoment(boolean started) {
+        if (!started) {
+            return;
+        }
+        if (state != MusicDirectorState.IDLE || pendingStart != null) {
+            return;
+        }
+        skippedAmbientThisTick = true;
+        if (random.nextDouble() < settings.ambientNudgeChance()) {
+            startTrack(PlaybackPriority.AMBIENT, false, false, TransitionMode.START);
+        }
+    }
+
+    private void maybeAmbientIdleStart() {
+        if (!ambientArmed || skippedAmbientThisTick) {
+            return;
+        }
+        if (state != MusicDirectorState.IDLE || pendingStart != null || combatOrBossActive) {
+            return;
+        }
+        ambientArmed = false;
+        startTrack(PlaybackPriority.AMBIENT, false, false, TransitionMode.START);
+    }
+
+    private void maybeNoMatchRetry() {
+        if (state != MusicDirectorState.IDLE || pendingStart != null || skippedAmbientThisTick) {
+            return;
+        }
+        if (noMatchRetryTimer.hasReached(NO_MATCH_RETRY_MILLIS) && currentTrack == null) {
+            startTrack(PlaybackPriority.AMBIENT, false, false, TransitionMode.START);
+        }
+    }
+
+    private void updateIdleClock(StabilizerTick tick) {
+        if (previousSettled != null && settledChanged(previousSettled, tick.settled())) {
+            settledIdleMillis = 0L;
+            lastSettledChangeElapsed = idleTimer.elapsedMillis();
+            return;
+        }
+        settledIdleMillis = idleTimer.elapsedMillis() - lastSettledChangeElapsed;
+    }
+
+    private void handleDeath() {
+        if (dead) {
+            return;
+        }
+        dead = true;
+        pendingStart = null;
+        if (state == MusicDirectorState.PLAYING || currentTrack != null) {
+            audio.fadeOutAndStop(DEATH_FADE_MILLIS, FadeReason.HARD_STOP);
+        }
+        if (state == MusicDirectorState.LOADING_OR_GENERATING) {
+            cancelLoading();
+        }
+        currentTrack = null;
+        looping = false;
+        audio.setLooping(false);
+        state = MusicDirectorState.IDLE;
+        ambientArmed = false;
+    }
+
+    private void applyPendingSettings() {
+        if (pendingSettings == null) {
+            return;
+        }
+        settings = pendingSettings;
+        pendingSettings = null;
+    }
+
+    private boolean warmupComplete() {
+        return warmupTimer.hasReached(settings.warmupMillis());
+    }
+
+    private static TriggerPlan planFor(StabilizedTrigger trigger) {
+        return switch (trigger) {
+            case COMBAT_START -> new TriggerPlan(PlaybackPriority.COMBAT, true, true);
+            case BOSS_START -> new TriggerPlan(PlaybackPriority.BOSS, true, true);
+            case DIMENSION_CHANGE, STRUCTURE_DISCOVERY ->
+                    new TriggerPlan(PlaybackPriority.ELEVATED, true, false);
+            case BIOME_CHANGE, UNDERGROUND_CHANGE, ACTIVITY_CHANGE ->
+                    new TriggerPlan(PlaybackPriority.AMBIENT, false, false);
+            case COMBAT_END, BOSS_END -> null;
+        };
+    }
+
+    private static List<StabilizedTrigger> ordered(List<StabilizedTrigger> triggers) {
+        List<StabilizedTrigger> copy = new ArrayList<>(triggers);
+        copy.sort((left, right) -> Integer.compare(rank(right), rank(left)));
+        return copy;
+    }
+
+    private static int rank(StabilizedTrigger trigger) {
+        return switch (trigger) {
+            case BOSS_START -> 5;
+            case COMBAT_START -> 4;
+            case DIMENSION_CHANGE -> 3;
+            case STRUCTURE_DISCOVERY -> 2;
+            default -> 1;
+        };
+    }
+
+    private static PlaybackPriority hardCombatPriority(StabilizerTick tick) {
+        return tick.nearBoss() ? PlaybackPriority.BOSS : PlaybackPriority.COMBAT;
+    }
+
+    private static boolean hardCombatOrBoss(PlaybackPriority priority) {
+        return priority == PlaybackPriority.COMBAT || priority == PlaybackPriority.BOSS;
+    }
+
+    private static boolean isHardPriority(PlaybackPriority priority) {
+        return priority == PlaybackPriority.COMBAT
+                || priority == PlaybackPriority.BOSS
+                || priority == PlaybackPriority.ELEVATED;
+    }
+
+    private static boolean isDead(ContextSnapshot snapshot) {
+        if (snapshot.health() <= 0.0f) {
+            return true;
+        }
+        String activity = snapshot.activity();
+        return "dead".equals(activity) || "spectator".equals(activity) || "dying".equals(activity);
+    }
+
+    private static boolean settledChanged(ContextSnapshot previous, ContextSnapshot current) {
+        return !previous.dimension().equals(current.dimension())
+                || !previous.biomeId().equals(current.biomeId())
+                || previous.underground() != current.underground()
+                || !previous.activity().equals(current.activity())
+                || !previous.timeOfDay().equals(current.timeOfDay())
+                || !previous.weather().equals(current.weather());
+    }
+
+    private static boolean isDawn(ContextSnapshot snapshot) {
+        return snapshot != null && "dawn".equals(snapshot.timeOfDay());
+    }
+
+    private static boolean isDusk(ContextSnapshot snapshot) {
+        return snapshot != null && "dusk".equals(snapshot.timeOfDay());
+    }
+
+    private static boolean isThunderstorm(ContextSnapshot snapshot) {
+        if (snapshot == null) {
+            return false;
+        }
+        String weather = snapshot.weather();
+        return "thunder".equals(weather) || "thunderstorm".equals(weather);
+    }
+
+    private static ContextFingerprint fingerprint(ContextSnapshot snapshot, boolean combat, boolean boss) {
+        String structureId = null;
+        if (!snapshot.structures().isEmpty()) {
+            structureId = snapshot.structures().get(0).structureId();
+        }
+        return new ContextFingerprint(
+                snapshot.dimension(),
+                snapshot.biomeId(),
+                snapshot.biomeTags(),
+                snapshot.underground(),
+                snapshot.timeOfDay(),
+                snapshot.weather(),
+                snapshot.activity(),
+                combat,
+                boss,
+                structureId);
+    }
+
+    private long drawInclusive(long minMillis, long maxMillis) {
+        int span = (int) (maxMillis - minMillis);
+        return minMillis + random.nextInt(span + 1);
+    }
+
+    private String nextRequestId() {
+        return "gen-" + clock.millis() + "-" + random.nextInt(1_000_000);
+    }
+
+    private static final class TriggerPlan {
+        private final PlaybackPriority priority;
+        private final boolean hard;
+        private final boolean loop;
+
+        private TriggerPlan(PlaybackPriority priority, boolean hard, boolean loop) {
+            this.priority = priority;
+            this.hard = hard;
+            this.loop = loop;
+        }
+    }
+
+    private static final class PendingStart {
+        private final LibraryTrack track;
+        private final PlaybackOptions options;
+
+        private PendingStart(LibraryTrack track, PlaybackOptions options) {
+            this.track = track;
+            this.options = options;
+        }
+    }
+
+    private static final class QueuedPlaybackEvent {
+        private final String trackId;
+        private final PlaybackEndReason reason;
+        private final boolean ended;
+
+        private QueuedPlaybackEvent(String trackId, PlaybackEndReason reason, boolean ended) {
+            this.trackId = trackId;
+            this.reason = reason;
+            this.ended = ended;
+        }
+
+        private static QueuedPlaybackEvent started(String trackId) {
+            return new QueuedPlaybackEvent(trackId, null, false);
+        }
+
+        private static QueuedPlaybackEvent ended(String trackId, PlaybackEndReason reason) {
+            return new QueuedPlaybackEvent(trackId, reason, true);
+        }
+    }
+}
