@@ -26,5 +26,5 @@ ordering="NONE"
 side="BOTH"
 
 # Other music mods are not dependencies. If musictriggers, musichud, dynamicmusic,
-# ambientmusic, or musicplayer is loaded, the client yields SoundSource.MUSIC
-# unless the player opts out. A dedicated server can still include this jar.
+# ambientmusic, or musicplayer is loaded, this mod still stops SoundSource.MUSIC.
+# A dedicated server can still include this jar.

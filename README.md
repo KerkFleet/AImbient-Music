@@ -14,7 +14,7 @@
 - **Smooth transitions**: Fade-in and fade-out between tracks
 - **YAML configuration**: Edit `config/aimbient-music.yml` after the first client launch
 - **Vanilla override**: Stops Minecraft's music channel while this mod is active
-- **Mod compatibility**: Detects known music mods and can yield `SoundSource.MUSIC` unless the player opts out
+- **Mod compatibility**: Detects known music mods; this mod still stops `SoundSource.MUSIC`
 
 ## Installation
 
