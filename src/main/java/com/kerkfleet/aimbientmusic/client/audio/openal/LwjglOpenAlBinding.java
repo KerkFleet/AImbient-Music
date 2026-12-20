@@ -24,7 +24,12 @@ public final class LwjglOpenAlBinding implements OpenAlBinding {
 
     @Override
     public int genSource() {
-        return AL10.alGenSources();
+        int source = AL10.alGenSources();
+        // Music is non-positional: keep the source at the listener and disable distance attenuation.
+        AL10.alSourcei(source, AL10.AL_SOURCE_RELATIVE, AL10.AL_TRUE);
+        AL10.alSource3f(source, AL10.AL_POSITION, 0.0f, 0.0f, 0.0f);
+        AL10.alSourcef(source, AL10.AL_ROLLOFF_FACTOR, 0.0f);
+        return source;
     }
 
     @Override
