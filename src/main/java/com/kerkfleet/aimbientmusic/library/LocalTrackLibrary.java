@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -25,14 +26,16 @@ import org.apache.logging.log4j.Logger;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
+import com.kerkfleet.aimbientmusic.library.select.RecencyHistory;
+import com.kerkfleet.aimbientmusic.library.select.TrackSelector;
 
 /**
  * Local track library with an in-memory JSON index, folder import, and cache cap.
  *
  * Startup scan and incremental file checks run off the caller thread when
  * {@link #start()} is used. {@link #select(TrackRequest)} and
- * {@link #recordPlayed(String)} never write the tracks directory. Scoring is
- * owned by the selector issue; {@code select} returns empty until that lands.
+ * {@link #recordPlayed(String)} never write the tracks directory. Selection
+ * uses {@link TrackSelector} against the in-memory index.
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -53,7 +56,8 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     private final long maxCacheBytes;
     private final boolean backgroundScan;
     private final Set<String> unplayable = new HashSet<>();
-    private final List<String> recencyHistory = new ArrayList<>();
+    private final RecencyHistory recencyHistory;
+    private final TrackSelector selector;
 
     private ExecutorService scanExecutor;
     private ScheduledExecutorService incrementalExecutor;
@@ -79,6 +83,27 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     }
 
     LocalTrackLibrary(Path tracksDirectory, long maxCacheBytes, Clock clock, boolean backgroundScan) {
+        this(tracksDirectory, maxCacheBytes, clock, backgroundScan, new Random());
+    }
+
+    LocalTrackLibrary(
+            Path tracksDirectory,
+            long maxCacheBytes,
+            Clock clock,
+            boolean backgroundScan,
+            Random random) {
+        this(tracksDirectory, maxCacheBytes, clock, backgroundScan, random,
+                TrackSelector.DEFAULT_TOP_K, TrackSelector.DEFAULT_RECENCY_N);
+    }
+
+    LocalTrackLibrary(
+            Path tracksDirectory,
+            long maxCacheBytes,
+            Clock clock,
+            boolean backgroundScan,
+            Random random,
+            int topK,
+            int recencyN) {
         this.tracksDirectory = Objects.requireNonNull(tracksDirectory, "tracksDirectory")
                 .toAbsolutePath()
                 .normalize();
@@ -87,6 +112,12 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         this.clock = Objects.requireNonNull(clock, "clock");
         this.maxCacheBytes = Math.max(0L, maxCacheBytes);
         this.backgroundScan = backgroundScan;
+        this.recencyHistory = new RecencyHistory();
+        this.selector = new TrackSelector(
+                Objects.requireNonNull(random, "random"),
+                topK,
+                recencyN,
+                TrackSelector.DEFAULT_MIN_SCORE);
     }
 
     /**
@@ -202,7 +233,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     @Override
     public synchronized Optional<LibraryTrack> select(TrackRequest request) {
         Objects.requireNonNull(request, "request");
-        return Optional.empty();
+        return selector.select(request, indexedTracks(), recencyHistory);
     }
 
     @Override
@@ -212,7 +243,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         }
         index.get(trackId).ifPresent(track -> {
             track.recordPlayed(clock.millis());
-            recencyHistory.add(trackId);
+            recencyHistory.record(trackId);
         });
     }
 
@@ -272,9 +303,11 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     }
 
     List<String> recencyHistory() {
-        synchronized (this) {
-            return List.copyOf(recencyHistory);
-        }
+        return recencyHistory.snapshot();
+    }
+
+    TrackSelector selector() {
+        return selector;
     }
 
     private void applyIncrementalChanges() {
