@@ -1,7 +1,9 @@
 package com.kerkfleet.aimbientmusic.core.trigger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -28,6 +30,9 @@ class NearestStructureFingerprintRegressionTest {
         StructureSighting inside = new StructureSighting(
                 "minecraft:village_plains", 4, 9, 0.0);
 
+        TrackRequest insideRequest = fingerprintRequest(scannedFirst, inside);
+        assertEquals("minecraft:village_plains", insideRequest.context().structureId());
+        assertTrue(insideRequest.insideStructure());
         assertEquals(
                 "minecraft:village_plains",
                 fingerprintStructureId(scannedFirst, inside));
@@ -46,6 +51,9 @@ class NearestStructureFingerprintRegressionTest {
         StructureSighting nearest = new StructureSighting(
                 "minecraft:village_plains", 8, 3, 12.0);
 
+        TrackRequest nearestRequest = fingerprintRequest(scannedFirst, nearest);
+        assertEquals("minecraft:village_plains", nearestRequest.context().structureId());
+        assertFalse(nearestRequest.insideStructure());
         assertEquals(
                 "minecraft:village_plains",
                 fingerprintStructureId(scannedFirst, nearest));
@@ -111,11 +119,15 @@ class NearestStructureFingerprintRegressionTest {
     }
 
     private static String fingerprintStructureId(StructureSighting... scanOrder) {
+        return fingerprintRequest(scanOrder).context().structureId();
+    }
+
+    private static TrackRequest fingerprintRequest(StructureSighting... scanOrder) {
         DirectorHarness harness = fingerprintHarness();
         ContextSnapshot snapshot = Snapshots.builder().structures(scanOrder).build();
         harness.hold(snapshot, 8_000L);
         harness.completeEntryDelay();
-        return lastRequest(harness).context().structureId();
+        return lastRequest(harness);
     }
 
     private static DirectorHarness fingerprintHarness() {
