@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -271,7 +272,16 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
             return Optional.of(match);
         }
         startChosenDownload(match.id());
-        return bestOnDisk(request, union);
+        Optional<LibraryTrack> onDisk = bestOnDisk(request, union);
+        if (onDisk.isEmpty()) {
+            selector.noteNoMatch();
+        }
+        return onDisk;
+    }
+
+    @Override
+    public synchronized OptionalInt lastSelectionRung() {
+        return selector.lastSelectionRung();
     }
 
     @Override

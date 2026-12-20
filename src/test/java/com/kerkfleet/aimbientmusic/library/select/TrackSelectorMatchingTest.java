@@ -47,21 +47,19 @@ class TrackSelectorMatchingTest {
     }
 
     @Test
-    @DisplayName("When any track fits the bucket, mismatched buckets are not selected")
-    void bucketMismatchIsExcludedWhenAnotherTrackFits() {
+    @DisplayName("Matching length bucket is a tiebreaker inside the chosen rung")
+    void matchingBucketScoresHigherAsTiebreaker() {
         TrackRequest request = SelectorFixtures.ambient(
                 SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
         LibraryTrack medium = SelectorFixtures.track(
                 "medium", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
         LibraryTrack longer = SelectorFixtures.track(
                 "long", SelectorFixtures.forestDay(), TrackLengthBucket.LONG);
-        RecencyHistory recency = new RecencyHistory();
 
-        for (int i = 0; i < 40; i++) {
-            LibraryTrack picked = selector.select(request, List.of(medium, longer), recency)
-                    .orElseThrow();
-            assertEquals("medium", picked.id());
-        }
+        assertTrue(selector.score(request, medium) > selector.score(request, longer));
+        LibraryTrack picked = selector.select(request, List.of(longer), new RecencyHistory())
+                .orElseThrow();
+        assertEquals("long", picked.id());
     }
 
     @Test

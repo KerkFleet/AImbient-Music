@@ -2,6 +2,7 @@ package com.kerkfleet.aimbientmusic.generation;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
@@ -18,6 +19,7 @@ public final class LastSelectLibrary implements TrackLibraryPort, PlayableMatchS
     private Runnable trackStarted = () -> {
     };
     private boolean lastSelectHadPlayableMatch;
+    private OptionalInt lastSelectionRung = OptionalInt.empty();
 
     /**
      * Wraps {@code inner} and records each select result.
@@ -42,6 +44,11 @@ public final class LastSelectLibrary implements TrackLibraryPort, PlayableMatchS
     public Optional<LibraryTrack> select(TrackRequest request) {
         Optional<LibraryTrack> match = inner.select(request);
         lastSelectHadPlayableMatch = match != null && match.isPresent();
+        if (!lastSelectHadPlayableMatch) {
+            lastSelectionRung = OptionalInt.empty();
+            return match;
+        }
+        lastSelectionRung = inner.lastSelectionRung();
         return match;
     }
 
@@ -59,5 +66,10 @@ public final class LastSelectLibrary implements TrackLibraryPort, PlayableMatchS
     @Override
     public boolean lastSelectHadPlayableMatch() {
         return lastSelectHadPlayableMatch;
+    }
+
+    @Override
+    public OptionalInt lastSelectionRung() {
+        return lastSelectionRung;
     }
 }

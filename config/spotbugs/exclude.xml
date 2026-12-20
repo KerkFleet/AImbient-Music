@@ -49,6 +49,7 @@
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorMatchingTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorRecencyTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorTopKTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorLaneRungTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest$Harness"/>
             <Class name="com.kerkfleet.aimbientmusic.library.TransientDownloadRetryRegressionTest"/>
