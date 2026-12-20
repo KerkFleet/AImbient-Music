@@ -174,7 +174,8 @@ public final class ContractV1Codec {
         requireSchemaVersion(object);
         String trackId = ContractJson.asString(object.get("track_id"), "");
         String downloadUrl = ContractJson.asString(object.get("download_url"), "");
-        if (trackId.isBlank() || downloadUrl.isBlank() || !isAllowedUrl(downloadUrl)) {
+        String sha256 = ContractJson.asString(object.get("sha256"), "");
+        if (trackId.isBlank() || downloadUrl.isBlank() || !isAllowedUrl(downloadUrl) || sha256.isBlank()) {
             throw new ContractParseException("Generate response is unusable");
         }
         Object fingerprint = object.get("fingerprint");
@@ -185,7 +186,7 @@ public final class ContractV1Codec {
                 ContextFingerprintV1.SCHEMA_VERSION,
                 trackId,
                 downloadUrl,
-                ContractJson.asString(object.get("sha256"), ""),
+                sha256,
                 asDouble(object.get("duration_sec"), 0.0d),
                 readLengthBucket(object.get("length_bucket")),
                 ContractJson.asBoolean(object.get("loopable"), false),

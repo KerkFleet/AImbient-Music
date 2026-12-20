@@ -205,9 +205,10 @@ public final class RemoteHttpTransport implements AutoCloseable {
         try (InputStream raw = response.body()) {
             byte[] decoded = readCapped(raw, response, request.maxBytes());
             String etag = response.headers().firstValue("ETag").orElse(null);
+            String retryAfter = response.headers().firstValue("Retry-After").orElse(null);
             LOGGER.debug("Remote HTTP {} returned {} bytes",
                     Integer.valueOf(response.statusCode()), Integer.valueOf(decoded.length));
-            result.complete(new RemoteResponse(response.statusCode(), decoded, etag));
+            result.complete(new RemoteResponse(response.statusCode(), decoded, etag, retryAfter));
         } catch (IOException | RuntimeException ex) {
             result.completeExceptionally(failure("Remote response could not be read", ex));
         }

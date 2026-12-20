@@ -19,6 +19,7 @@
             <Class name="com.kerkfleet.aimbientmusic.processing.pipeline.PipelineContext"/>
             <Class name="com.kerkfleet.aimbientmusic.processing.stages.TrackSelectionStage"/>
             <Class name="com.kerkfleet.aimbientmusic.foundation.events.PipelineErrorEvent"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerationPort"/>
         </Or>
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
@@ -115,6 +116,7 @@
             <Class name="com.kerkfleet.aimbientmusic.configuration.CredentialsFileTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClientTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.FreePackTrackCacheTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.GeneratedTrackPersistenceTest"/>
         </Or>
         <Bug pattern="OVERLY_PERMISSIVE_FILE_PERMISSION"/>
     </Match>
@@ -135,6 +137,11 @@
             <Class name="com.kerkfleet.aimbientmusic.library.CatalogTierRoutingTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest$DelayedHttpFixture"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedHttpFixture"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedAccountStatusContractTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerateContractTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.EffectiveGenerationClampTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.GeneratedTrackPersistenceTest"/>
         </Or>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>
