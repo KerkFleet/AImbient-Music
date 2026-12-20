@@ -56,4 +56,11 @@ class EntityTickTimesTest {
         assertEquals(-1L, EntityTickTimes.millisSince(300, 100));
         assertFalse(EntityTickTimes.insideCombatWindow(-1L));
     }
+
+    @Test
+    @DisplayName("Relative hit age becomes an absolute clock timestamp")
+    void absoluteTimestampFromAge() {
+        assertEquals(9_000L, EntityTickTimes.absoluteTimestamp(10_000L, 1_000L));
+        assertEquals(-1L, EntityTickTimes.absoluteTimestamp(10_000L, -1L));
+    }
 }

@@ -1,0 +1,125 @@
+package com.kerkfleet.aimbientmusic.client.trigger;
+
+import java.util.List;
+import java.util.Set;
+
+import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
+
+/**
+ * Client-safe values used to build a {@code ContextSnapshot}. Tests supply
+ * fakes of this record; the Minecraft source fills it from the gatherer.
+ *
+ * @param playerAndLevelPresent false when the adapter must not tick
+ * @param dimension             dimension id
+ * @param biomeId               biome id
+ * @param biomeTags             biome tags
+ * @param y                     player Y
+ * @param skyLight              sky light 0-15
+ * @param canSeeSky             sky visibility
+ * @param underground           underground flag
+ * @param gameTime              day time ticks
+ * @param raining               rain flag
+ * @param thundering            thunder flag
+ * @param biomeTemperature      biome temperature
+ * @param activity              activity label
+ * @param elytraFlying          Elytra fall-flying
+ * @param mounted               riding a vehicle
+ * @param health                current health
+ * @param timeSinceLastDamage   millis since last damage taken, or negative
+ * @param timeSinceLastAttack   millis since last damage dealt, or negative
+ * @param nearbyHostileCount    nearby hostile count
+ * @param nearestHostileDistance nearest hostile distance, or infinity
+ * @param bossBarVisible        visible boss bar
+ * @param nearbyBossEntity      nearby dragon, wither, or warden
+ * @param structures            structure sightings with origin chunks
+ * @param structureDataAvailable true when structure data could be read
+ * @param paused                client paused, including lost-focus pause
+ * @param windowFocused         window focus
+ */
+public record RawClientObservation(
+        boolean playerAndLevelPresent,
+        String dimension,
+        String biomeId,
+        Set<String> biomeTags,
+        int y,
+        int skyLight,
+        boolean canSeeSky,
+        boolean underground,
+        long gameTime,
+        boolean raining,
+        boolean thundering,
+        float biomeTemperature,
+        String activity,
+        boolean elytraFlying,
+        boolean mounted,
+        float health,
+        long timeSinceLastDamage,
+        long timeSinceLastAttack,
+        int nearbyHostileCount,
+        double nearestHostileDistance,
+        boolean bossBarVisible,
+        boolean nearbyBossEntity,
+        List<StructureSighting> structures,
+        boolean structureDataAvailable,
+        boolean paused,
+        boolean windowFocused) {
+
+    /**
+     * Copies collections and fills safe defaults for missing identity fields.
+     */
+    public RawClientObservation {
+        dimension = blankToUnknown(dimension);
+        biomeId = blankToUnknown(biomeId);
+        activity = blankToUnknown(activity);
+        biomeTags = biomeTags == null ? Set.of() : Set.copyOf(biomeTags);
+        structures = structures == null ? List.of() : List.copyOf(structures);
+        if (nearbyHostileCount < 0) {
+            nearbyHostileCount = 0;
+        }
+        if (Double.isNaN(nearestHostileDistance) || nearestHostileDistance < 0.0) {
+            nearestHostileDistance = Double.POSITIVE_INFINITY;
+        }
+    }
+
+    /**
+     * Observation used when the player or level is missing.
+     *
+     * @return unavailable observation
+     */
+    public static RawClientObservation unavailable() {
+        return new RawClientObservation(
+                false,
+                "unknown",
+                "unknown",
+                Set.of(),
+                0,
+                0,
+                false,
+                false,
+                0L,
+                false,
+                false,
+                0.0f,
+                "idle",
+                false,
+                false,
+                0.0f,
+                -1L,
+                -1L,
+                0,
+                Double.POSITIVE_INFINITY,
+                false,
+                false,
+                List.of(),
+                false,
+                false,
+                true);
+    }
+
+    private static String blankToUnknown(String value) {
+        if (value == null || value.isBlank()) {
+            return "unknown";
+        }
+        return value;
+    }
+}

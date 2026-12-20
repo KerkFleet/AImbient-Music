@@ -49,12 +49,36 @@ class NearbyStructureScanTest {
     @Test
     @DisplayName("The gatherer asks the structure registry and does not use the shared type")
     void gathererDoesNotUseStructureType() throws Exception {
-        String source = Files.readString(Path.of(
+        String gatherer = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/MinecraftGameStateGatherer.java"));
+        String collector = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/gather/StructureSightingCollector.java"));
 
-        assertTrue(source.contains("Registries.STRUCTURE"));
-        assertFalse(source.contains("STRUCTURE_TYPE"));
-        assertFalse(source.contains("structure.type()"));
-        assertTrue(source.contains("getChunkNow"));
+        assertTrue(collector.contains("Registries.STRUCTURE"));
+        assertFalse(gatherer.contains("STRUCTURE_TYPE"));
+        assertFalse(collector.contains("STRUCTURE_TYPE"));
+        assertFalse(gatherer.contains("structure.type()"));
+        assertFalse(collector.contains("structure.type()"));
+        assertTrue(collector.contains("getChunkNow"));
+        assertTrue(gatherer.contains("StructureSightingCollector"));
+        assertFalse(gatherer.contains("getAllStarts("));
+        assertFalse(gatherer.contains(".getTarget("));
+    }
+
+    @Test
+    @DisplayName("Sightings keep the structure start origin chunk")
+    void sightingKeepsOriginChunk() {
+        NearbyStructureScan.Sighting sighting =
+                new NearbyStructureScan.Sighting("minecraft:village_plains", 12.0, 3, 8);
+
+        assertEquals(3, sighting.originChunkX());
+        assertEquals(8, sighting.originChunkZ());
+    }
+
+    @Test
+    @DisplayName("Structure data is unavailable when neither server nor client starts are present")
+    void structureDataUnavailableWithoutStarts() {
+        assertFalse(NearbyStructureScan.structureDataAvailable(false));
+        assertTrue(NearbyStructureScan.structureDataAvailable(true));
     }
 }

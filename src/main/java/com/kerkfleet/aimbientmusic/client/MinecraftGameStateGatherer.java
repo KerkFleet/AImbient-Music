@@ -3,7 +3,6 @@ package com.kerkfleet.aimbientmusic.client;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -11,8 +10,13 @@ import java.util.stream.Collectors;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.client.gather.BossBarVisibility;
+import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
 import com.kerkfleet.aimbientmusic.client.gather.EntityTickTimes;
+import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
+import com.kerkfleet.aimbientmusic.client.gather.LiveCombatTargeting;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
+import com.kerkfleet.aimbientmusic.client.gather.StructureSightingCollector;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.foundation.gamestate.GameStateGathererMetadata;
@@ -24,20 +28,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.ChunkStatus;
-import net.minecraft.world.level.levelgen.structure.Structure;
-import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraftforge.registries.ForgeRegistries;
 
 /**
@@ -103,7 +102,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             }
 
             // Create implementation of IGameState with raw game data
-            IGameState state = new MinecraftGameState(player, level, System.currentTimeMillis(), configManager);
+            IGameState state = new MinecraftGameState(
+                    minecraft, player, level, System.currentTimeMillis(), configManager);
 
             // Update cache
             lastState = state;
@@ -168,6 +168,20 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
     }
 
     /**
+     * Nearby structure sightings from the last successful gather, including
+     * origin chunks. Empty when the last state is missing or structure data
+     * was unavailable.
+     *
+     * @return sightings with origin chunks
+     */
+    public List<NearbyStructureScan.Sighting> getLastStructureSightings() {
+        if (lastState instanceof MinecraftGameState state) {
+            return state.structureSightings;
+        }
+        return List.of();
+    }
+
+    /**
      * Raw implementation of IGameState using Minecraft data.
      * 
      * This implementation provides ONLY raw game data without any
@@ -183,6 +197,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final double xPosition;
         private final double zPosition;
         private final int lightLevel;
+        private final int skyLight;
         private final int seaLevel;
         private final boolean canSeeSky;
         private final String biomeId;
@@ -201,7 +216,10 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final boolean isSprinting;
         private final boolean isSwimming;
         private final boolean isFlying;
+        private final boolean isElytraFlying;
         private final boolean isRiding;
+        private final boolean paused;
+        private final boolean windowFocused;
         private final double movementSpeed;
         private final String mainHandItem;
         private final String offHandItem;
@@ -210,12 +228,15 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final int nearbyPassiveMobCount;
         private final int mobsTargetingPlayer;
         private final List<String> nearbyBossEntities;
+        private final boolean bossBarVisible;
         private final double distanceToNearestHostile;
         private final List<String> nearbyStructures;
+        private final List<NearbyStructureScan.Sighting> structureSightings;
+        private final boolean structureDataAvailable;
         private final double distanceToNearestStructure;
         private final int stateHash;
 
-        public MinecraftGameState(LocalPlayer player, Level level, long timestamp,
+        public MinecraftGameState(Minecraft minecraft, LocalPlayer player, Level level, long timestamp,
                 IConfigurationManager configManager) {
             this.timestamp = timestamp;
 
@@ -228,7 +249,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.yLevel = playerPos.getY();
             this.xPosition = player.getX();
             this.zPosition = player.getZ();
-            this.lightLevel = level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, playerPos);
+            this.lightLevel = level.getBrightness(LightLayer.BLOCK, playerPos);
+            this.skyLight = level.getBrightness(LightLayer.SKY, playerPos);
             this.seaLevel = level.getSeaLevel();
             this.canSeeSky = level.canSeeSky(playerPos);
 
@@ -256,7 +278,10 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.isSprinting = player.isSprinting();
             this.isSwimming = player.isSwimming();
             this.isFlying = player.getAbilities().flying;
+            this.isElytraFlying = player.isFallFlying();
             this.isRiding = player.isPassenger();
+            this.paused = minecraft.isPaused();
+            this.windowFocused = minecraft.isWindowActive();
             this.movementSpeed = calculateMovementSpeed(player);
 
             // === EQUIPMENT DATA ===
@@ -270,11 +295,14 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.nearbyPassiveMobCount = mobData.passiveCount;
             this.mobsTargetingPlayer = mobData.targetingCount;
             this.nearbyBossEntities = mobData.bossEntities;
+            this.bossBarVisible = BossBarVisibility.isVisible(minecraft);
             this.distanceToNearestHostile = mobData.nearestHostileDistance;
 
             // === STRUCTURE DATA ===
-            var structureData = calculateStructureData(player, level);
+            var structureData = calculateStructureData(minecraft, player, level);
             this.nearbyStructures = structureData.structures;
+            this.structureSightings = structureData.sightings;
+            this.structureDataAvailable = structureData.structureDataAvailable;
             this.distanceToNearestStructure = structureData.nearestDistance;
 
             // Calculate state hash for efficient comparison
@@ -389,40 +417,33 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                         Entity.class,
                         player.getBoundingBox().inflate(searchRadius));
 
-                int hostileCount = 0;
                 int passiveCount = 0;
-                int targetingCount = 0;
                 List<String> bossEntities = new ArrayList<>();
-                double nearestHostileDistance = -1;
+                List<HostileProximity.Sample> hostileSamples = new ArrayList<>();
 
                 for (Entity entity : nearbyEntities) {
+                    double distance = entity.distanceTo(player);
+                    String entityTypeId = entityTypeId(entity);
+                    if (BossPresence.nearbyBossEntity(entityTypeId, distance, bossDetectionRadius)) {
+                        bossEntities.add(entityTypeId);
+                    }
                     if (entity instanceof Mob mob) {
-                        double distance = entity.distanceTo(player);
-
-                        // Check if it's a boss entity within the configured radius
-                        if ((entity instanceof EnderDragon || entity instanceof WitherBoss)
-                                && distance <= bossDetectionRadius) {
-                            bossEntities.add(entity.getType().toString());
-                        }
-
-                        // Count mob types (simplified - would need proper hostile/passive detection)
-                        if (mob.getTarget() == player) {
-                            targetingCount++;
-                            if (nearestHostileDistance < 0 || distance < nearestHostileDistance) {
-                                nearestHostileDistance = distance;
-                            }
-                        }
-
-                        // Basic hostile/passive classification (would need refinement)
-                        if (mob.isAggressive()) {
-                            hostileCount++;
-                        } else {
+                        boolean hostile = mob instanceof Enemy;
+                        hostileSamples.add(new HostileProximity.Sample(hostile, distance));
+                        if (!hostile) {
                             passiveCount++;
                         }
                     }
                 }
 
-                return new MobData(hostileCount, passiveCount, targetingCount,
+                HostileProximity.Result proximity = HostileProximity.measure(hostileSamples);
+                double nearestHostileDistance = Double.isInfinite(proximity.nearestDistance())
+                        ? -1
+                        : proximity.nearestDistance();
+                // Live CombatDetectionStrategy still reads targeting count until AIM-17.
+                // Client targeting AI is not reliable, so nearby hostiles feed that field.
+                int targetingCount = LiveCombatTargeting.targetingCount(proximity.count());
+                return new MobData(proximity.count(), passiveCount, targetingCount,
                         bossEntities, nearestHostileDistance);
 
             } catch (Exception e) {
@@ -431,20 +452,20 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             }
         }
 
-        private StructureData calculateStructureData(LocalPlayer player, Level level) {
+        private String entityTypeId(Entity entity) {
             try {
-                BlockPos playerPos = player.blockPosition();
-                List<NearbyStructureScan.Sighting> sightings = new ArrayList<>();
-                int originChunkX = playerPos.getX() >> 4;
-                int originChunkZ = playerPos.getZ() >> 4;
-                int radius = NearbyStructureScan.CHUNK_RADIUS;
+                ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
+                return key != null ? key.toString() : entity.getType().toString();
+            } catch (RuntimeException e) {
+                return entity.getType().toString();
+            }
+        }
 
-                for (int dx = -radius; dx <= radius; dx++) {
-                    for (int dz = -radius; dz <= radius; dz++) {
-                        collectStructureSightings(level, playerPos, originChunkX + dx, originChunkZ + dz, sightings);
-                    }
-                }
-
+        private StructureData calculateStructureData(Minecraft minecraft, LocalPlayer player, Level level) {
+            try {
+                StructureSightingCollector.ScanResult scan = StructureSightingCollector.scan(
+                        minecraft, level, player.blockPosition());
+                List<NearbyStructureScan.Sighting> sightings = scan.sightings();
                 List<String> nearbyStructures = NearbyStructureScan.nearestFirst(sightings);
                 double nearestDistance = -1;
                 for (NearbyStructureScan.Sighting sighting : sightings) {
@@ -452,62 +473,12 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                         nearestDistance = sighting.distance();
                     }
                 }
-                return new StructureData(nearbyStructures, nearestDistance);
+                return new StructureData(
+                        nearbyStructures, sightings, scan.structureDataAvailable(), nearestDistance);
 
             } catch (Exception e) {
                 LOGGER.debug("Error calculating structure data: {}", e.getMessage());
-                return new StructureData(List.of(), -1);
-            }
-        }
-
-        private void collectStructureSightings(Level level, BlockPos playerPos, int chunkX, int chunkZ,
-                List<NearbyStructureScan.Sighting> sightings) {
-            try {
-                // Already-loaded chunks only. getChunk(int, int) would generate or load.
-                ChunkAccess chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
-                if (chunk == null || !chunk.getStatus().isOrAfter(ChunkStatus.STRUCTURE_STARTS)) {
-                    return;
-                }
-
-                for (Map.Entry<Structure, StructureStart> entry : chunk.getAllStarts().entrySet()) {
-                    StructureStart structureStart = entry.getValue();
-                    if (structureStart == null || !structureStart.isValid() || structureStart.getPieces().isEmpty()) {
-                        continue;
-                    }
-                    String structureId = structureRegistryId(level, entry.getKey());
-                    if (structureId == null) {
-                        continue;
-                    }
-                    boolean inside = structureStart.getBoundingBox().isInside(playerPos);
-                    BlockPos center = structureStart.getBoundingBox().getCenter();
-                    double distance = Math.sqrt(playerPos.distSqr(center));
-                    if (!NearbyStructureScan.countsAsNearby(inside, distance)) {
-                        continue;
-                    }
-                    sightings.add(new NearbyStructureScan.Sighting(structureId, inside ? 0.0 : distance));
-                }
-            } catch (Exception e) {
-                LOGGER.debug("Could not read structures in chunk ({}, {}): {}", chunkX, chunkZ, e.getMessage());
-            }
-        }
-
-        /**
-         * Registry id such as {@code minecraft:village_plains}. The structure type is not
-         * an id: villages, ancient cities, and bastions all share {@code minecraft:jigsaw}.
-         */
-        private String structureRegistryId(Level level, Structure structure) {
-            try {
-                if (level == null || structure == null) {
-                    return null;
-                }
-                return level.registryAccess()
-                        .registry(Registries.STRUCTURE)
-                        .map(registry -> registry.getKey(structure))
-                        .map(ResourceLocation::toString)
-                        .orElse(null);
-            } catch (Exception e) {
-                LOGGER.debug("Could not resolve structure id: {}", e.getMessage());
-                return null;
+                return new StructureData(List.of(), List.of(), false, -1);
             }
         }
 
@@ -538,10 +509,18 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
 
         private static class StructureData {
             final List<String> structures;
+            final List<NearbyStructureScan.Sighting> sightings;
+            final boolean structureDataAvailable;
             final double nearestDistance;
 
-            StructureData(List<String> structures, double nearestDistance) {
+            StructureData(
+                    List<String> structures,
+                    List<NearbyStructureScan.Sighting> sightings,
+                    boolean structureDataAvailable,
+                    double nearestDistance) {
                 this.structures = List.copyOf(structures);
+                this.sightings = List.copyOf(sightings);
+                this.structureDataAvailable = structureDataAvailable;
                 this.nearestDistance = nearestDistance;
             }
         }
@@ -575,6 +554,11 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         @Override
         public int getLightLevel() {
             return lightLevel;
+        }
+
+        @Override
+        public int getSkyLight() {
+            return skyLight;
         }
 
         @Override
@@ -668,6 +652,21 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         }
 
         @Override
+        public boolean isElytraFlying() {
+            return isElytraFlying;
+        }
+
+        @Override
+        public boolean isPaused() {
+            return paused;
+        }
+
+        @Override
+        public boolean isWindowFocused() {
+            return windowFocused;
+        }
+
+        @Override
         public boolean isRiding() {
             return isRiding;
         }
@@ -713,6 +712,11 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         }
 
         @Override
+        public boolean isBossBarVisible() {
+            return bossBarVisible;
+        }
+
+        @Override
         public double getDistanceToNearestHostile() {
             return distanceToNearestHostile;
         }
@@ -720,6 +724,11 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         @Override
         public List<String> getNearbyStructures() {
             return nearbyStructures;
+        }
+
+        @Override
+        public boolean isStructureDataAvailable() {
+            return structureDataAvailable;
         }
 
         @Override
