@@ -501,6 +501,11 @@ music_system:
       # Fade in/out duration in seconds
       fade_in_duration: 2.0
       fade_out_duration: 1.5
+      # equal_power (default) or linear
+      crossfade_curve: "equal_power"
+      # Ducked gain multiplier and ramp
+      duck_level: 0.25
+      duck_duration_ms: 500
       # Disable vanilla music when AI music plays
       disable_vanilla_music: true
       # Audio format preferences (in order of preference)

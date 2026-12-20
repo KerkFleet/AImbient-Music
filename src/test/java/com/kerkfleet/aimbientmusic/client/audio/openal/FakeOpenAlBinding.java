@@ -1,0 +1,248 @@
+package com.kerkfleet.aimbientmusic.client.audio.openal;
+
+import java.nio.ShortBuffer;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Counting OpenAL fake that advances queued buffers from a {@link FakeClock}.
+ */
+final class FakeOpenAlBinding implements OpenAlBinding {
+
+    private final FakeClock clock;
+    private final Set<Integer> liveSources = new HashSet<>();
+    private final Set<Integer> liveBuffers = new HashSet<>();
+    private final Map<Integer, Source> sources = new HashMap<>();
+    private final Map<Integer, Buffer> buffers = new HashMap<>();
+    private int nextId = 1;
+    private boolean available = true;
+
+    FakeOpenAlBinding(FakeClock clock) {
+        this.clock = clock;
+    }
+
+    void setAvailable(boolean available) {
+        this.available = available;
+    }
+
+    int createdSourceCount() {
+        return liveSources.size();
+    }
+
+    int createdBufferCount() {
+        return liveBuffers.size();
+    }
+
+    boolean anySourcePaused() {
+        for (Source source : sources.values()) {
+            if (source.state == PAUSED) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    boolean anySourcePlaying() {
+        for (Source source : sources.values()) {
+            if (source.state == PLAYING) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    float sourceGain(int sourceId) {
+        Source source = sources.get(sourceId);
+        return source == null ? 0.0f : source.gain;
+    }
+
+    float maxGain() {
+        float max = 0.0f;
+        for (Source source : sources.values()) {
+            max = Math.max(max, source.gain);
+        }
+        return max;
+    }
+
+    @Override
+    public boolean isAvailable() {
+        return available;
+    }
+
+    @Override
+    public int genSource() {
+        int id = nextId++;
+        liveSources.add(id);
+        sources.put(id, new Source());
+        return id;
+    }
+
+    @Override
+    public int genBuffer() {
+        int id = nextId++;
+        liveBuffers.add(id);
+        buffers.put(id, new Buffer());
+        return id;
+    }
+
+    @Override
+    public void bufferData(int buffer, int format, ShortBuffer pcm, int sampleRate) {
+        Buffer target = buffers.get(buffer);
+        if (target == null) {
+            return;
+        }
+        int channels = format == FORMAT_MONO16 ? 1 : 2;
+        target.frames = pcm.remaining() / channels;
+        target.sampleRate = sampleRate;
+    }
+
+    @Override
+    public void sourceQueueBuffers(int source, int buffer) {
+        Source target = sources.get(source);
+        if (target != null) {
+            target.queued.addLast(buffer);
+        }
+    }
+
+    @Override
+    public int sourceUnqueueBuffers(int source) {
+        Source target = sources.get(source);
+        update(target);
+        if (target == null || target.processed <= 0 || target.queued.isEmpty()) {
+            return 0;
+        }
+        target.processed--;
+        int bufferId = target.queued.removeFirst();
+        Buffer buffer = buffers.get(bufferId);
+        if (buffer != null) {
+            target.unqueuedFrames += buffer.frames;
+        }
+        return bufferId;
+    }
+
+    @Override
+    public void sourcePlay(int source) {
+        Source target = sources.get(source);
+        if (target == null) {
+            return;
+        }
+        update(target);
+        if (target.state != PLAYING) {
+            target.playAnchorMillis = clock.millis();
+            target.state = PLAYING;
+        }
+    }
+
+    @Override
+    public void sourcePause(int source) {
+        Source target = sources.get(source);
+        if (target == null) {
+            return;
+        }
+        update(target);
+        target.state = PAUSED;
+    }
+
+    @Override
+    public void sourceStop(int source) {
+        Source target = sources.get(source);
+        if (target == null) {
+            return;
+        }
+        update(target);
+        target.state = STOPPED;
+    }
+
+    @Override
+    public void sourceGain(int source, float gain) {
+        Source target = sources.get(source);
+        if (target != null) {
+            target.gain = gain;
+        }
+    }
+
+    @Override
+    public int getSourcei(int source, int param) {
+        Source target = sources.get(source);
+        if (target == null) {
+            return 0;
+        }
+        update(target);
+        if (param == BUFFERS_PROCESSED) {
+            return target.processed;
+        }
+        if (param == BUFFERS_QUEUED) {
+            return target.queued.size();
+        }
+        if (param == SOURCE_STATE) {
+            return target.state;
+        }
+        return 0;
+    }
+
+    @Override
+    public void deleteSource(int source) {
+        liveSources.remove(source);
+        sources.remove(source);
+    }
+
+    @Override
+    public void deleteBuffer(int buffer) {
+        liveBuffers.remove(buffer);
+        buffers.remove(buffer);
+    }
+
+    private void update(Source source) {
+        if (source == null || source.state != PLAYING) {
+            return;
+        }
+        long elapsed = Math.max(0L, clock.millis() - source.playAnchorMillis);
+        source.playedFrames += framesFor(source, elapsed);
+        source.playAnchorMillis = clock.millis();
+        source.processed = 0;
+        long remaining = source.playedFrames - source.unqueuedFrames;
+        for (Integer bufferId : source.queued) {
+            Buffer buffer = buffers.get(bufferId);
+            int frames = buffer == null ? 0 : buffer.frames;
+            if (remaining >= frames && frames > 0) {
+                source.processed++;
+                remaining -= frames;
+            } else {
+                break;
+            }
+        }
+        if (source.queued.isEmpty()) {
+            source.state = STOPPED;
+        }
+    }
+
+    private long framesFor(Source source, long elapsedMillis) {
+        int sampleRate = 44100;
+        if (!source.queued.isEmpty()) {
+            Buffer buffer = buffers.get(source.queued.peekFirst());
+            if (buffer != null && buffer.sampleRate > 0) {
+                sampleRate = buffer.sampleRate;
+            }
+        }
+        return (elapsedMillis * sampleRate) / 1000L;
+    }
+
+    private static final class Source {
+        private final Deque<Integer> queued = new ArrayDeque<>();
+        private int processed;
+        private int state = STOPPED;
+        private float gain = 1.0f;
+        private long playAnchorMillis;
+        private long playedFrames;
+        private long unqueuedFrames;
+    }
+
+    private static final class Buffer {
+        private int frames;
+        private int sampleRate = 44100;
+    }
+}
