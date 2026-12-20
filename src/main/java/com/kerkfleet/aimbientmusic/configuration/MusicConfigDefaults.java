@@ -1624,6 +1624,19 @@ public final class MusicConfigDefaults {
                                 "Log biome categorization decisions for debugging");
         }
 
+        /**
+         * Local track library configuration.
+         */
+        public static final class Library {
+
+                /** Maximum size of cached remote/generated tracks in megabytes. */
+                public static final ConfigPath<Integer> MAX_CACHE_MB = ConfigPath.of(
+                                "library.max_cache_mb",
+                                Integer.class,
+                                500,
+                                "Maximum cached remote/generated track storage in megabytes");
+        }
+
         // ========================================
         // UTILITY METHODS
         // ========================================
