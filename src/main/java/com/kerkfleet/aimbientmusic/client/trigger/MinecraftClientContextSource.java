@@ -11,7 +11,6 @@ import com.kerkfleet.aimbientmusic.client.gather.SnapshotLabels;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
 import com.kerkfleet.aimbientmusic.foundation.gamestate.IGameState;
-import com.kerkfleet.aimbientmusic.strategy.context.ActivityDetectionStrategy;
 import com.kerkfleet.aimbientmusic.strategy.context.UndergroundDetectionStrategy;
 
 import net.minecraftforge.api.distmarker.Dist;
@@ -26,7 +25,6 @@ public final class MinecraftClientContextSource implements ClientContextSource {
 
     private final MinecraftGameStateGatherer gatherer;
     private final UndergroundDetectionStrategy undergroundDetection;
-    private final ActivityDetectionStrategy activityDetection;
 
     /**
      * Creates a source backed by the Minecraft gatherer.
@@ -39,7 +37,6 @@ public final class MinecraftClientContextSource implements ClientContextSource {
         this.gatherer = Objects.requireNonNull(gatherer, "gatherer cannot be null");
         this.undergroundDetection = new UndergroundDetectionStrategy(
                 Objects.requireNonNull(configManager, "configManager cannot be null"));
-        this.activityDetection = new ActivityDetectionStrategy();
     }
 
     @Override
@@ -58,16 +55,16 @@ public final class MinecraftClientContextSource implements ClientContextSource {
         if (nearest < 0.0) {
             nearest = Double.POSITIVE_INFINITY;
         }
-        String activity = activityDetection.detectActivity(state).getActivity();
-        if (activity == null || activity.isBlank()) {
-            activity = SnapshotLabels.activity(
-                    state.isElytraFlying(),
-                    state.isFlying(),
-                    state.isRiding(),
-                    state.isSwimming(),
-                    state.isSprinting(),
-                    state.getMovementSpeed());
-        }
+        String activity = SnapshotLabels.activity(
+                state.isElytraFlying(),
+                state.isFlying(),
+                state.isSailing(),
+                state.isRiding(),
+                state.isSwimming(),
+                state.isFishing(),
+                state.isSleeping(),
+                state.isSprinting(),
+                state.getMovementSpeed());
         return new RawClientObservation(
                 true,
                 state.getDimensionId(),

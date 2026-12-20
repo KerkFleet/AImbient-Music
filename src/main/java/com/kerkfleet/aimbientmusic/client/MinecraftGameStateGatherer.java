@@ -32,6 +32,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -151,6 +152,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 "dimensionId", "hasCeiling", "isRaining", "isThundering", "rainLevel",
                 "health", "maxHealth", "timeSinceLastDamage", "timeSinceLastAttack",
                 "isSneaking", "isSprinting", "isSwimming", "isFlying", "isRiding",
+                "isSailing", "isFishing", "isSleeping",
                 "movementSpeed", "mainHandItem", "offHandItem", "armorItems",
                 "nearbyHostileMobCount", "nearbyPassiveMobCount", "mobsTargetingPlayer",
                 "nearbyBossEntities", "distanceToNearestHostile", "nearbyStructures",
@@ -218,6 +220,9 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final boolean isFlying;
         private final boolean isElytraFlying;
         private final boolean isRiding;
+        private final boolean isSailing;
+        private final boolean isFishing;
+        private final boolean isSleeping;
         private final boolean paused;
         private final boolean windowFocused;
         private final double movementSpeed;
@@ -280,6 +285,10 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.isFlying = player.getAbilities().flying;
             this.isElytraFlying = player.isFallFlying();
             this.isRiding = player.isPassenger();
+            Entity vehicle = player.getVehicle();
+            this.isSailing = player.isPassenger() && vehicle instanceof Boat;
+            this.isFishing = player.fishing != null;
+            this.isSleeping = player.isSleeping();
             this.paused = minecraft.isPaused();
             this.windowFocused = minecraft.isWindowActive();
             this.movementSpeed = calculateMovementSpeed(player);
@@ -486,6 +495,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             return Objects.hash(
                     gameTime, yLevel, lightLevel, biomeId, dimensionId, isRaining,
                     health, isSneaking, isSprinting, isSwimming, isFlying, isRiding,
+                    isSailing, isFishing, isSleeping,
                     mainHandItem, nearbyHostileMobCount, mobsTargetingPlayer);
         }
 
@@ -669,6 +679,21 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         @Override
         public boolean isRiding() {
             return isRiding;
+        }
+
+        @Override
+        public boolean isSailing() {
+            return isSailing;
+        }
+
+        @Override
+        public boolean isFishing() {
+            return isFishing;
+        }
+
+        @Override
+        public boolean isSleeping() {
+            return isSleeping;
         }
 
         @Override

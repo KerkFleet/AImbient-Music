@@ -46,22 +46,32 @@ public final class SnapshotLabels {
         return "clear";
     }
 
+    /** Horizontal speed above this counts as exploring. */
+    public static final double EXPLORING_SPEED_THRESHOLD = 0.01;
+
     /**
-     * Fallback activity label from movement flags when a strategy is not used.
+     * Ordered activity label. First true condition wins. Held items are not
+     * inputs. Moving stays {@code exploring} on the wire.
      *
-     * @param elytraFlying true when fall-flying
-     * @param flying       true when creative flying
-     * @param riding       true when mounted
-     * @param swimming     true when swimming
-     * @param sprinting    true when sprinting
+     * @param elytraFlying  true when fall-flying
+     * @param flying        true when creative flying
+     * @param sailing       true when passenger in a {@code Boat}
+     * @param riding        true when mounted on a non-boat vehicle
+     * @param swimming      true when swimming
+     * @param fishing       true when a bobber is cast
+     * @param sleeping      true when sleeping
+     * @param sprinting     true when sprinting
      * @param movementSpeed horizontal speed
      * @return activity label
      */
     public static String activity(
             boolean elytraFlying,
             boolean flying,
+            boolean sailing,
             boolean riding,
             boolean swimming,
+            boolean fishing,
+            boolean sleeping,
             boolean sprinting,
             double movementSpeed) {
         if (elytraFlying) {
@@ -70,13 +80,22 @@ public final class SnapshotLabels {
         if (flying) {
             return "flying";
         }
+        if (sailing) {
+            return "sailing";
+        }
         if (riding) {
             return "riding";
         }
         if (swimming) {
             return "swimming";
         }
-        if (sprinting || movementSpeed > 0.01) {
+        if (fishing) {
+            return "fishing";
+        }
+        if (sleeping) {
+            return "sleeping";
+        }
+        if (sprinting || movementSpeed > EXPLORING_SPEED_THRESHOLD) {
             return "exploring";
         }
         return "idle";
