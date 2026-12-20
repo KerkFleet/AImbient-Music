@@ -2,6 +2,10 @@
 
 - Build and test with Java 17: `./gradlew test check`.
 - Cloud workers never run `./gradlew runClient`. Headless Linux workers run `./gradlew test check` and `./gradlew build` only. In-game checks belong to AImbient QA & Release in the desktop sandbox.
+- New behavior ships with unit tests in the same PR. Tests ship in the same issue as the code they prove.
+- Every bug fix ships with a regression test that fails before the fix.
+- Cooldown, probability, and timer tests use fake clocks and fixed random seeds so they never flake.
+- Do not invent a numeric coverage gate. Prove each done-when item with a named test or check.
 - Follow the 5-layer architecture in [`.cursor/rules/architecture.mdc`](.cursor/rules/architecture.mdc) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - Follow Minecraft/Forge guidance in [`.cursor/rules/rules.mdc`](.cursor/rules/rules.mdc). Config is YAML, not `ForgeConfigSpec`.
 - Never block the Minecraft tick or render thread. Keep HTTP, disk I/O, and audio decoding off `ClientTickEvent` and game threads.
@@ -14,11 +18,13 @@
 - `v*` release tags require Shelby's explicit OK.
 - CI and development use mocked or fake generation. Never spend real AI music generation credits.
 - Linear team `AIM` is the live tracker. Do not append every PR or session to `docs/IMPLEMENTATION_LOG.md`.
-- Create Linear issues per [`.cursor/rules/linear-issue-creation.mdc`](.cursor/rules/linear-issue-creation.mdc).
+- Create Linear issues per [`.cursor/rules/linear-issue-creation.mdc`](.cursor/rules/linear-issue-creation.mdc), including the pre-build readiness checklist.
 - Pick up Linear issues per [`.cursor/rules/linear-issue-pickup.mdc`](.cursor/rules/linear-issue-pickup.mdc).
 - Worker PRs use the Linear branch name, title `[AIM-n] …`, body `Fixes AIM-n`, open ready (not draft), and never wait on CI or merge.
+- Worker PRs list the tests they added and include a per-criterion self-check (`✅` verified, `⚠` needs a manual confirm, `❌` not met). An honest `❌` is allowed.
 - After 3 failed attempts on a stuck issue: stop, open no partial PR, and mark the issue Blocked.
 - If rules conflict, stop and ask. Do not guess.
+- Change `AGENTS.md` or `.cursor/rules/*` only when a Linear issue explicitly asks for it, and call that change out in the PR body.
 - Java shortcut bans: no `@SuppressWarnings` hiding bugs, no disabling checkstyle, no `@Disabled` or commented-out tests, and no empty `catch` blocks.
 - This repository is public. Keep secrets, hostnames, webhook URLs, and personal emails out of repo docs, rules, PR bodies, and commits.
 - Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens. Keep mod-to-`AImbient-Music-Backend` API contract changes backward-compatible or coordinated across both repos.
