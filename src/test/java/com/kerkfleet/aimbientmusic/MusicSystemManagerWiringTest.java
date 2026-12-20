@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.concurrent.TimeUnit;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -184,6 +185,8 @@ class MusicSystemManagerWiringTest {
         assertFalse(manager.contains("audio.play"));
         assertFalse(manager.contains("scanNow"));
         assertTrue(manager.contains("localLibrary.start()"));
+        assertTrue(manager.contains("aimbient-library-session"));
+        assertTrue(manager.contains("persistLibrarySessionOnce"));
 
         assertTrue(lifecycle.contains("ClientAudioPlaybackFactory::create"));
         assertTrue(lifecycle.contains("ClientAudioPorts.install"));
@@ -213,7 +216,7 @@ class MusicSystemManagerWiringTest {
     void emptyLibrarySelectMissesWithoutTickThreadScan() throws Exception {
         Path tracks = Files.createTempDirectory("aimbient-empty-library");
         LocalTrackLibrary library = new LocalTrackLibrary(tracks, 500);
-        library.scanNow();
+        library.start().get(5L, TimeUnit.SECONDS);
         FakeAudio audio = new FakeAudio();
         MutableClock clock = new MutableClock(0L);
         MusicSystemManager manager = new MusicSystemManager(
@@ -236,11 +239,88 @@ class MusicSystemManagerWiringTest {
                 false);
         assertTrue(library.select(request).isEmpty());
 
+        int writesBeforeTick = library.indexWriteCount();
+        String diskThreadBeforeTick = library.lastDiskIoThread();
+        String caller = Thread.currentThread().getName();
+
         manager.onTick(plains());
         clock.advance(12_000L);
         manager.onTick(plains());
+        manager.awaitLibraryDiskWork();
+
+        assertEquals(writesBeforeTick, library.indexWriteCount());
+        assertEquals(diskThreadBeforeTick, library.lastDiskIoThread());
+        assertFalse(caller.equals(library.lastDiskIoThread()));
+        assertTrue(library.scannersRunning());
         assertTrue(audio.plays.isEmpty());
         library.close();
+    }
+
+    @Test
+    @DisplayName("Session end persists the library once off the caller thread and later ticks do not save again")
+    void sessionEndPersistsLibraryOnceOffCallerThread() throws Exception {
+        Path tracks = Files.createTempDirectory("aimbient-session-library");
+        LocalTrackLibrary library = new LocalTrackLibrary(tracks, 500);
+        library.start().get(5L, TimeUnit.SECONDS);
+        FakeAudio audio = new FakeAudio();
+        MusicSystemManager manager = new MusicSystemManager(
+                null, new MutableClock(0L), new Random(SEED), library, audio, new NoGeneration());
+        String caller = Thread.currentThread().getName();
+        int writesBeforeEnd = library.indexWriteCount();
+
+        manager.onClientSessionEnded();
+        assertEquals(writesBeforeEnd, library.indexWriteCount());
+        manager.awaitLibraryDiskWork();
+
+        assertEquals(writesBeforeEnd + 1, library.indexWriteCount());
+        assertEquals("aimbient-library-session", library.lastDiskIoThread());
+        assertFalse(caller.equals(library.lastDiskIoThread()));
+        assertFalse(library.scannersRunning());
+        assertTrue(audio.stopReasons.contains(FadeReason.SESSION_END));
+
+        manager.onClientSessionEnded();
+        manager.awaitLibraryDiskWork();
+        assertEquals(writesBeforeEnd + 1, library.indexWriteCount());
+        assertFalse(library.scannersRunning());
+
+        manager.onTick(plains());
+        manager.awaitLibraryDiskWork();
+        library.start().get(5L, TimeUnit.SECONDS);
+        assertTrue(library.scannersRunning());
+        library.close();
+    }
+
+    @Test
+    @DisplayName("Shutdown closes playback and stops library scanners")
+    void shutdownClosesPlaybackAndLibrary() throws Exception {
+        Path tracks = Files.createTempDirectory("aimbient-shutdown-library");
+        LocalTrackLibrary library = new LocalTrackLibrary(tracks, 500);
+        library.start().get(5L, TimeUnit.SECONDS);
+        FakeAudio audio = new FakeAudio();
+        MusicSystemManager manager = new MusicSystemManager(
+                null, new MutableClock(0L), new Random(SEED), library, audio, new NoGeneration());
+
+        manager.shutdown();
+
+        assertTrue(manager.isShutdown());
+        assertTrue(audio.closed);
+        assertFalse(library.scannersRunning());
+    }
+
+    @Test
+    @DisplayName("YAML library.max_cache_mb reaches the production LocalTrackLibrary")
+    void yamlMaxCacheMbReachesLibrary() throws Exception {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Library.MAX_CACHE_MB)).thenReturn(123);
+        Path tracks = Files.createTempDirectory("aimbient-cache-library");
+
+        LocalTrackLibrary library = MusicSystemManager.startProductionLibrary(config, tracks);
+        try {
+            library.start().get(5L, TimeUnit.SECONDS);
+            assertEquals(123, library.maxCacheMb());
+        } finally {
+            library.close();
+        }
     }
 
     private static WiringHarness playingAmbient() {
@@ -375,11 +455,12 @@ class MusicSystemManagerWiringTest {
         }
     }
 
-    private static final class FakeAudio implements AudioPlaybackPort {
+    private static final class FakeAudio implements AudioPlaybackPort, AutoCloseable {
         final List<PlayCall> plays = new ArrayList<>();
         final List<FadeReason> stopReasons = new ArrayList<>();
         PlaybackListener listener;
         String currentTrackId = null;
+        boolean closed;
 
         @Override
         public void play(LibraryTrack track, PlaybackOptions options) {
@@ -428,6 +509,11 @@ class MusicSystemManagerWiringTest {
 
         PlaybackOptions lastOptions() {
             return plays.get(plays.size() - 1).options;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
         }
 
         record PlayCall(LibraryTrack track, PlaybackOptions options) {

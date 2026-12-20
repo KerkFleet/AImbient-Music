@@ -62,6 +62,8 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     private ExecutorService scanExecutor;
     private ScheduledExecutorService incrementalExecutor;
     private volatile boolean started;
+    private volatile String lastDiskIoThread = "";
+    private int indexWriteCount;
 
     /**
      * Creates a library with the default 500 MB cache cap.
@@ -158,6 +160,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
      * waiting on the background executor.
      */
     public synchronized void scanNow() {
+        recordDiskIo();
         refreshWritable();
         boolean loaded = false;
         try {
@@ -173,13 +176,16 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
             index.replaceAll(scanner.scanAll(migrate));
         }
         enforceCacheCap();
-        index.save();
+        if (index.save()) {
+            indexWriteCount++;
+        }
     }
 
     /**
      * Picks up added, removed, or changed files by size and modified time.
      */
     public synchronized void scanIncremental() {
+        recordDiskIo();
         refreshWritable();
         applyIncrementalChanges();
         enforceCacheCap();
@@ -225,9 +231,49 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
      * Persists play counts and shuts down background scanners.
      */
     public synchronized void endSession() {
-        index.save();
+        recordDiskIo();
+        if (index.save()) {
+            indexWriteCount++;
+        }
         shutdownExecutors();
         started = false;
+    }
+
+    /**
+     * True while the background startup or incremental scanners are running.
+     *
+     * @return whether scanners are active
+     */
+    public boolean scannersRunning() {
+        return started;
+    }
+
+    /**
+     * Cache cap in megabytes, derived from the constructor value.
+     *
+     * @return configured cache cap in MB
+     */
+    public int maxCacheMb() {
+        return (int) (maxCacheBytes / (1024L * 1024L));
+    }
+
+    /**
+     * Thread that last scanned or saved the index. Tests use this to prove
+     * tick-thread work stays off disk.
+     *
+     * @return last disk I/O thread name, or empty when none has run
+     */
+    public String lastDiskIoThread() {
+        return lastDiskIoThread;
+    }
+
+    /**
+     * Number of successful {@code library-index.json} writes.
+     *
+     * @return write count
+     */
+    public synchronized int indexWriteCount() {
+        return indexWriteCount;
     }
 
     @Override
@@ -389,6 +435,10 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
             LOGGER.warn("Could not evict cached track {}: {}", track.id(), ex.getMessage());
             return false;
         }
+    }
+
+    private void recordDiskIo() {
+        lastDiskIoThread = Thread.currentThread().getName();
     }
 
     private void shutdownExecutors() {

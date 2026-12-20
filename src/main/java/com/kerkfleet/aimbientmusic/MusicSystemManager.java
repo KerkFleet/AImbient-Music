@@ -9,6 +9,9 @@ import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -59,6 +62,8 @@ public final class MusicSystemManager {
 
     private volatile boolean isInitialized;
     private volatile boolean isShutdown;
+    private volatile boolean librarySessionEnded;
+    private ExecutorService libraryDiskExecutor;
 
     private static MusicSystemManager instance;
 
@@ -118,7 +123,7 @@ public final class MusicSystemManager {
             this.generation = Objects.requireNonNull(generation, "generation cannot be null");
             this.configManager = loadYaml ? initializeConfiguration() : configManager;
             this.library = loadYaml
-                    ? startProductionLibrary(this.configManager)
+                    ? startProductionLibrary(this.configManager, TRACKS_DIRECTORY)
                     : Objects.requireNonNull(library, "library cannot be null");
             this.audio = loadYaml
                     ? ClientAudioPorts.create(this.configManager)
@@ -192,7 +197,7 @@ public final class MusicSystemManager {
             return;
         }
         try {
-            restartLibraryScanIfNeeded();
+            resumeLibraryScanIfNeeded();
             director.updateSettings(directorSettings(configManager));
             director.onTick(snapshot);
         } catch (RuntimeException e) {
@@ -213,7 +218,7 @@ public final class MusicSystemManager {
         } catch (RuntimeException ex) {
             LOGGER.error("Could not end director session: {}", ex.getMessage(), ex);
         }
-        persistLibrarySession();
+        persistLibrarySessionOnce();
     }
 
     /**
@@ -228,8 +233,10 @@ public final class MusicSystemManager {
 
         try {
             onClientSessionEnded();
+            awaitLibraryDiskWork();
             closePlayback();
             closeLibrary();
+            shutdownLibraryDiskExecutor();
 
             if (eventBus != null) {
                 LOGGER.info("Shutting down event bus...");
@@ -313,7 +320,14 @@ public final class MusicSystemManager {
         LOGGER.info("====================");
     }
 
-    private static TrackLibraryPort startProductionLibrary(IConfigurationManager configManager) {
+    /**
+     * Builds and starts the production library from YAML {@code library.max_cache_mb}.
+     *
+     * @param configManager YAML configuration, or null for the default cap
+     * @param tracksDirectory tracks directory
+     * @return started local library
+     */
+    static LocalTrackLibrary startProductionLibrary(IConfigurationManager configManager, Path tracksDirectory) {
         int maxCacheMb = LocalTrackLibrary.DEFAULT_MAX_CACHE_MB;
         try {
             if (configManager != null) {
@@ -325,25 +339,67 @@ public final class MusicSystemManager {
         } catch (RuntimeException ex) {
             LOGGER.warn("library.max_cache_mb could not be read; using default {}", maxCacheMb);
         }
-        LocalTrackLibrary localLibrary = new LocalTrackLibrary(TRACKS_DIRECTORY, maxCacheMb);
+        LocalTrackLibrary localLibrary = new LocalTrackLibrary(tracksDirectory, maxCacheMb);
         localLibrary.start();
         return localLibrary;
     }
 
-    private void restartLibraryScanIfNeeded() {
-        if (library instanceof LocalTrackLibrary localLibrary) {
-            localLibrary.start();
+    private void persistLibrarySessionOnce() {
+        if (!(library instanceof LocalTrackLibrary localLibrary) || librarySessionEnded) {
+            return;
         }
-    }
-
-    private void persistLibrarySession() {
-        if (library instanceof LocalTrackLibrary localLibrary) {
+        librarySessionEnded = true;
+        libraryDiskExecutor().execute(() -> {
             try {
                 localLibrary.endSession();
             } catch (RuntimeException ex) {
                 LOGGER.error("Could not persist library session: {}", ex.getMessage(), ex);
             }
+        });
+    }
+
+    private void resumeLibraryScanIfNeeded() {
+        if (!(library instanceof LocalTrackLibrary localLibrary) || !librarySessionEnded) {
+            return;
         }
+        librarySessionEnded = false;
+        libraryDiskExecutor().execute(localLibrary::start);
+    }
+
+    /**
+     * Waits for queued library persist or restart work. Tests use this so
+     * assertions do not race the disk thread.
+     */
+    synchronized void awaitLibraryDiskWork() {
+        ExecutorService executor = libraryDiskExecutor;
+        if (executor == null) {
+            return;
+        }
+        try {
+            executor.submit(() -> Boolean.TRUE).get(5L, TimeUnit.SECONDS);
+        } catch (Exception ex) {
+            LOGGER.error("Library disk work did not finish: {}", ex.getMessage(), ex);
+        }
+    }
+
+    private synchronized ExecutorService libraryDiskExecutor() {
+        if (libraryDiskExecutor == null) {
+            libraryDiskExecutor = Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "aimbient-library-session");
+                thread.setDaemon(true);
+                return thread;
+            });
+        }
+        return libraryDiskExecutor;
+    }
+
+    private synchronized void shutdownLibraryDiskExecutor() {
+        ExecutorService executor = libraryDiskExecutor;
+        if (executor == null) {
+            return;
+        }
+        executor.shutdownNow();
+        libraryDiskExecutor = null;
     }
 
     private void closePlayback() {
