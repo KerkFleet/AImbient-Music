@@ -151,6 +151,17 @@ class RemoteExecutorTest {
         assertEquals(0L, backoff.currentDelayMs());
     }
 
+    @Test
+    @DisplayName("Download backoff caps at 10 minutes")
+    void downloadBackoffCapsAtTenMinutes() {
+        AtomicLong nanos = new AtomicLong();
+        RemoteBackoff backoff = new RemoteBackoff(nanos::get, RemoteBackoff.DOWNLOAD_MAX_DELAY_MS);
+        for (int i = 0; i < 12; i++) {
+            backoff.recordFailure();
+        }
+        assertEquals(RemoteBackoff.DOWNLOAD_MAX_DELAY_MS, backoff.currentDelayMs());
+    }
+
     private static RemoteHttpTransport shortTimeoutTransport() {
         return new RemoteHttpTransport(
                 new RemoteExecutor(),

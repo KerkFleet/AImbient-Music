@@ -37,7 +37,8 @@ import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
  * never waits on network or downloads. A chosen remote {@code .ogg} starts one
  * download on the remote executor. While that download is pending, the best
  * already-on-disk candidate is returned, or empty when none exists. A missing
- * placeholder file is never returned as a playable match.
+ * placeholder file is never returned as a playable match. Transient download
+ * failures skip the catalog entry until its retry cooldown elapses.
  */
 public final class CompositeTrackLibrary implements TrackLibraryPort, AutoCloseable {
 
@@ -360,6 +361,9 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
             if (freePack.isUnplayable(id) || session.isUnplayable(id)) {
                 continue;
             }
+            if (coolingDown(id, candidate)) {
+                continue;
+            }
             if (localHasSha(entry.sha256()) || freePack.containsPersisted(id, entry.sha256())) {
                 continue;
             }
@@ -390,7 +394,7 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
 
     private void startChosenDownload(String trackId) {
         CatalogCandidate candidate = catalog.get(trackId);
-        if (candidate == null || unplayable.contains(trackId)) {
+        if (candidate == null || unplayable.contains(trackId) || coolingDown(trackId, candidate)) {
             return;
         }
         if (inFlight.containsKey(trackId)) {
@@ -414,7 +418,9 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
         try {
             synchronized (this) {
                 if (error != null || stored == null || stored.isEmpty()) {
-                    unplayable.add(trackId);
+                    if (quarantinedDownload(trackId, error)) {
+                        unplayable.add(trackId);
+                    }
                     return;
                 }
                 LibraryTrack landed = stored.get();
@@ -430,6 +436,23 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
         } finally {
             inFlight.remove(trackId);
         }
+    }
+
+    private boolean quarantinedDownload(String trackId, Throwable error) {
+        if (freePack.isUnplayable(trackId) || session.isUnplayable(trackId)) {
+            return true;
+        }
+        return CatalogDownloadFailure.quarantines(error);
+    }
+
+    private boolean coolingDown(String trackId, CatalogCandidate candidate) {
+        if (candidate == null) {
+            return freePack.isCoolingDown(trackId) || session.isCoolingDown(trackId);
+        }
+        if (router.resolveTier(candidate.entry, candidate.source) == CatalogTier.FREE_PACK) {
+            return freePack.isCoolingDown(trackId);
+        }
+        return session.isCoolingDown(trackId);
     }
 
     private Optional<LibraryTrack> localCopyForSha(String sha256) {

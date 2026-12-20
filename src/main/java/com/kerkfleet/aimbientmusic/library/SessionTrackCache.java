@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -49,6 +50,7 @@ public final class SessionTrackCache {
     private final Map<String, CachedTrack> tracks = new LinkedHashMap<>();
     private final Set<String> unplayable = new HashSet<>();
     private final Map<String, CompletableFuture<Optional<LibraryTrack>>> inFlight = new ConcurrentHashMap<>();
+    private final CatalogDownloadRetry retry;
 
     private boolean writable = true;
     private boolean sessionOpen;
@@ -71,15 +73,32 @@ public final class SessionTrackCache {
      * @param clock          clock used for last-played timestamps
      */
     public SessionTrackCache(Path cacheDirectory, int cacheMb, Clock clock) {
-        this(cacheDirectory, Math.max(1, cacheMb) * 1024L * 1024L, clock);
+        this(cacheDirectory, cacheMb, clock, System::nanoTime);
+    }
+
+    /**
+     * Creates a cache with a megabyte cap and a monotonic retry clock.
+     *
+     * @param cacheDirectory cache directory
+     * @param cacheMb        YAML {@code connection.session_cache_mb}
+     * @param clock          clock used for last-played timestamps
+     * @param nanoTime       monotonic nanosecond clock for retry cooldown
+     */
+    public SessionTrackCache(Path cacheDirectory, int cacheMb, Clock clock, LongSupplier nanoTime) {
+        this(cacheDirectory, Math.max(1, cacheMb) * 1024L * 1024L, clock, nanoTime);
     }
 
     SessionTrackCache(Path cacheDirectory, long maxCacheBytes, Clock clock) {
+        this(cacheDirectory, maxCacheBytes, clock, System::nanoTime);
+    }
+
+    SessionTrackCache(Path cacheDirectory, long maxCacheBytes, Clock clock, LongSupplier nanoTime) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory")
                 .toAbsolutePath()
                 .normalize();
         this.clock = Objects.requireNonNull(clock, "clock");
         this.maxCacheBytes = Math.max(0L, maxCacheBytes);
+        this.retry = new CatalogDownloadRetry(nanoTime == null ? System::nanoTime : nanoTime);
     }
 
     /**
@@ -100,6 +119,7 @@ public final class SessionTrackCache {
         CachedTrackSupport.deleteContents(cacheDirectory);
         tracks.clear();
         unplayable.clear();
+        retry.clear();
         currentlyPlayingId = null;
         sessionOpen = true;
     }
@@ -117,7 +137,9 @@ public final class SessionTrackCache {
      * Downloads {@code entry} through the remote transport into this session cache.
      *
      * HTTP starts on the remote executor so the caller thread never sends the
-     * request. Failed SHA-256 or download marks the entry unplayable for the session.
+     * request. SHA-256 mismatch, undecodable audio, invalid header, and HTTP
+     * 404/410 mark the entry unplayable for the session. Transient network
+     * failures delete any {@code .part} file and start a retry cooldown.
      *
      * @param entry     catalog entry
      * @param transport HTTP transport
@@ -128,7 +150,9 @@ public final class SessionTrackCache {
         Objects.requireNonNull(entry, "entry cannot be null");
         Objects.requireNonNull(transport, "transport cannot be null");
         synchronized (this) {
-            if (!sessionOpen || unplayable.contains(entry.trackId())) {
+            if (!sessionOpen
+                    || unplayable.contains(entry.trackId())
+                    || retry.coolingDown(entry.trackId())) {
                 return CompletableFuture.completedFuture(Optional.empty());
             }
             Optional<LibraryTrack> existing = findTrack(entry.trackId());
@@ -158,7 +182,7 @@ public final class SessionTrackCache {
             transport.execute(() -> startDownload(entry, transport, destination, expected, created));
         } catch (RuntimeException ex) {
             LOGGER.debug("Could not dispatch session download for {}: {}", entry.trackId(), ex.getMessage());
-            markUnplayable(entry.trackId());
+            retry.recordTransient(entry.trackId());
             created.complete(Optional.empty());
             inFlight.remove(entry.trackId(), created);
         }
@@ -256,6 +280,20 @@ public final class SessionTrackCache {
     }
 
     /**
+     * True while a transient failure is still inside the retry cooldown.
+     *
+     * @param trackId catalog track id
+     * @return whether a download retry must wait
+     */
+    public synchronized boolean isCoolingDown(String trackId) {
+        return retry.coolingDown(trackId);
+    }
+
+    synchronized long retryDelayMs(String trackId) {
+        return retry.currentDelayMs(trackId);
+    }
+
+    /**
      * Marks an entry unplayable for the rest of the session.
      *
      * @param trackId catalog track id
@@ -273,6 +311,7 @@ public final class SessionTrackCache {
         sessionOpen = false;
         currentlyPlayingId = null;
         tracks.clear();
+        retry.clear();
         CachedTrackSupport.deleteContents(cacheDirectory);
     }
 
@@ -320,30 +359,32 @@ public final class SessionTrackCache {
             }
             if (error != null || result == null) {
                 LOGGER.debug("Session download failed for {}", entry.trackId());
-                CachedTrackSupport.deleteQuietly(destination);
-                Path fileName = destination.getFileName();
-                if (fileName != null) {
-                    CachedTrackSupport.deleteQuietly(destination.resolveSibling(fileName + ".part"));
-                }
-                unplayable.add(entry.trackId());
+                CachedTrackSupport.discardDownload(destination);
+                noteDownloadFailure(entry.trackId(), error);
                 return Optional.empty();
             }
             try {
                 if (!Files.isRegularFile(destination)) {
-                    unplayable.add(entry.trackId());
+                    CachedTrackSupport.discardDownload(destination);
+                    retry.recordTransient(entry.trackId());
                     return Optional.empty();
                 }
                 String digest = result.sha256() == null
                         ? CachedTrackSupport.sha256Hex(destination)
                         : result.sha256();
                 if (!CachedTrackSupport.shaMatches(entry.sha256(), digest)) {
-                    CachedTrackSupport.deleteQuietly(destination);
+                    CachedTrackSupport.discardDownload(destination);
+                    unplayable.add(entry.trackId());
+                    return Optional.empty();
+                }
+                if (!CachedTrackSupport.readableVorbis(destination)) {
+                    CachedTrackSupport.discardDownload(destination);
                     unplayable.add(entry.trackId());
                     return Optional.empty();
                 }
                 long duration = CachedTrackSupport.durationMillis(destination, entry);
                 if (duration < 0L) {
-                    CachedTrackSupport.deleteQuietly(destination);
+                    CachedTrackSupport.discardDownload(destination);
                     unplayable.add(entry.trackId());
                     return Optional.empty();
                 }
@@ -359,14 +400,23 @@ public final class SessionTrackCache {
                         clock.millis());
                 tracks.put(stored.id, stored);
                 enforceCacheCap();
+                retry.recordSuccess(entry.trackId());
                 return Optional.of(CachedTrackSupport.toLibraryTrack(stored));
             } catch (IOException | RuntimeException ex) {
                 LOGGER.debug("Could not store session track {}: {}", entry.trackId(), ex.getMessage());
-                CachedTrackSupport.deleteQuietly(destination);
-                unplayable.add(entry.trackId());
+                CachedTrackSupport.discardDownload(destination);
+                retry.recordTransient(entry.trackId());
                 return Optional.empty();
             }
         }
+    }
+
+    private void noteDownloadFailure(String trackId, Throwable error) {
+        if (CatalogDownloadFailure.quarantines(error)) {
+            unplayable.add(trackId);
+            return;
+        }
+        retry.recordTransient(trackId);
     }
 
     private void dropCorruptOrMissing() {

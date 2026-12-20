@@ -6,14 +6,17 @@ import java.util.function.LongSupplier;
 /**
  * Exponential backoff using monotonic elapsed time.
  *
- * Delays start at 30 s, double each attempt, and cap at 15 min.
+ * Delays start at 30 s, double each attempt, and cap at 15 min by default.
+ * Catalog download retries use {@link #DOWNLOAD_MAX_DELAY_MS} (10 min).
  */
 public final class RemoteBackoff {
 
     public static final long INITIAL_DELAY_MS = 30_000L;
     public static final long MAX_DELAY_MS = 15L * 60L * 1000L;
+    public static final long DOWNLOAD_MAX_DELAY_MS = 10L * 60L * 1000L;
 
     private final LongSupplier nanoTime;
+    private final long maxDelayMs;
     private int failures;
     private long lastFailureNanos;
 
@@ -28,7 +31,16 @@ public final class RemoteBackoff {
      * @param nanoTime monotonic nanosecond clock
      */
     public RemoteBackoff(LongSupplier nanoTime) {
+        this(nanoTime, MAX_DELAY_MS);
+    }
+
+    /**
+     * @param nanoTime   monotonic nanosecond clock
+     * @param maxDelayMs cap for the doubled delay
+     */
+    public RemoteBackoff(LongSupplier nanoTime, long maxDelayMs) {
         this.nanoTime = nanoTime;
+        this.maxDelayMs = maxDelayMs <= 0L ? MAX_DELAY_MS : maxDelayMs;
     }
 
     /**
@@ -68,8 +80,8 @@ public final class RemoteBackoff {
         }
         int shift = Math.min(failures - 1, 16);
         long delay = INITIAL_DELAY_MS << shift;
-        if (delay < 0L || delay > MAX_DELAY_MS) {
-            return MAX_DELAY_MS;
+        if (delay < 0L || delay > maxDelayMs) {
+            return maxDelayMs;
         }
         return delay;
     }
