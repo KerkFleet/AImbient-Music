@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic.domain.models;
 
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * Library selection seam implemented by Spec 2.
@@ -17,6 +18,16 @@ public interface TrackLibraryPort {
      * @return a matching track, or empty when no suitable local match exists
      */
     Optional<LibraryTrack> select(TrackRequest request);
+
+    /**
+     * Rung of the most recent {@link #select(TrackRequest)}, or empty when that
+     * select was a no-match.
+     *
+     * @return 1-4, or empty for no-match
+     */
+    default OptionalInt lastSelectionRung() {
+        return OptionalInt.empty();
+    }
 
     /**
      * Records that {@code trackId} was played.

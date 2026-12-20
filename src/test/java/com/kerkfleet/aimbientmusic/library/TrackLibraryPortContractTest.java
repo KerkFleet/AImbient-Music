@@ -59,6 +59,7 @@ class TrackLibraryPortContractTest {
         Optional<LibraryTrack> selected = library.select(ambientRequest());
 
         assertTrue(selected.isEmpty());
+        assertTrue(library.lastSelectionRung().isEmpty());
         library.recordPlayed("missing");
         library.markUnplayable("missing");
         library.close();
@@ -75,6 +76,7 @@ class TrackLibraryPortContractTest {
 
         LibraryTrack selected = library.select(ambientRequest()).orElseThrow();
         assertEquals("forest", selected.id());
+        assertEquals(1, library.lastSelectionRung().orElseThrow());
         library.recordPlayed(selected.id());
         assertEquals(1, library.recencyHistory().size());
         assertEquals("forest", library.recencyHistory().get(0));

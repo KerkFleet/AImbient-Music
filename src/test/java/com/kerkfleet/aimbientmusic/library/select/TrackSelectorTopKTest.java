@@ -13,6 +13,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
@@ -167,6 +168,29 @@ class TrackSelectorTopKTest {
         return tracks;
     }
 
+    private static ContextFingerprint worseForestNightRainMining() {
+        ContextFingerprint base = SelectorFixtures.forestNightRainMining();
+        return new ContextFingerprint(
+                base.dimension(),
+                base.biomeId(),
+                base.biomeTags(),
+                base.underground(),
+                base.timeOfDay(),
+                base.weather(),
+                base.activity(),
+                base.inCombat(),
+                base.nearBoss(),
+                base.structureId(),
+                base.bossEntityId(),
+                base.environment(),
+                base.biomeTemperature(),
+                base.biomePrecipitation(),
+                base.bossBarActive(),
+                true,
+                true,
+                base.deepUnderground());
+    }
+
     private static List<LibraryTrack> unequalTopKLibrary() {
         return List.of(
                 SelectorFixtures.track(
@@ -181,9 +205,11 @@ class TrackSelectorTopKTest {
                         TrackLengthBucket.MEDIUM),
                 SelectorFixtures.track(
                         "weight-cave",
-                        SelectorFixtures.forestNightRainMiningCave(),
-                        TrackLengthBucket.MEDIUM),
+                        SelectorFixtures.forestNightRainMining(),
+                        TrackLengthBucket.LONG),
                 SelectorFixtures.track(
-                        "weight-low", SelectorFixtures.netherMismatch(), TrackLengthBucket.MEDIUM));
+                        "weight-low",
+                        worseForestNightRainMining(),
+                        TrackLengthBucket.SHORT));
     }
 }

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -305,6 +306,11 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     public synchronized Optional<LibraryTrack> select(TrackRequest request) {
         Objects.requireNonNull(request, "request");
         return selector.select(request, indexedTracks(), recencyHistory);
+    }
+
+    @Override
+    public synchronized OptionalInt lastSelectionRung() {
+        return selector.lastSelectionRung();
     }
 
     @Override

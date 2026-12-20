@@ -32,7 +32,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.kerkfleet.aimbientmusic.contract.v1.CatalogTier;
 import com.kerkfleet.aimbientmusic.contract.v1.CatalogTrackV1;
-import com.kerkfleet.aimbientmusic.contract.v1.CatalogV1;
 import com.kerkfleet.aimbientmusic.contract.v1.ContextFingerprintV1;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import com.kerkfleet.aimbientmusic.core.trigger.DirectorSettings;
@@ -670,10 +669,19 @@ class TransientDownloadRetryRegressionTest {
                 null);
     }
 
-    private static ContextFingerprintV1 forestFingerprint() throws Exception {
-        CatalogV1 catalog = CacheTestSupport.parseFixture(
-                "contracts/v1/examples/catalog.free-pack.valid.json");
-        return catalog.tracks().get(0).fingerprint();
+    private static ContextFingerprintV1 forestFingerprint() {
+        return new ContextFingerprintV1(
+                1,
+                "overworld",
+                "minecraft:forest",
+                java.util.List.of("forest"),
+                false,
+                "day",
+                "clear",
+                "exploring",
+                false,
+                false,
+                null);
     }
 
     private static CatalogTrackV1 entry(
