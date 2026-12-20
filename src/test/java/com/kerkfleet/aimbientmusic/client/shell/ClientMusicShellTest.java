@@ -114,12 +114,51 @@ class ClientMusicShellTest {
     void pipelineCadence() {
         AtomicInteger ticks = new AtomicInteger();
         ClientMusicShell shell = shell(modId -> false, false);
+        RecordingControl control = new RecordingControl();
 
-        shell.acceptClientTick(true, true, 19L, false, true, new RecordingControl(), ticks::incrementAndGet);
-        shell.acceptClientTick(true, true, 20L, false, false, new RecordingControl(), ticks::incrementAndGet);
+        shell.acceptClientTick(true, true, 19L, false, true, control, ticks::incrementAndGet);
+        assertEquals(1, ticks.get());
+        for (int i = 0; i < 19; i++) {
+            shell.acceptClientTick(true, true, 19L, false, true, control, ticks::incrementAndGet);
+        }
+        assertEquals(1, ticks.get());
 
-        assertEquals(0, ticks.get());
-        assertFalse(shell.ownsMusic());
+        ClientMusicShell unreadied = shell(modId -> false, false);
+        AtomicInteger unreadiedTicks = new AtomicInteger();
+        for (int i = 0; i < 20; i++) {
+            unreadied.acceptClientTick(
+                    true, true, 20L, false, false, control, unreadiedTicks::incrementAndGet);
+        }
+        assertEquals(0, unreadiedTicks.get());
+        assertFalse(unreadied.ownsMusic());
+    }
+
+    @Test
+    @DisplayName("Paused ticks still fire at 1 Hz when gameTime is frozen")
+    void pausedTicksFireAtOneHzWhenGameTimeFrozen() {
+        AtomicInteger ticks = new AtomicInteger();
+        ClientMusicShell shell = shell(modId -> false, false);
+        RecordingControl control = new RecordingControl();
+        long frozenOffSecond = 41L;
+        long frozenOnSecond = 40L;
+
+        for (int i = 0; i < 20; i++) {
+            shell.acceptClientTick(true, true, frozenOffSecond, true, true, control, ticks::incrementAndGet);
+        }
+        assertEquals(1, ticks.get(), "frozen gameTime 41 must still produce one 1 Hz tick in 20 client ticks");
+
+        for (int i = 0; i < 20; i++) {
+            shell.acceptClientTick(true, true, frozenOffSecond, true, true, control, ticks::incrementAndGet);
+        }
+        assertEquals(2, ticks.get(), "a second paused second must produce exactly one more 1 Hz tick");
+
+        ClientMusicShell burstShell = shell(modId -> false, false);
+        AtomicInteger burstTicks = new AtomicInteger();
+        for (int i = 0; i < 20; i++) {
+            burstShell.acceptClientTick(
+                    true, true, frozenOnSecond, true, true, control, burstTicks::incrementAndGet);
+        }
+        assertEquals(1, burstTicks.get(), "frozen gameTime 40 must not burst the pipeline at 20 Hz");
     }
 
     @Test
