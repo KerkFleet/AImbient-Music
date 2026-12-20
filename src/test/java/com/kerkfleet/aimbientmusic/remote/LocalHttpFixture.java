@@ -1,0 +1,111 @@
+package com.kerkfleet.aimbientmusic.remote;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPOutputStream;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+/**
+ * Localhost {@link HttpServer} helper. Tests never open a socket except to 127.0.0.1.
+ */
+final class LocalHttpFixture implements AutoCloseable {
+
+    private final HttpServer server;
+    private final ExecutorService executor;
+    final AtomicInteger requests = new AtomicInteger();
+
+    private LocalHttpFixture(HttpServer server, ExecutorService executor) {
+        this.server = server;
+        this.executor = executor;
+    }
+
+    static LocalHttpFixture start() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+        ExecutorService executor = Executors.newCachedThreadPool();
+        server.setExecutor(executor);
+        server.start();
+        return new LocalHttpFixture(server, executor);
+    }
+
+    String url(String path) {
+        return "http://127.0.0.1:" + server.getAddress().getPort() + path;
+    }
+
+    void json(String path, int status, byte[] body) {
+        server.createContext(path, exchange -> respond(exchange, status, "application/json", body, false));
+    }
+
+    void gzipJson(String path, byte[] body) {
+        server.createContext(path, exchange -> respond(exchange, 200, "application/json", body, true));
+    }
+
+    void bytes(String path, int status, byte[] body) {
+        server.createContext(path, exchange -> respond(exchange, status, "application/octet-stream", body, false));
+    }
+
+    void slow(String path, long sleepMs, byte[] body) {
+        server.createContext(path, exchange -> {
+            requests.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            try {
+                Thread.sleep(sleepMs);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            write(exchange, 200, "application/octet-stream", body, false);
+        });
+    }
+
+    void hang(String path) {
+        slow(path, 60_000L, new byte[] {1});
+    }
+
+    void recordAuth(String path, byte[] body, java.util.concurrent.atomic.AtomicReference<String> authorization) {
+        server.createContext(path, exchange -> {
+            authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            respond(exchange, 200, "application/json", body, false);
+        });
+    }
+
+    private void respond(HttpExchange exchange, int status, String type, byte[] body, boolean gzip)
+            throws IOException {
+        requests.incrementAndGet();
+        exchange.getRequestBody().readAllBytes();
+        write(exchange, status, type, body, gzip);
+    }
+
+    private static void write(HttpExchange exchange, int status, String type, byte[] body, boolean gzip)
+            throws IOException {
+        byte[] payload = body == null ? new byte[0] : body;
+        if (gzip) {
+            payload = gzip(payload);
+            exchange.getResponseHeaders().add("Content-Encoding", "gzip");
+        }
+        exchange.getResponseHeaders().add("Content-Type", type);
+        exchange.sendResponseHeaders(status, payload.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(payload);
+        }
+    }
+
+    private static byte[] gzip(byte[] body) throws IOException {
+        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(buffer)) {
+            gzip.write(body);
+        }
+        return buffer.toByteArray();
+    }
+
+    @Override
+    public void close() {
+        server.stop(0);
+        executor.shutdownNow();
+    }
+}

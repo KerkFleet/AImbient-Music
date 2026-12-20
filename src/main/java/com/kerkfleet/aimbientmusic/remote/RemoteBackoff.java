@@ -1,0 +1,83 @@
+package com.kerkfleet.aimbientmusic.remote;
+
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
+
+/**
+ * Exponential backoff using monotonic elapsed time.
+ *
+ * Delays start at 30 s, double each attempt, and cap at 15 min.
+ */
+public final class RemoteBackoff {
+
+    public static final long INITIAL_DELAY_MS = 30_000L;
+    public static final long MAX_DELAY_MS = 15L * 60L * 1000L;
+
+    private final LongSupplier nanoTime;
+    private int failures;
+    private long lastFailureNanos;
+
+    /**
+     * Uses {@link System#nanoTime()} so wall-clock jumps do not shorten waits.
+     */
+    public RemoteBackoff() {
+        this(System::nanoTime);
+    }
+
+    /**
+     * @param nanoTime monotonic nanosecond clock
+     */
+    public RemoteBackoff(LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
+    }
+
+    /**
+     * Records a failure at the current monotonic time.
+     */
+    public synchronized void recordFailure() {
+        failures++;
+        lastFailureNanos = nanoTime.getAsLong();
+    }
+
+    /**
+     * Clears the failure count after a success.
+     */
+    public synchronized void reset() {
+        failures = 0;
+        lastFailureNanos = 0L;
+    }
+
+    /**
+     * Delay for the current failure streak.
+     *
+     * @return delay in milliseconds
+     */
+    public synchronized long currentDelayMs() {
+        if (failures <= 0) {
+            return 0L;
+        }
+        int shift = Math.min(failures - 1, 16);
+        long delay = INITIAL_DELAY_MS << shift;
+        if (delay < 0L || delay > MAX_DELAY_MS) {
+            return MAX_DELAY_MS;
+        }
+        return delay;
+    }
+
+    /**
+     * True when the current delay has elapsed on the monotonic clock.
+     *
+     * @return whether a retry may proceed
+     */
+    public synchronized boolean isReady() {
+        if (failures <= 0) {
+            return true;
+        }
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - lastFailureNanos);
+        return elapsedMs >= currentDelayMs();
+    }
+
+    synchronized int failureCount() {
+        return failures;
+    }
+}

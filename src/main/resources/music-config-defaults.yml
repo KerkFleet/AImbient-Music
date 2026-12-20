@@ -600,6 +600,20 @@ music_system:
       # Mock external services
       mock_generation: false
 
+# Connection mode and remote URLs. Secrets never belong in this file.
+# Put account tokens and API keys in config/aimbient-music-credentials.yml.
+connection:
+  # hosted, byok_stability, local_only
+  mode: hosted
+  # Hosted API base URL (paid account + generation). Configurable for tests/future use.
+  server_url: ""
+  # Public static Free Music Pack catalog.
+  free_pack_catalog_url: ""
+  # Persistent on-disk cache cap for Free Music Pack tracks (MB); LRU eviction.
+  free_pack_cache_mb: 250
+  # Session-only cache cap for paid Library Pass tracks (MB).
+  session_cache_mb: 200
+
 # Local track library. Cached remote/generated tracks are evicted first.
 # Pinned and local (user-provided) tracks are never evicted.
 library:

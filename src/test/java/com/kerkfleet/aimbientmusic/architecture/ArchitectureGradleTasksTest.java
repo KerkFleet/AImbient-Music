@@ -65,5 +65,7 @@ class ArchitectureGradleTasksTest {
         assertTrue(source.contains("..core.."));
         assertTrue(source.contains("com.mojang.."));
         assertTrue(source.contains("org.lwjgl.."));
+        assertTrue(source.contains("..remote.."));
+        assertTrue(source.contains("remote_should_stay_free_of_minecraft_forge_mojang_and_lwjgl"));
     }
 }

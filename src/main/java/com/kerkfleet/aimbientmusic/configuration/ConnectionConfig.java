@@ -1,0 +1,233 @@
+package com.kerkfleet.aimbientmusic.configuration;
+
+import java.net.URI;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+/**
+ * Validated snapshot of {@code connection.*} keys.
+ *
+ * Unknown or missing modes fall back to {@link ConnectionMode#HOSTED} with one
+ * WARN. Rejected URLs are treated as offline. Legacy {@code music_system.server.*}
+ * keys are ignored; a non-empty {@code auth.api_key} logs one WARN without the
+ * value. Secrets never belong in {@code aimbient-music.yml}.
+ */
+public final class ConnectionConfig {
+
+    private static final Logger LOGGER = LogManager.getLogger(ConnectionConfig.class);
+
+    static final int DEFAULT_FREE_PACK_CACHE_MB = 250;
+    static final int DEFAULT_SESSION_CACHE_MB = 200;
+
+    private static final AtomicBoolean LEGACY_KEY_WARNED = new AtomicBoolean(false);
+    private static final AtomicBoolean LEGACY_SERVER_LOGGED = new AtomicBoolean(false);
+
+    private final ConnectionMode mode;
+    private final URI serverUrl;
+    private final URI freePackCatalogUrl;
+    private final int freePackCacheMb;
+    private final int sessionCacheMb;
+
+    private ConnectionConfig(
+            ConnectionMode mode,
+            URI serverUrl,
+            URI freePackCatalogUrl,
+            int freePackCacheMb,
+            int sessionCacheMb) {
+        this.mode = mode;
+        this.serverUrl = serverUrl;
+        this.freePackCatalogUrl = freePackCatalogUrl;
+        this.freePackCacheMb = freePackCacheMb;
+        this.sessionCacheMb = sessionCacheMb;
+    }
+
+    /**
+     * Spec defaults: hosted mode, empty URLs, 250 MB free-pack cache, 200 MB session cache.
+     *
+     * @return default connection settings
+     */
+    public static ConnectionConfig defaults() {
+        return new ConnectionConfig(
+                ConnectionMode.HOSTED,
+                null,
+                null,
+                DEFAULT_FREE_PACK_CACHE_MB,
+                DEFAULT_SESSION_CACHE_MB);
+    }
+
+    /**
+     * Loads connection settings from YAML.
+     *
+     * @param config configuration manager, may be null
+     * @return validated connection settings
+     */
+    public static ConnectionConfig load(IConfigurationManager config) {
+        if (config == null) {
+            return defaults();
+        }
+        ignoreLegacyServerKeys(config);
+        return new ConnectionConfig(
+                readMode(config),
+                readUrl(config, MusicConfigDefaults.Connection.SERVER_URL),
+                readUrl(config, MusicConfigDefaults.Connection.FREE_PACK_CATALOG_URL),
+                readCacheMb(config, MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB, DEFAULT_FREE_PACK_CACHE_MB),
+                readCacheMb(config, MusicConfigDefaults.Connection.SESSION_CACHE_MB, DEFAULT_SESSION_CACHE_MB));
+    }
+
+    public ConnectionMode mode() {
+        return mode;
+    }
+
+    /**
+     * Accepted hosted API URL, or empty when unset or rejected.
+     *
+     * @return server URL
+     */
+    public Optional<URI> serverUrl() {
+        return Optional.ofNullable(serverUrl);
+    }
+
+    /**
+     * Accepted Free Music Pack catalog URL, or empty when unset or rejected.
+     *
+     * @return catalog URL
+     */
+    public Optional<URI> freePackCatalogUrl() {
+        return Optional.ofNullable(freePackCatalogUrl);
+    }
+
+    public int freePackCacheMb() {
+        return freePackCacheMb;
+    }
+
+    public int sessionCacheMb() {
+        return sessionCacheMb;
+    }
+
+    /**
+     * True when this snapshot has no usable remote URL for the current mode.
+     *
+     * @return whether remote HTTP should stay offline
+     */
+    public boolean treatedAsOffline() {
+        if (mode == ConnectionMode.LOCAL_ONLY) {
+            return true;
+        }
+        if (mode == ConnectionMode.BYOK_STABILITY) {
+            return false;
+        }
+        return serverUrl == null && freePackCatalogUrl == null;
+    }
+
+    static void resetWarnFlagsForTests() {
+        LEGACY_KEY_WARNED.set(false);
+        LEGACY_SERVER_LOGGED.set(false);
+    }
+
+    private static ConnectionMode readMode(IConfigurationManager config) {
+        boolean present = false;
+        String raw = null;
+        try {
+            present = config.hasConfig(MusicConfigDefaults.Connection.MODE);
+            raw = config.getConfig(MusicConfigDefaults.Connection.MODE);
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Could not read connection.mode: {}", failure.getMessage());
+        }
+        if (!present || raw == null || raw.isBlank()) {
+            LOGGER.warn("connection.mode is missing; falling back to hosted");
+            return ConnectionMode.HOSTED;
+        }
+        Optional<ConnectionMode> parsed = ConnectionMode.parse(raw);
+        if (parsed.isPresent()) {
+            return parsed.get();
+        }
+        LOGGER.warn("Unknown connection.mode '{}'; falling back to hosted", raw);
+        return ConnectionMode.HOSTED;
+    }
+
+    private static URI readUrl(IConfigurationManager config, ConfigPath<String> path) {
+        String raw;
+        try {
+            raw = config.getConfig(path);
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Could not read {}: {}", path.getPath(), failure.getMessage());
+            return null;
+        }
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        Optional<URI> parsed = ConnectionUrls.parse(raw);
+        if (parsed.isPresent()) {
+            return parsed.get();
+        }
+        LOGGER.warn("Rejected {} value; URL must be https, or http to localhost. Treating as offline",
+                path.getPath());
+        return null;
+    }
+
+    private static int readCacheMb(IConfigurationManager config, ConfigPath<Integer> path, int fallback) {
+        try {
+            Object raw = config.getConfig(path);
+            Integer value = asPositiveInt(raw);
+            if (value != null) {
+                return value;
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Could not read {}: {}", path.getPath(), failure.getMessage());
+        }
+        LOGGER.warn("Invalid {} value; falling back to {}", path.getPath(), Integer.valueOf(fallback));
+        return fallback;
+    }
+
+    private static Integer asPositiveInt(Object raw) {
+        if (raw instanceof Number number) {
+            double value = number.doubleValue();
+            if (value == Math.rint(value) && value >= 1 && value <= Integer.MAX_VALUE) {
+                return Integer.valueOf((int) value);
+            }
+            return null;
+        }
+        if (raw == null) {
+            return null;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.toString().trim());
+            return parsed >= 1 ? Integer.valueOf(parsed) : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static void ignoreLegacyServerKeys(IConfigurationManager config) {
+        boolean legacyPresent = false;
+        try {
+            for (String path : config.getSource().getAllPaths()) {
+                if (path.startsWith("music_system.server.")) {
+                    legacyPresent = true;
+                    break;
+                }
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.debug("Could not inspect legacy server keys: {}", failure.getMessage());
+        }
+        if (legacyPresent && LEGACY_SERVER_LOGGED.compareAndSet(false, true)) {
+            LOGGER.debug("Legacy music_system.server.* keys are ignored");
+        }
+        String apiKey = "";
+        try {
+            if (config.hasConfig(MusicConfigDefaults.Server.AUTH_API_KEY)) {
+                String raw = config.getConfig(MusicConfigDefaults.Server.AUTH_API_KEY);
+                apiKey = raw == null ? "" : raw.trim();
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.debug("Could not inspect legacy auth.api_key: {}", failure.getMessage());
+        }
+        if (!apiKey.isEmpty() && LEGACY_KEY_WARNED.compareAndSet(false, true)) {
+            LOGGER.warn("Legacy music_system.server.auth.api_key is ignored. "
+                    + "Move keys to config/aimbient-music-credentials.yml");
+        }
+    }
+}
