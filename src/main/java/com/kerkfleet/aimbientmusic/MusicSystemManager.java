@@ -2,6 +2,7 @@ package com.kerkfleet.aimbientmusic;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -126,6 +127,26 @@ public final class MusicSystemManager {
      */
     public static MusicSystemManager startProduction(
             Path configDirectory, Clock clock, Random random, AudioPlaybackPort audio) {
+        return startProduction(configDirectory, clock, random, audio, null);
+    }
+
+    /**
+     * Production wiring with an optional Stability origin override. Tests pass a
+     * localhost mock so BYOK never calls the live Stability API.
+     *
+     * @param configDirectory Minecraft {@code config} directory
+     * @param clock           monotonic clock
+     * @param random          pacing source
+     * @param audio           playback port
+     * @param stabilityBase   Stability origin, or null for the production origin
+     * @return started manager
+     */
+    static MusicSystemManager startProduction(
+            Path configDirectory,
+            Clock clock,
+            Random random,
+            AudioPlaybackPort audio,
+            URI stabilityBase) {
         return new MusicSystemManager(
                 new ForgeEventBusAdapter(),
                 null,
@@ -135,7 +156,8 @@ public final class MusicSystemManager {
                 audio,
                 new NoGeneration(),
                 true,
-                configDirectory);
+                configDirectory,
+                stabilityBase);
     }
 
     private MusicSystemManager(
@@ -160,6 +182,30 @@ public final class MusicSystemManager {
             GenerationPort generation,
             boolean loadYaml,
             Path configDirectory) {
+        this(
+                eventBus,
+                configManager,
+                clock,
+                random,
+                library,
+                audio,
+                generation,
+                loadYaml,
+                configDirectory,
+                null);
+    }
+
+    private MusicSystemManager(
+            IMusicEventBus eventBus,
+            IConfigurationManager configManager,
+            Clock clock,
+            Random random,
+            TrackLibraryPort library,
+            AudioPlaybackPort audio,
+            GenerationPort generation,
+            boolean loadYaml,
+            Path configDirectory,
+            URI stabilityBase) {
         LOGGER.info("=== AImbient Music System Initialization Started ===");
         try {
             this.eventBus = Objects.requireNonNull(eventBus, "eventBus cannot be null");
@@ -174,7 +220,7 @@ public final class MusicSystemManager {
                         this.clock,
                         this.random,
                         new Random(),
-                        null);
+                        stabilityBase);
                 this.library = this.productionRuntime.library();
                 this.generation = this.productionRuntime.generation();
             } else {
@@ -552,8 +598,9 @@ public final class MusicSystemManager {
     }
 
     /**
-     * True when AImbient has something it can play or is about to download.
-     * Empty libraries release vanilla-music suppression.
+     * True when AImbient has an on-disk track or a catalog candidate it can
+     * download. Generation availability alone does not claim playback. Empty
+     * libraries release vanilla-music suppression.
      *
      * @return whether music ownership should stay claimed
      */

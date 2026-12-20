@@ -73,6 +73,7 @@
             <Class name="com.kerkfleet.aimbientmusic.LocalOnlyNoNetworkTest"/>
             <Class name="com.kerkfleet.aimbientmusic.OfflineFallbackTest"/>
             <Class name="com.kerkfleet.aimbientmusic.VanillaHandBackWhenEmptyTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.GenerationEmptyLibraryHandBackTest"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
@@ -163,6 +164,9 @@
             <Class name="com.kerkfleet.aimbientmusic.LocalOnlyNoNetworkTest$CountingServer"/>
             <Class name="com.kerkfleet.aimbientmusic.OfflineFallbackTest"/>
             <Class name="com.kerkfleet.aimbientmusic.OfflineFallbackTest$FailingCatalogServer"/>
+            <Class name="com.kerkfleet.aimbientmusic.GenerationEmptyLibraryHandBackTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.GenerationEmptyLibraryHandBackTest$HangingServer"/>
+            <Class name="com.kerkfleet.aimbientmusic.GenerationEmptyLibraryHandBackTest$HostedEmptyServer"/>
         </Or>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>

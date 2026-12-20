@@ -11,8 +11,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +28,7 @@ import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSuppressionPolicy;
 import com.kerkfleet.aimbientmusic.client.events.ClientEvents;
 import com.kerkfleet.aimbientmusic.client.modpack.YieldPreference;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
+import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
 import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
@@ -54,11 +59,13 @@ class VanillaHandBackWhenEmptyTest {
                 connection:
                   mode: local_only
                 """);
+        MutableClock clock = new MutableClock(0L);
+        FakeAudio audio = new FakeAudio();
         MusicSystemManager manager = MusicSystemManager.startProduction(
                 tempDir,
-                Clock.fixed(Instant.parse("2026-12-20T00:00:00Z"), ZoneOffset.UTC),
+                clock,
                 new Random(28L),
-                new FakeAudio());
+                audio);
         ClientMusicShell shell = new ClientMusicShell(modId -> false, new YieldPreference());
         ClientMusicShell.install(shell);
         try {
@@ -77,6 +84,13 @@ class VanillaHandBackWhenEmptyTest {
             PlaySoundEvent event = playEvent();
             ClientEvents.onPlaySound(event);
             verify(event, never()).setSound(null);
+
+            manager.onTick(combatSnapshot(clock.millis()));
+            for (int i = 0; i < 14; i++) {
+                clock.advance(1_000L);
+                manager.onTick(combatSnapshot(clock.millis()));
+            }
+            assertTrue(audio.plays.isEmpty());
 
             Path track = tempDir.resolve("aimbient-music").resolve("tracks").resolve("drop.wav");
             SyntheticWav.write(track, 105_000L);
@@ -107,6 +121,33 @@ class VanillaHandBackWhenEmptyTest {
         }
     }
 
+    private static ContextSnapshot combatSnapshot(long now) {
+        return new ContextSnapshot(
+                "session-empty",
+                "overworld",
+                "minecraft:plains",
+                Set.of("minecraft:is_overworld"),
+                64,
+                15,
+                true,
+                false,
+                "day",
+                "clear",
+                "exploring",
+                false,
+                false,
+                20.0f,
+                now,
+                -1L,
+                1,
+                8.0,
+                false,
+                false,
+                List.of(),
+                true,
+                false);
+    }
+
     private static PlaySoundEvent playEvent() {
         SoundInstance sound = mock(SoundInstance.class);
         when(sound.getLocation()).thenReturn(ResourceLocation.fromNamespaceAndPath("minecraft", "music.game"));
@@ -122,9 +163,44 @@ class VanillaHandBackWhenEmptyTest {
         }
     }
 
+    private static final class MutableClock extends Clock {
+        private long millis;
+
+        MutableClock(long startMillis) {
+            this.millis = startMillis;
+        }
+
+        void advance(long deltaMillis) {
+            millis += deltaMillis;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.ofEpochMilli(millis);
+        }
+
+        @Override
+        public long millis() {
+            return millis;
+        }
+    }
+
     private static final class FakeAudio implements AudioPlaybackPort {
+        final List<String> plays = new ArrayList<>();
+
         @Override
         public void play(LibraryTrack track, PlaybackOptions options) {
+            plays.add(track.id());
         }
 
         @Override

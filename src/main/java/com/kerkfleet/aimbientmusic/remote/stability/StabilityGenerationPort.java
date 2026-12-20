@@ -157,8 +157,12 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     @Override
     public void close() {
         closed = true;
-        for (CompletableFuture<?> future : inFlight.values()) {
-            future.cancel(true);
+        for (String requestId : inFlight.keySet().toArray(String[]::new)) {
+            CompletableFuture<?> future = inFlight.remove(requestId);
+            if (future != null) {
+                future.cancel(true);
+            }
+            notifyFinished(requestId);
         }
         inFlight.clear();
     }

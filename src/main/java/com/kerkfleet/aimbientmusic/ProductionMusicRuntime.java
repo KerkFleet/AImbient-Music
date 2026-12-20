@@ -135,9 +135,6 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         if (compositeLibrary != null && compositeLibrary.hasOnDiskPlayable()) {
             return true;
         }
-        if (generation != null && generation.availability() == GenerationAvailability.AVAILABLE) {
-            return true;
-        }
         return compositeLibrary != null && compositeLibrary.hasCatalogCandidates() && !catalogOffline;
     }
 
