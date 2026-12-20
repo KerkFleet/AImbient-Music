@@ -40,6 +40,47 @@ jobs:
       
     - name: Build mod
       run: ./gradlew build
+
+    - name: Dry-run release jar locate
+      env:
+        # Simulate a v* tag without creating or pushing one.
+        SIMULATED_RELEASE_TAG: v1.2.3
+      run: |
+        set -euo pipefail
+        VERSION="${SIMULATED_RELEASE_TAG#v}"
+        VERSION="${VERSION#V}"
+        if [[ -z "${VERSION}" || "${VERSION}" == "${SIMULATED_RELEASE_TAG}" ]]; then
+          echo "Simulated tag must start with v and include a version: ${SIMULATED_RELEASE_TAG}"
+          exit 1
+        fi
+        ./gradlew build locateReleaseJar -Pmod_version="${VERSION}"
+        MAIN_JAR="build/libs/aimbientmusic-${VERSION}.jar"
+        SLIM_JAR="build/libs/aimbientmusic-${VERSION}-slim.jar"
+        STAGED_JAR="build/release/aimbientmusic-${VERSION}.jar"
+        WRONG_TAG_JAR="build/libs/aimbientmusic-${SIMULATED_RELEASE_TAG}.jar"
+        if [[ ! -f "${MAIN_JAR}" ]]; then
+          echo "Main mod jar missing: ${MAIN_JAR}"
+          ls -la build/libs || true
+          exit 1
+        fi
+        if [[ -f "${WRONG_TAG_JAR}" ]]; then
+          echo "Gradle built a jar named with the raw tag: ${WRONG_TAG_JAR}"
+          exit 1
+        fi
+        if [[ ! -f "${SLIM_JAR}" ]]; then
+          echo "Expected slim jar was not produced: ${SLIM_JAR}"
+          ls -la build/libs || true
+          exit 1
+        fi
+        if [[ ! -f "${STAGED_JAR}" ]]; then
+          echo "Staged release jar missing: ${STAGED_JAR}"
+          exit 1
+        fi
+        if cmp -s "${STAGED_JAR}" "${SLIM_JAR}"; then
+          echo "Staged jar matches the slim jar; expected the main jarJar artifact"
+          exit 1
+        fi
+        echo "Dry-run located main jar ${STAGED_JAR} from simulated tag ${SIMULATED_RELEASE_TAG}"
       
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4

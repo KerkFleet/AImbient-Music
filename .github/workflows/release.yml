@@ -8,16 +8,16 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
-    
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Set up JDK 17
       uses: actions/setup-java@v4
       with:
         java-version: '17'
         distribution: 'temurin'
-        
+
     - name: Cache Gradle packages
       uses: actions/cache@v4
       with:
@@ -27,24 +27,69 @@ jobs:
         key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
         restore-keys: |
           ${{ runner.os }}-gradle-
-        
+
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
-      
+
+    - name: Resolve version from tag
+      id: version
+      env:
+        RELEASE_REF_NAME: ${{ github.ref_name }}
+      run: |
+        set -euo pipefail
+        VERSION="${RELEASE_REF_NAME#v}"
+        VERSION="${VERSION#V}"
+        if [[ -z "${VERSION}" || "${VERSION}" == "${RELEASE_REF_NAME}" ]]; then
+          echo "Release tag must start with v and include a version: ${RELEASE_REF_NAME}"
+          exit 1
+        fi
+        echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+        echo "Resolved release version ${VERSION} from tag ${RELEASE_REF_NAME}"
+
     - name: Run full test suite
-      run: ./gradlew test
-      
+      run: ./gradlew test -Pmod_version="${{ steps.version.outputs.version }}"
+
     - name: Run code quality checks
-      run: ./gradlew check
-      
+      run: ./gradlew check -Pmod_version="${{ steps.version.outputs.version }}"
+
     - name: Build release
-      run: ./gradlew build
-      
+      run: ./gradlew build -Pmod_version="${{ steps.version.outputs.version }}"
+
+    - name: Locate and stage main mod jar
+      id: locate
+      env:
+        RELEASE_VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        set -euo pipefail
+        ./gradlew locateReleaseJar -Pmod_version="${RELEASE_VERSION}"
+        MAIN_JAR="build/libs/aimbientmusic-${RELEASE_VERSION}.jar"
+        SLIM_JAR="build/libs/aimbientmusic-${RELEASE_VERSION}-slim.jar"
+        STAGED_JAR="build/release/aimbientmusic-${RELEASE_VERSION}.jar"
+        if [[ ! -f "${MAIN_JAR}" ]]; then
+          echo "Main mod jar missing: ${MAIN_JAR}"
+          ls -la build/libs || true
+          exit 1
+        fi
+        if [[ ! -f "${STAGED_JAR}" ]]; then
+          echo "Staged release jar missing: ${STAGED_JAR}"
+          exit 1
+        fi
+        if [[ "${STAGED_JAR}" == *-slim.jar ]]; then
+          echo "Refusing to upload slim jar: ${STAGED_JAR}"
+          exit 1
+        fi
+        if [[ -f "${SLIM_JAR}" ]] && cmp -s "${STAGED_JAR}" "${SLIM_JAR}"; then
+          echo "Staged jar matches the slim jar; expected the main jarJar artifact"
+          exit 1
+        fi
+        echo "jar=${STAGED_JAR}" >> "${GITHUB_OUTPUT}"
+        echo "Uploading ${STAGED_JAR}"
+
     - name: Create Release
       uses: softprops/action-gh-release@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
-        files: ./build/libs/aimbientmusic-${{ github.ref_name }}.jar
+        files: ${{ steps.locate.outputs.jar }}
         draft: false
         prerelease: false

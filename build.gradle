@@ -8,7 +8,9 @@ plugins {
     id 'jacoco'
 }
 
-version = mod_version
+// Release tags look like v1.0.0; strip a leading v so the jar name matches the tag version.
+def resolvedModVersion = mod_version.toString().replaceFirst('^[vV]', '')
+version = resolvedModVersion
 group = mod_group_id
 
 base {
@@ -123,7 +125,7 @@ tasks.named('processResources', ProcessResources).configure {
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
             forge_version: forge_version, forge_version_range: forge_version_range,
             loader_version_range: loader_version_range,
-            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: resolvedModVersion,
             mod_authors: mod_authors, mod_description: mod_description,
     ]
     inputs.properties replaceProperties
@@ -155,6 +157,39 @@ tasks.named('jar', Jar).configure {
 // Configure jarJar to be the main artifact (no classifier = default output)
 tasks.named('jarJar').configure {
     archiveClassifier = ''  // Remove the '-all' suffix, making this the main jar
+}
+
+// Stage only the main mod jar for release upload. The slim jar stays in build/libs.
+tasks.register('locateReleaseJar') {
+    group = 'build'
+    description = 'Copy the main mod jar (not the slim jar) to build/release'
+    dependsOn tasks.named('jarJar')
+    outputs.file(layout.buildDirectory.file("release/${mod_id}-${resolvedModVersion}.jar"))
+    doLast {
+        def libsDir = layout.buildDirectory.dir('libs').get().asFile
+        def mainJar = new File(libsDir, "${mod_id}-${project.version}.jar")
+        def slimJar = new File(libsDir, "${mod_id}-${project.version}-slim.jar")
+        if (!mainJar.isFile()) {
+            throw new GradleException("Main mod jar not found: ${mainJar}. Contents of ${libsDir}: ${libsDir.list()?.join(', ')}")
+        }
+        if (mainJar.name.endsWith('-slim.jar')) {
+            throw new GradleException("Refusing to stage slim jar: ${mainJar}")
+        }
+        if (slimJar.isFile() && mainJar.canonicalFile == slimJar.canonicalFile) {
+            throw new GradleException("Main jar resolved to the slim jar: ${mainJar}")
+        }
+        def destDir = layout.buildDirectory.dir('release').get().asFile
+        destDir.mkdirs()
+        def dest = new File(destDir, "${mod_id}-${project.version}.jar")
+        java.nio.file.Files.copy(
+                mainJar.toPath(),
+                dest.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        if (!dest.isFile()) {
+            throw new GradleException("Failed to stage release jar: ${dest}")
+        }
+        logger.lifecycle("Located main mod jar: ${dest}")
+    }
 }
 
 publishing {
