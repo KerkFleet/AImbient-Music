@@ -78,11 +78,7 @@ Before ANY commit, run:
 ```bash
 ./gradlew checkArchitecture          # Validates overall architecture
 ./gradlew checkFoundationLayer       # Validates Foundation Layer
-./gradlew checkProcessingLayer       # Validates Processing Layer  
-./gradlew checkStateLayer           # Validates State Layer
-./gradlew checkStrategyLayer        # Validates Strategy Layer
-./gradlew checkConfigurationLayer   # Validates Configuration Layer
-./gradlew validateEventFlow         # Validates event publishing/consumption
+./gradlew checkClientIsolation       # Validates client-only imports stay in client-gated packages
 ```
 
 ### PACKAGE STRUCTURE (MANDATORY)
@@ -146,8 +142,11 @@ TrackPlaybackEvent → StateTransitionEvent (to playing)
 ```
 
 ### TESTING REQUIREMENTS (NON-NEGOTIABLE)
+- New behavior ships with unit tests in the same PR
+- Bug fixes ship with a regression test
+- Cooldown, probability, and timer tests use fake clocks and fixed seeds
 - Every interface MUST have contract tests
-- Every implementation MUST have unit tests  
+- Every implementation MUST have unit tests
 - Every pipeline stage MUST have isolated tests
 - Every event handler MUST have event tests
 - Architecture tests MUST pass before any commit

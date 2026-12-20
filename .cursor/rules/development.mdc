@@ -159,8 +159,9 @@ public class AudioManager {
 
 ### Testing Requirements
 
-- **Unit Tests**: All public methods must have tests
-- **Coverage**: Minimum 80% line coverage
+- New behavior ships with unit tests in the same PR
+- Bug fixes ship with a regression test
+- Cooldown, probability, and timer tests use fake clocks and fixed seeds
 - **Naming**: Test methods should be descriptive
 - **Structure**: Arrange-Act-Assert pattern
 
@@ -193,11 +194,7 @@ void shouldPlayTrackWithFadeIn() {
 | `check` | Run code quality checks |
 | `checkArchitecture` | Validate architectural compliance |
 | `checkFoundationLayer` | Validate Foundation Layer |
-| `checkProcessingLayer` | Validate Processing Layer |
-| `checkStateLayer` | Validate State Layer |
-| `checkStrategyLayer` | Validate Strategy Layer |
-| `checkConfigurationLayer` | Validate Configuration Layer |
-| `validateEventFlow` | Validate event flow compliance |
+| `checkClientIsolation` | Validate client-only imports stay in client-gated packages |
 | `runClient` | Launch Minecraft client. Desktop sandbox / QA only; cloud workers must not run this |
 | `runServer` | Launch Minecraft server. Desktop sandbox / QA only; cloud workers must not run this |
 | `runData` | Generate data files |
