@@ -38,6 +38,8 @@ class SeamTypesTest {
                     InterruptionStyle.RESPONSIVE
                 },
                 InterruptionStyle.values());
+        assertEquals(InterruptionStyle.BALANCED, InterruptionStyle.parse("balanced").orElseThrow());
+        assertEquals(InterruptionStyle.GENTLE, InterruptionStyle.RESPONSIVE.next());
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.kerkfleet.aimbientmusic.MusicSystemManager;
 import com.kerkfleet.aimbientmusic.client.modpack.YieldPreference;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
+import com.kerkfleet.aimbientmusic.configuration.PlayerSettings;
 
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,12 +18,18 @@ import net.minecraft.network.chat.Component;
 /**
  * Status screen. It reads config and can open the config folder.
  * The music pipeline does not depend on this screen being opened.
+ * Cycle buttons persist the four player settings to YAML immediately.
  */
 public class AimbientStatusScreen extends Screen {
 
     private final Screen parent;
     private StatusSnapshot snapshot = StatusSnapshot.read(null, false, false, false);
+    private PlayerSettings playerSettings = PlayerSettings.defaults();
     private Button yieldButton;
+    private Button musicFrequencyButton;
+    private Button trackLengthButton;
+    private Button interruptionStyleButton;
+    private Button generationFrequencyButton;
 
     public AimbientStatusScreen(Screen parent) {
         super(Component.translatable("aimbientmusic.config.title"));
@@ -33,17 +40,29 @@ public class AimbientStatusScreen extends Screen {
     protected void init() {
         refresh();
         int center = this.width / 2;
-        int y = this.height / 4 + 72;
+        int y = 40 + snapshot.messageKeys().size() * 12 + 8;
+        this.musicFrequencyButton = cycleButton(center, y, musicFrequencyLabel(),
+                button -> cycleSetting(PlayerSettings::cycleMusicFrequency));
+        this.trackLengthButton = cycleButton(center, y + 24, trackLengthLabel(),
+                button -> cycleSetting(PlayerSettings::cycleTrackLength));
+        this.interruptionStyleButton = cycleButton(center, y + 48, interruptionStyleLabel(),
+                button -> cycleSetting(PlayerSettings::cycleInterruptionStyle));
+        this.generationFrequencyButton = cycleButton(center, y + 72, generationFrequencyLabel(),
+                button -> cycleSetting(PlayerSettings::cycleGenerationFrequency));
+        addRenderableWidget(musicFrequencyButton);
+        addRenderableWidget(trackLengthButton);
+        addRenderableWidget(interruptionStyleButton);
+        addRenderableWidget(generationFrequencyButton);
         this.yieldButton = Button.builder(Component.translatable(snapshot.yieldToggleKey()), button -> onToggleYield())
-                .bounds(center - 100, y, 200, 20)
+                .bounds(center - 100, y + 96, 200, 20)
                 .build();
         addRenderableWidget(yieldButton);
         addRenderableWidget(Button.builder(Component.translatable("aimbientmusic.config.openFolder"),
                 button -> onOpenFolder())
-                .bounds(center - 100, y + 24, 200, 20)
+                .bounds(center - 100, y + 120, 200, 20)
                 .build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
-                .bounds(center - 100, y + 48, 200, 20)
+                .bounds(center - 100, y + 144, 200, 20)
                 .build());
     }
 
@@ -63,6 +82,25 @@ public class AimbientStatusScreen extends Screen {
     public void onClose() {
         if (this.minecraft != null) {
             this.minecraft.setScreen(this.parent);
+        }
+    }
+
+    private Button cycleButton(int center, int y, Component label, Button.OnPress onPress) {
+        return Button.builder(label, onPress)
+                .bounds(center - 100, y, 200, 20)
+                .build();
+    }
+
+    private void cycleSetting(SettingCycle cycle) {
+        try {
+            IConfigurationManager config = configManager();
+            if (config == null) {
+                return;
+            }
+            playerSettings = cycle.apply(config);
+            refreshSettingButtons();
+        } catch (Exception failure) {
+            AImbientMusic.LOGGER.error("Could not update player settings", failure);
         }
     }
 
@@ -98,9 +136,59 @@ public class AimbientStatusScreen extends Screen {
             ClientMusicShell shell = ClientMusicShell.get();
             snapshot = StatusSnapshot.read(config, ready, shell.knownMusicModLoaded(),
                     shell.yieldPreference().hasOptedOut());
+            playerSettings = PlayerSettings.load(config);
         } catch (Exception failure) {
             AImbientMusic.LOGGER.warn("Status screen refresh failed: {}", failure.getMessage());
             snapshot = StatusSnapshot.read(null, false, false, false);
+            playerSettings = PlayerSettings.defaults();
         }
+    }
+
+    private IConfigurationManager configManager() {
+        MusicSystemManager manager = AImbientMusic.getSystemManager();
+        if (manager == null) {
+            return null;
+        }
+        return manager.getConfigManager();
+    }
+
+    private void refreshSettingButtons() {
+        if (musicFrequencyButton != null) {
+            musicFrequencyButton.setMessage(musicFrequencyLabel());
+        }
+        if (trackLengthButton != null) {
+            trackLengthButton.setMessage(trackLengthLabel());
+        }
+        if (interruptionStyleButton != null) {
+            interruptionStyleButton.setMessage(interruptionStyleLabel());
+        }
+        if (generationFrequencyButton != null) {
+            generationFrequencyButton.setMessage(generationFrequencyLabel());
+        }
+    }
+
+    private Component musicFrequencyLabel() {
+        return Component.translatable("aimbientmusic.status.musicFrequency",
+                PlayerSettings.displayLabel(playerSettings.musicFrequency().yamlValue()));
+    }
+
+    private Component trackLengthLabel() {
+        return Component.translatable("aimbientmusic.status.trackLength",
+                PlayerSettings.displayLabel(playerSettings.trackLength().yamlValue()));
+    }
+
+    private Component interruptionStyleLabel() {
+        return Component.translatable("aimbientmusic.status.interruptionStyle",
+                PlayerSettings.displayLabel(playerSettings.interruptionStyle().yamlValue()));
+    }
+
+    private Component generationFrequencyLabel() {
+        return Component.translatable("aimbientmusic.status.generationFrequency",
+                playerSettings.generationFrequency());
+    }
+
+    @FunctionalInterface
+    private interface SettingCycle {
+        PlayerSettings apply(IConfigurationManager config);
     }
 }

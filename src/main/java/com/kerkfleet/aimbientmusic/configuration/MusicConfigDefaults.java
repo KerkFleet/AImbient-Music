@@ -1326,6 +1326,47 @@ public final class MusicConfigDefaults {
         }
 
         // ========================================
+        // PLAYER SETTINGS CONFIGURATION PATHS
+        // ========================================
+
+        /**
+         * Player-facing Phase 1a settings. Stored in YAML and editable on the status screen.
+         */
+        public static final class Player {
+
+                /** How often ambient music plays. */
+                public static final ConfigPath<String> MUSIC_FREQUENCY = ConfigPath.of(
+                                "music_system.player_settings.music_frequency",
+                                String.class,
+                                "balanced",
+                                "Music Frequency (sparse/balanced/frequent/continuous)");
+
+                /** Track-length preference. */
+                public static final ConfigPath<String> TRACK_LENGTH = ConfigPath.of(
+                                "music_system.player_settings.track_length",
+                                String.class,
+                                "dynamic",
+                                "Track Length (short/dynamic/long)");
+
+                /** How higher-priority triggers interrupt the current track. */
+                public static final ConfigPath<String> INTERRUPTION_STYLE = ConfigPath.of(
+                                "music_system.player_settings.interruption_style",
+                                String.class,
+                                "balanced",
+                                "Interruption Style (gentle/balanced/responsive)");
+
+                /**
+                 * Chance that a missing local match may request generation, 0-100.
+                 * {@code 0} means library reuse only.
+                 */
+                public static final ConfigPath<Integer> GENERATION_FREQUENCY = ConfigPath.of(
+                                "music_system.player_settings.generation_frequency",
+                                Integer.class,
+                                100,
+                                "Generation Frequency percent (0-100)");
+        }
+
+        // ========================================
         // DEBUG CONFIGURATION PATHS
         // ========================================
 
