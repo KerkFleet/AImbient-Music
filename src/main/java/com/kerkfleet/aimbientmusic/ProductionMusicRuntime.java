@@ -81,6 +81,10 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     private boolean catalogOffline;
     private boolean remoteClosed = true;
     private final AtomicBoolean catalogRefreshInFlight = new AtomicBoolean(false);
+    private final AtomicBoolean remoteWorkQueued = new AtomicBoolean(false);
+    private volatile boolean pendingForceRefresh;
+    private volatile boolean catalogRefreshSucceeded;
+    private volatile long lastCatalogSuccessNanos;
 
     ProductionMusicRuntime(
             Path configDirectory,
@@ -176,19 +180,18 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     }
 
     void startSession() {
-        reloadConnection();
         if (sessionActive) {
             return;
         }
+        reloadConnection();
         if (remoteClosed || library == null) {
             disposePorts();
             wireFromConfig();
         }
         sessionActive = true;
         catalogOffline = connection.treatedAsOffline();
-        if (localLibrary != null && !localLibrary.scannersRunning()) {
-            localLibrary.start();
-        }
+        catalogRefreshSucceeded = false;
+        ensureLibraryScanners();
         if (compositeLibrary != null) {
             compositeLibrary.startSession();
         }
@@ -196,7 +199,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
             return;
         }
         ensureRemote();
-        refreshRemote(true);
+        scheduleRemoteRefresh(true);
     }
 
     void endSession() {
@@ -209,15 +212,20 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         persistCaches();
         closeRemote();
         catalogRefreshInFlight.set(false);
+        remoteWorkQueued.set(false);
+        pendingForceRefresh = false;
+        catalogRefreshSucceeded = false;
     }
 
     void tickRemote() {
-        if (!sessionActive || connection.mode() == ConnectionMode.LOCAL_ONLY) {
+        if (!sessionActive) {
             return;
         }
-        if (catalogBackoff.isReady()) {
-            refreshRemote(false);
+        ensureLibraryScanners();
+        if (connection.mode() == ConnectionMode.LOCAL_ONLY) {
+            return;
         }
+        scheduleRemoteRefresh(false);
     }
 
     void applyPendingModeIfIdle() {
@@ -351,11 +359,41 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         catalogClient.lastGoodCatalog().ifPresent(this::installFreePackCatalog);
     }
 
+    private void scheduleRemoteRefresh(boolean force) {
+        RemoteHttpTransport current = transport;
+        if (current == null) {
+            return;
+        }
+        if (force) {
+            pendingForceRefresh = true;
+        }
+        if (!remoteWorkQueued.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            current.execute(() -> {
+                try {
+                    boolean runForce = pendingForceRefresh;
+                    pendingForceRefresh = false;
+                    refreshRemote(runForce);
+                } finally {
+                    remoteWorkQueued.set(false);
+                    if (pendingForceRefresh) {
+                        scheduleRemoteRefresh(true);
+                    }
+                }
+            });
+        } catch (RuntimeException ex) {
+            remoteWorkQueued.set(false);
+            LOGGER.debug("Could not schedule remote refresh: {}", ex.getMessage());
+        }
+    }
+
     private void refreshRemote(boolean force) {
         if (transport == null || catalogRefreshInFlight.get()) {
             return;
         }
-        if (!force && !catalogBackoff.isReady()) {
+        if (!force && !remoteRefreshDue()) {
             return;
         }
         catalogRefreshInFlight.set(true);
@@ -363,12 +401,23 @@ public final class ProductionMusicRuntime implements AutoCloseable {
             catalogRefreshInFlight.set(false);
             catalogBackoff.reset();
             catalogOffline = false;
+            catalogRefreshSucceeded = true;
+            lastCatalogSuccessNanos = nanoTime.getAsLong();
             return;
         }
         Optional<URI> catalogUrl = connection.freePackCatalogUrl();
         if (hostedGeneration != null && !credentials.hostedAccountToken().isBlank()) {
-            hostedGeneration.startSession().whenComplete((snapshot, error) ->
-                    fetchHostedCatalog(catalogUrl.orElse(null)));
+            boolean refreshCatalog = force || catalogRefreshDue();
+            java.util.concurrent.CompletableFuture<HostedAccountSnapshot> statusFuture = force
+                    ? hostedGeneration.startSession()
+                    : hostedGeneration.accounts().refreshIfStale();
+            statusFuture.whenComplete((snapshot, error) -> {
+                if (refreshCatalog) {
+                    fetchHostedCatalog(catalogUrl.orElse(null));
+                } else {
+                    catalogRefreshInFlight.set(false);
+                }
+            });
             return;
         }
         if (catalogUrl.isEmpty()) {
@@ -377,6 +426,28 @@ public final class ProductionMusicRuntime implements AutoCloseable {
             return;
         }
         catalogClient.refresh(catalogUrl.get()).whenComplete(this::finishCatalogRefresh);
+    }
+
+    private boolean remoteRefreshDue() {
+        if (!catalogRefreshSucceeded) {
+            return catalogBackoff.isReady();
+        }
+        return accountRefreshDue() || catalogRefreshDue();
+    }
+
+    private boolean accountRefreshDue() {
+        if (hostedGeneration == null || credentials.hostedAccountToken().isBlank()) {
+            return false;
+        }
+        return true;
+    }
+
+    private boolean catalogRefreshDue() {
+        if (!catalogRefreshSucceeded) {
+            return catalogBackoff.isReady();
+        }
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - lastCatalogSuccessNanos);
+        return elapsedMs >= TimeUnit.HOURS.toMillis(24);
     }
 
     private void fetchHostedCatalog(URI freePackCatalogUrl) {
@@ -396,6 +467,8 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                     }
                     catalogBackoff.reset();
                     catalogOffline = false;
+                    catalogRefreshSucceeded = true;
+                    lastCatalogSuccessNanos = nanoTime.getAsLong();
                     CatalogV1 loaded = catalog.get();
                     boolean libraryPass = hostedSnapshot().usesLibraryPassCatalog();
                     compositeLibrary.replaceCatalog(
@@ -421,6 +494,8 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         }
         catalogBackoff.reset();
         catalogOffline = false;
+        catalogRefreshSucceeded = true;
+        lastCatalogSuccessNanos = nanoTime.getAsLong();
         result.catalog().ifPresent(this::installFreePackCatalog);
     }
 
@@ -491,6 +566,12 @@ public final class ProductionMusicRuntime implements AutoCloseable {
             }
         }
         applyPendingModeIfIdle();
+    }
+
+    private void ensureLibraryScanners() {
+        if (localLibrary != null && !localLibrary.scannersRunning()) {
+            localLibrary.start();
+        }
     }
 
     private boolean hasOnDiskPlayable() {

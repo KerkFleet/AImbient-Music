@@ -23,10 +23,11 @@ public final class StatusSnapshot {
     private final boolean optedOutOfYielding;
     private final MusicChannelAction channelAction;
     private final String modeLine;
+    private final boolean ownsMusic;
 
     private StatusSnapshot(boolean systemReady, boolean configAvailable, boolean disableVanillaMusic,
             boolean debugLogging, boolean knownMusicModLoaded, boolean optedOutOfYielding,
-            MusicChannelAction channelAction, String modeLine) {
+            MusicChannelAction channelAction, String modeLine, boolean ownsMusic) {
         this.systemReady = systemReady;
         this.configAvailable = configAvailable;
         this.disableVanillaMusic = disableVanillaMusic;
@@ -37,6 +38,7 @@ public final class StatusSnapshot {
         this.modeLine = modeLine == null || modeLine.isBlank()
                 ? "Mode: Hosted (Free Music Pack)"
                 : modeLine;
+        this.ownsMusic = ownsMusic;
     }
 
     public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
@@ -61,8 +63,20 @@ public final class StatusSnapshot {
             }
         }
         MusicChannelAction action = MusicChannelPolicy.decide(disableVanilla, knownMusicModLoaded, optedOutOfYielding);
+        boolean ownsMusic = systemReady && disableVanilla;
+        if (modeLine != null && modeLine.contains("vanilla music active")) {
+            ownsMusic = false;
+        }
         return new StatusSnapshot(systemReady, configAvailable, disableVanilla, debug,
-                knownMusicModLoaded, optedOutOfYielding, action, modeLine);
+                knownMusicModLoaded, optedOutOfYielding, action, modeLine, ownsMusic);
+    }
+
+    public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
+            boolean knownMusicModLoaded, boolean optedOutOfYielding, String modeLine, boolean ownsMusic) {
+        StatusSnapshot snapshot = read(config, systemReady, knownMusicModLoaded, optedOutOfYielding, modeLine);
+        return new StatusSnapshot(snapshot.systemReady, snapshot.configAvailable, snapshot.disableVanillaMusic,
+                snapshot.debugLogging, snapshot.knownMusicModLoaded, snapshot.optedOutOfYielding,
+                snapshot.channelAction, snapshot.modeLine, ownsMusic);
     }
 
     public boolean systemReady() {
@@ -103,7 +117,7 @@ public final class StatusSnapshot {
         if (!configAvailable) {
             keys.add("aimbientmusic.status.configMissing");
         } else {
-            keys.add(disableVanillaMusic
+            keys.add(disableVanillaMusic && ownsMusic
                     ? "aimbientmusic.status.vanillaDisabled"
                     : "aimbientmusic.status.vanillaKept");
             keys.add(MODE_LINE_KEY);

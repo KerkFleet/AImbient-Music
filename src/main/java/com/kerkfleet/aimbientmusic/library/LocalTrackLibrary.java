@@ -196,6 +196,9 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         refreshWritable();
         applyIncrementalChanges();
         enforceCacheCap();
+        if (index.save()) {
+            indexWriteCount++;
+        }
     }
 
     /**

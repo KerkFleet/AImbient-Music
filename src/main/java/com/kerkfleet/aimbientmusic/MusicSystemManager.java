@@ -344,6 +344,9 @@ public final class MusicSystemManager {
         if (isShutdown) {
             return;
         }
+        if (clientSessionActive) {
+            return;
+        }
         clientSessionActive = true;
         librarySessionEnded = false;
         if (productionRuntime != null) {

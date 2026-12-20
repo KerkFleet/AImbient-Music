@@ -150,6 +150,16 @@ public final class RemoteHttpTransport implements AutoCloseable {
         return remoteExecutor;
     }
 
+    /**
+     * Runs work on the remote executor so callers such as the client tick
+     * never start HTTP themselves.
+     *
+     * @param task work to run off the caller thread
+     */
+    public void execute(Runnable task) {
+        remoteExecutor.execute(task);
+    }
+
     @Override
     public void close() {
         closed = true;

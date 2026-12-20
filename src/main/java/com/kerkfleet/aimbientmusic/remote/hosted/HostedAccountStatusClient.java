@@ -143,7 +143,9 @@ public final class HostedAccountStatusClient {
      * @return catalog future, empty when both sources fail
      */
     public CompletableFuture<Optional<CatalogV1>> fetchActiveCatalog(URI freePackCatalogUrl) {
-        return refreshIfStale().thenCompose(current -> fetchCatalogFor(current, freePackCatalogUrl, false));
+        return refreshIfStale().thenComposeAsync(
+                current -> fetchCatalogFor(current, freePackCatalogUrl, false),
+                transport::execute);
     }
 
     private CompletableFuture<HostedAccountSnapshot> refresh(boolean force) {
@@ -161,7 +163,7 @@ public final class HostedAccountStatusClient {
         RemoteRequest request = RemoteRequest.get(
                 HostedUris.accountStatus(serverUrl), RemoteLimits.CATALOG_JSON_MAX_BYTES)
                 .withBearerToken(token);
-        return transport.send(request).handle(this::finishStatus);
+        return transport.send(request).handleAsync(this::finishStatus, transport::execute);
     }
 
     private HostedAccountSnapshot finishStatus(RemoteResponse response, Throwable error) {
@@ -192,16 +194,17 @@ public final class HostedAccountStatusClient {
         if (current.usesLibraryPassCatalog()) {
             URI catalogUri = HostedUris.parseAllowed(current.catalogUrl());
             if (catalogUri != null) {
-                return fetchCatalog(catalogUri).thenCompose(parsed -> {
+                return fetchCatalog(catalogUri).thenComposeAsync(parsed -> {
                     if (parsed.isPresent()) {
                         return CompletableFuture.completedFuture(parsed);
                     }
                     if (!retriedStatus) {
-                        return refresh(true).thenCompose(
-                                refreshed -> fetchCatalogFor(refreshed, freePackCatalogUrl, true));
+                        return refresh(true).thenComposeAsync(
+                                refreshed -> fetchCatalogFor(refreshed, freePackCatalogUrl, true),
+                                transport::execute);
                     }
                     return fetchFreePack(freePackCatalogUrl);
-                });
+                }, transport::execute);
             }
         }
         return fetchFreePack(freePackCatalogUrl);
@@ -215,7 +218,7 @@ public final class HostedAccountStatusClient {
     }
 
     private CompletableFuture<Optional<CatalogV1>> fetchCatalog(URI catalogUri) {
-        return transport.send(RemoteRequest.catalog(catalogUri)).handle((response, error) -> {
+        return transport.send(RemoteRequest.catalog(catalogUri)).handleAsync((response, error) -> {
             if (error != null || response == null) {
                 return Optional.empty();
             }
@@ -224,7 +227,7 @@ public final class HostedAccountStatusClient {
                 return Optional.empty();
             }
             return CatalogParse.parse(response.body());
-        });
+        }, transport::execute);
     }
 
     private synchronized HostedAccountSnapshot store(HostedAccountSnapshot next) {
