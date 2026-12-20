@@ -27,6 +27,7 @@ public final class ClientMusicShell {
     private MusicChannelAction lastAction;
     private boolean claimedMusic;
     private volatile boolean ownsMusic;
+    private boolean loggedHandBack;
     private int clientTicks;
 
     public ClientMusicShell(ModLoadedProbe probe, YieldPreference yieldPreference) {
@@ -114,11 +115,13 @@ public final class ClientMusicShell {
     public void onSessionEnded(MusicSourceControl control) {
         try {
             clientTicks = 0;
+            loggedHandBack = false;
             if (!claimedMusic && !ownsMusic) {
                 return;
             }
             claimedMusic = false;
             ownsMusic = false;
+            loggedHandBack = false;
             lastAction = MusicChannelAction.LEAVE;
             AImbientMusic.LOGGER.info("Released music ownership after leaving the world");
         } catch (Exception failure) {
@@ -132,6 +135,7 @@ public final class ClientMusicShell {
         boolean wasClaimed = claimedMusic || ownsMusic || lastAction == MusicChannelAction.STOP;
         claimedMusic = false;
         ownsMusic = false;
+        loggedHandBack = false;
         lastAction = MusicChannelAction.LEAVE;
         if (wasClaimed) {
             AImbientMusic.LOGGER.info("Vanilla music left to Minecraft");
@@ -157,10 +161,12 @@ public final class ClientMusicShell {
             }
             ownsMusic = true;
             claimedMusic = true;
+            loggedHandBack = false;
             return;
         }
-        if (ownsMusic) {
+        if (ownsMusic || (!loggedHandBack && lastAction == MusicChannelAction.STOP)) {
             AImbientMusic.LOGGER.info("Handing vanilla music back to Minecraft");
+            loggedHandBack = true;
         }
         ownsMusic = false;
         claimedMusic = false;

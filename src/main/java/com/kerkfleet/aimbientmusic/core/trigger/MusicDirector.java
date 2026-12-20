@@ -139,15 +139,17 @@ public final class MusicDirector implements PlaybackListener {
         Objects.requireNonNull(snapshot, "snapshot cannot be null");
         skippedAmbientThisTick = false;
         applyQueuedCallbacks();
-        paused = snapshot.paused();
-        applyPauseAudio(paused);
+        boolean pausedNow = snapshot.paused();
+        paused = pausedNow;
+        applyPauseAudio(pausedNow);
 
         StabilizerTick tick = stabilizer.tick(snapshot);
         if (sessionId == null || !snapshot.sessionId().equals(sessionId)) {
             beginSession(snapshot, tick);
+            syncPauseAudio(pausedNow);
         }
 
-        tickTimers(paused);
+        tickTimers(pausedNow);
         settled = tick.settled();
         updateIdleClock(tick);
 
@@ -391,12 +393,21 @@ public final class MusicDirector implements PlaybackListener {
 
     private void applyPauseAudio(boolean pausedNow) {
         if (pausedNow && !ducked) {
+            audio.setPaused(true);
             audio.setDucked(true);
             ducked = true;
         } else if (!pausedNow && ducked) {
+            audio.setPaused(false);
             audio.setDucked(false);
             ducked = false;
         }
+    }
+
+    private void syncPauseAudio(boolean pausedNow) {
+        audio.setPaused(pausedNow);
+        audio.setDucked(pausedNow);
+        ducked = pausedNow;
+        paused = pausedNow;
     }
 
     private void applyQueuedCallbacks() {

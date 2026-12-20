@@ -148,8 +148,11 @@ public class AimbientStatusScreen extends Screen {
             String modeLine = manager == null
                     ? "Mode: Hosted (Free Music Pack)"
                     : manager.statusModeLine();
+            boolean ownsMusic = shell.ownsMusic()
+                    && manager != null
+                    && manager.hasPlayableMusic();
             snapshot = StatusSnapshot.read(config, ready, shell.knownMusicModLoaded(),
-                    shell.yieldPreference().hasOptedOut(), modeLine);
+                    shell.yieldPreference().hasOptedOut(), modeLine, ownsMusic);
             playerSettings = PlayerSettings.load(config);
         } catch (Exception failure) {
             AImbientMusic.LOGGER.warn("Status screen refresh failed: {}", failure.getMessage());

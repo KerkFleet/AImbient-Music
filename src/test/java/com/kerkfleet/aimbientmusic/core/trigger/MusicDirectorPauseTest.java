@@ -47,6 +47,23 @@ class MusicDirectorPauseTest {
     }
 
     @Test
+    @DisplayName("Unpaused join after a paused first tick starts playback unducked")
+    void unpausedJoinAfterPausedFirstTickStartsUnducked() {
+        DirectorHarness harness = new DirectorHarness(SEED);
+        harness.observe(Snapshots.builder().paused(true).build());
+        assertTrue(harness.audio.ducked);
+
+        harness.observe(Snapshots.plains());
+        harness.finishWarmup();
+        harness.completeEntryDelay();
+
+        assertFalse(harness.audio.plays.isEmpty(), "first track must start");
+        assertFalse(harness.audio.ducked, "unpaused join must start at the normal playback level");
+        assertFalse(harness.audio.paused, "unpaused join must not leave playback paused");
+        assertFalse(harness.director.ducked());
+    }
+
+    @Test
     @DisplayName("Pause ducks audio and resume restores it")
     void pauseDucksAndResumeRestores() {
         DirectorHarness harness = new DirectorHarness(SEED);

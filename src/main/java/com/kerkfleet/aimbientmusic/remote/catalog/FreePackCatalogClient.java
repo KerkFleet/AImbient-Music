@@ -129,7 +129,7 @@ public final class FreePackCatalogClient {
             stored = etag;
         }
         RemoteRequest request = RemoteRequest.catalog(catalogUrl, stored);
-        return transport.send(request).handle(this::finishRefresh);
+        return transport.send(request).handleAsync(this::finishRefresh, transport::execute);
     }
 
     private CatalogFetchResult finishRefresh(RemoteResponse response, Throwable error) {
