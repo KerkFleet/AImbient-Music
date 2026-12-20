@@ -8,14 +8,26 @@ alwaysApply: false
 ## Project Overview
 This is a Minecraft 1.20.1 Forge mod that replaces vanilla music with AI-generated ambient tracks. The mod should seamlessly integrate with Minecraft's existing audio system while providing a superior musical experience.
 
+## Forge 1.20.1 hard rules
+
+These rules are mandatory for this Minecraft 1.20.1 Forge mod.
+
+1. **No `./gradlew runClient` in cloud workers.** Cloud sandboxes are headless Linux. Cloud workers run `./gradlew test check` and `./gradlew build` only. In-game checks belong to AImbient QA & Release in the desktop sandbox.
+2. **Never block the Minecraft tick or render thread.** Keep HTTP calls, disk I/O, and audio decoding off `ClientTickEvent` and game threads.
+3. **Client-only safety (`Dist.CLIENT`).** Gate `net.minecraft.client.*` and audio classes so dropping the mod jar on a dedicated server does not crash on boot.
+4. **No Mixins unless explicitly approved in the spec.** Default to Forge events and public hooks for modpack compatibility.
+5. **Forge 1.20.1 APIs and jar packaging only.** Pin strictly to Forge 1.20.1 and the repo mappings. Bundle any new runtime dependency with jarJar or shading and verify it in the built jar, not only in unit tests.
+6. **Public-repo and contract hygiene.** `KerkFleet/AImbient-Music` is public. Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens. Keep mod-to-`AImbient-Music-Backend` API contract changes backward-compatible or coordinated across both repos.
+
 ## Core Development Principles
 
 ### 1. Minecraft Forge 1.20.1 Standards
-- Use Minecraft Forge 47.2.0+ for 1.20.1 compatibility
+- Pin to the Forge 1.20.1 version and mappings in `gradle.properties`. Do not retarget Minecraft, Forge, or mappings without an approved spec.
 - Follow Forge's event-driven architecture patterns
 - Use proper capability systems for data storage
 - Implement client-side only features appropriately (music is client-side)
-- Use proper sided annotations (@OnlyIn(Dist.CLIENT) for client-only code)
+- Gate `net.minecraft.client.*` and audio classes with `Dist.CLIENT` (`@OnlyIn(Dist.CLIENT)` or equivalent sided registration) so a dedicated server can load the jar without crashing on boot
+- Do not add Mixins unless the spec explicitly approves them. Default to Forge events and public hooks for modpack compatibility
 
 ### 2. Code Structure & Organization
 Use the 5-layer package layout in `.cursor/rules/architecture.mdc` and `docs/ARCHITECTURE.md`:
@@ -40,7 +52,7 @@ com.kerkfleet.aimbientmusic/
 
 ### 4. Audio System Best Practices
 - Use Minecraft's SoundManager for audio playback
-- Implement proper audio threading (don't block main thread)
+- Never block the Minecraft tick or render thread. Keep HTTP, disk I/O, and audio decoding off `ClientTickEvent` and game threads
 - Handle audio resource loading asynchronously
 - Support standard audio formats: OGG Vorbis preferred, MP3/WAV acceptable
 - Implement smooth fade-in/fade-out transitions
@@ -70,7 +82,7 @@ com.kerkfleet.aimbientmusic/
 public class ClientEvents {
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        // Handle music updates on client tick
+        // Tick handlers may enqueue work only. HTTP, disk I/O, and audio decoding stay off this thread.
     }
 }
 ```
@@ -191,7 +203,7 @@ public class AudioPlaybackService {
 ### 7. Async & Threading Architecture
 - Use CompletableFuture for asynchronous operations
 - Implement proper thread-safe patterns for shared state
-- Separate I/O operations from game logic threads
+- Never block the Minecraft tick or render thread. Keep HTTP, disk I/O, and audio decoding off `ClientTickEvent` and game threads
 - Use thread pools appropriately for audio processing
 ```java
 public CompletableFuture<Void> loadAudioTrackAsync(String trackPath) {
@@ -277,21 +289,24 @@ public static ResourceLocation modLoc(String path) {
 ## Build Configuration
 - Use Gradle with ForgeGradle plugin
 - Target Java 17 for 1.20.1 compatibility
-- Include proper mappings (official recommended)
+- Pin to Forge 1.20.1 and the mapping channel/version in `gradle.properties`
+- Bundle any new runtime dependency with jarJar or shading and verify it is present in the built jar, not only in unit tests
 - Configure proper mod metadata in mods.toml
 
 ## Distribution
 - Build universal JARs (client + server compatible)
-- Test on both dedicated servers and single-player
+- Gate client-only and audio classes with `Dist.CLIENT` so a dedicated server boot does not crash if the jar is installed there
+- Cloud workers verify with `./gradlew test check` and `./gradlew build`. Dedicated-server and in-game checks belong to AImbient QA & Release in the desktop sandbox
 - Provide clear installation instructions
 - Include mod compatibility information
 
 ## Development Workflow
 1. Always test changes in development environment
 2. Use proper IDE setup (IntelliJ IDEA or Eclipse with Forge MDK)
-3. Run `./gradlew build` before commits
-4. Test with clean Minecraft instances
+3. Run `./gradlew test check` and `./gradlew build` before commits
+4. Cloud workers do not run `./gradlew runClient`. In-game checks belong to AImbient QA & Release in the desktop sandbox
 5. Validate mod.toml metadata accuracy
+6. Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens
 
 ## Debugging Guidelines
 - Use Minecraft's built-in debug features

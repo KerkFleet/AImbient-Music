@@ -20,9 +20,16 @@ Work one `AIM` issue at a time. Read the full issue, including done-when and out
 
 - Change only what the issue asks
 - Do not spend real AI music generation credits
-- Build and test with Java 17: `./gradlew test check`
+- Build and test with Java 17: `./gradlew test check` and `./gradlew build`
+- Cloud workers never run `./gradlew runClient`. In-game checks belong to AImbient QA & Release in the desktop sandbox
+- Never block the Minecraft tick or render thread. Keep HTTP, disk I/O, and audio decoding off `ClientTickEvent` and game threads
+- Gate `net.minecraft.client.*` and audio classes with `Dist.CLIENT` so a dedicated server can load the jar without crashing on boot
+- No Mixins unless the spec explicitly approves them. Default to Forge events and public hooks
+- Pin to Forge 1.20.1 and the repo mappings. Bundle any new runtime dependency with jarJar or shading and verify it in the built jar
 - If rules conflict, stop and ask
 - Keep secrets, hostnames, webhook URLs, and personal emails out of the PR body and commits
+- Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens
+- Keep mod-to-`AImbient-Music-Backend` API contract changes backward-compatible or coordinated across both repos
 
 ## Stuck rule
 

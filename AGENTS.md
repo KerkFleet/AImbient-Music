@@ -1,8 +1,13 @@
 # AImbient Music
 
 - Build and test with Java 17: `./gradlew test check`.
+- Cloud workers never run `./gradlew runClient`. Headless Linux workers run `./gradlew test check` and `./gradlew build` only. In-game checks belong to AImbient QA & Release in the desktop sandbox.
 - Follow the 5-layer architecture in [`.cursor/rules/architecture.mdc`](.cursor/rules/architecture.mdc) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - Follow Minecraft/Forge guidance in [`.cursor/rules/rules.mdc`](.cursor/rules/rules.mdc). Config is YAML, not `ForgeConfigSpec`.
+- Never block the Minecraft tick or render thread. Keep HTTP, disk I/O, and audio decoding off `ClientTickEvent` and game threads.
+- Gate `net.minecraft.client.*` and audio classes with `Dist.CLIENT` so dropping the mod jar on a dedicated server does not crash on boot.
+- No Mixins unless the spec explicitly approves them. Default to Forge events and public hooks for modpack compatibility.
+- Pin to Forge 1.20.1 and the repo mappings. Bundle any new runtime dependency with jarJar or shading and verify it in the built jar, not only in unit tests.
 - Follow build, test, and workflow guidance in [`.cursor/rules/development.mdc`](.cursor/rules/development.mdc).
 - Player and runtime checks live in [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md). Desktop sandbox Forge/audio checks are owned by AImbient QA & Release.
 - PRs target `master`. There is no staging branch. Merge only when CI is green on the final commit.
@@ -16,3 +21,4 @@
 - If rules conflict, stop and ask. Do not guess.
 - Java shortcut bans: no `@SuppressWarnings` hiding bugs, no disabling checkstyle, no `@Disabled` or commented-out tests, and no empty `catch` blocks.
 - This repository is public. Keep secrets, hostnames, webhook URLs, and personal emails out of repo docs, rules, PR bodies, and commits.
+- Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens. Keep mod-to-`AImbient-Music-Backend` API contract changes backward-compatible or coordinated across both repos.
