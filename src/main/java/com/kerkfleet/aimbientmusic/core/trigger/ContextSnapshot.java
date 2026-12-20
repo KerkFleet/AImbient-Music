@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
+
 /**
  * Immutable client-safe observation consumed by {@link ContextStabilizer}.
  *
@@ -39,7 +41,14 @@ public record ContextSnapshot(
         boolean nearbyBossEntity,
         List<StructureSighting> structures,
         boolean structureDataAvailable,
-        boolean paused) {
+        boolean paused,
+        String environment,
+        String bossEntityId,
+        float biomeTemperature,
+        String biomePrecipitation,
+        boolean highAltitude,
+        boolean sheltered,
+        boolean deepUnderground) {
 
     /**
      * Copies collections and rejects missing identity fields.
@@ -59,6 +68,73 @@ public record ContextSnapshot(
         if (Double.isNaN(nearestHostileDistance) || nearestHostileDistance < 0.0) {
             nearestHostileDistance = Double.POSITIVE_INFINITY;
         }
+        environment = ContextFingerprint.normalizeEnvironment(environment, underground, activity);
+        underground = ContextFingerprint.ENVIRONMENT_CAVE.equals(environment);
+        bossEntityId = bossEntityId == null ? "" : bossEntityId;
+        biomePrecipitation = ContextFingerprint.normalizePrecipitation(biomePrecipitation);
+        if (ContextFingerprint.ENVIRONMENT_CAVE.equals(environment)) {
+            sheltered = false;
+        }
+    }
+
+    /**
+     * Builds a snapshot with Phase 1c location fields at their defaults.
+     */
+    public ContextSnapshot(
+            String sessionId,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            String timeOfDay,
+            String weather,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            long lastDamageTakenMillis,
+            long lastDamageDealtMillis,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused) {
+        this(
+                sessionId,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                timeOfDay,
+                weather,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                lastDamageTakenMillis,
+                lastDamageDealtMillis,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                ContextFingerprint.defaultEnvironment(underground, activity),
+                "",
+                0.0f,
+                "",
+                false,
+                false,
+                false);
     }
 
     /**

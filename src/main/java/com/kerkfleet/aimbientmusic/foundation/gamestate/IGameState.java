@@ -86,6 +86,24 @@ public interface IGameState {
     int getSeaLevel();
 
     /**
+     * Gets the minimum build height for the current dimension.
+     *
+     * @return min build height from the level
+     */
+    default int getMinBuildHeight() {
+        return 0;
+    }
+
+    /**
+     * Checks if the player's eyes are in water.
+     *
+     * @return true when eyes are in water
+     */
+    default boolean isEyesInWater() {
+        return false;
+    }
+
+    /**
      * Checks if the player position can see the sky.
      * 
      * @return true if sky is visible from current position
@@ -114,6 +132,15 @@ public interface IGameState {
      * @return biome temperature as float
      */
     float getBiomeTemperature();
+
+    /**
+     * Gets biome precipitation at the player's position.
+     *
+     * @return {@code none}, {@code rain}, {@code snow}, or empty when unknown
+     */
+    default String getBiomePrecipitation() {
+        return "";
+    }
 
     // === DIMENSION DATA ===
 

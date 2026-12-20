@@ -108,7 +108,14 @@ public final class ClientContextAdapter {
                 observation.nearbyBossEntity(),
                 copyStructures(structures),
                 observation.structureDataAvailable(),
-                observation.paused());
+                observation.paused(),
+                observation.environment(),
+                observation.bossEntityId(),
+                observation.biomeTemperature(),
+                observation.biomePrecipitation(),
+                observation.highAltitude(),
+                observation.sheltered(),
+                observation.deepUnderground());
     }
 
     private static List<StructureSighting> copyStructures(List<StructureSighting> structures) {

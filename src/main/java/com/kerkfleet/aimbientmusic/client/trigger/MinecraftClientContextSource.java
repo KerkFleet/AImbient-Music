@@ -6,12 +6,12 @@ import java.util.Objects;
 
 import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
 import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
+import com.kerkfleet.aimbientmusic.client.gather.LocationClassifier;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
 import com.kerkfleet.aimbientmusic.client.gather.SnapshotLabels;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
 import com.kerkfleet.aimbientmusic.foundation.gamestate.IGameState;
-import com.kerkfleet.aimbientmusic.strategy.context.UndergroundDetectionStrategy;
 
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -24,19 +24,17 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 public final class MinecraftClientContextSource implements ClientContextSource {
 
     private final MinecraftGameStateGatherer gatherer;
-    private final UndergroundDetectionStrategy undergroundDetection;
 
     /**
      * Creates a source backed by the Minecraft gatherer.
      *
      * @param gatherer      client gatherer
-     * @param configManager configuration for underground detection
+     * @param configManager configuration manager kept for existing wiring
      */
     public MinecraftClientContextSource(
             MinecraftGameStateGatherer gatherer, IConfigurationManager configManager) {
         this.gatherer = Objects.requireNonNull(gatherer, "gatherer cannot be null");
-        this.undergroundDetection = new UndergroundDetectionStrategy(
-                Objects.requireNonNull(configManager, "configManager cannot be null"));
+        Objects.requireNonNull(configManager, "configManager cannot be null");
     }
 
     @Override
@@ -65,6 +63,17 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 state.isSleeping(),
                 state.isSprinting(),
                 state.getMovementSpeed());
+        LocationClassifier.Location location = LocationClassifier.classify(
+                state.isEyesInWater(),
+                state.canSeeSky(),
+                state.getYLevel(),
+                state.getSeaLevel(),
+                state.getMinBuildHeight(),
+                state.getLightLevel(),
+                state.getSkyLight(),
+                state.getBiomeId(),
+                state.getBiomeTags(),
+                state.hasCeiling());
         return new RawClientObservation(
                 true,
                 state.getDimensionId(),
@@ -73,7 +82,7 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 state.getYLevel(),
                 state.getSkyLight(),
                 state.canSeeSky(),
-                undergroundDetection.isUnderground(state),
+                location.underground(),
                 state.getGameTime(),
                 state.isRaining(),
                 state.isThundering(),
@@ -91,7 +100,13 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 toSightings(gatherer.getLastStructureSightings()),
                 state.isStructureDataAvailable(),
                 state.isPaused(),
-                state.isWindowFocused());
+                state.isWindowFocused(),
+                location.environment(),
+                BossPresence.nearestBossEntityId(state.getNearbyBossEntities()),
+                state.getBiomePrecipitation(),
+                location.highAltitude(),
+                location.sheltered(),
+                location.deepUnderground());
     }
 
     private static boolean nearbyBossEntity(List<String> bossEntities) {

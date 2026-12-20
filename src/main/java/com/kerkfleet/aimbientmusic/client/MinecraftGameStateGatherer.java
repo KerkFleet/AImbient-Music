@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic.client;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -32,6 +33,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -201,10 +203,13 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final int lightLevel;
         private final int skyLight;
         private final int seaLevel;
+        private final int minBuildHeight;
         private final boolean canSeeSky;
+        private final boolean eyesInWater;
         private final String biomeId;
         private final Set<String> biomeTags;
         private final float biomeTemperature;
+        private final String biomePrecipitation;
         private final String dimensionId;
         private final boolean hasCeiling;
         private final boolean isRaining;
@@ -257,13 +262,16 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.lightLevel = level.getBrightness(LightLayer.BLOCK, playerPos);
             this.skyLight = level.getBrightness(LightLayer.SKY, playerPos);
             this.seaLevel = level.getSeaLevel();
+            this.minBuildHeight = level.getMinBuildHeight();
             this.canSeeSky = level.canSeeSky(playerPos);
+            this.eyesInWater = player.isEyeInFluid(FluidTags.WATER);
 
             // === BIOME DATA ===
             Biome biome = level.getBiome(playerPos).value();
             this.biomeId = getBiomeId(level, playerPos);
             this.biomeTags = getBiomeTags(level, playerPos);
             this.biomeTemperature = biome.getBaseTemperature();
+            this.biomePrecipitation = precipitationLabel(biome, playerPos);
 
             // === DIMENSION DATA ===
             this.dimensionId = level.dimension().location().toString();
@@ -316,6 +324,39 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
 
             // Calculate state hash for efficient comparison
             this.stateHash = calculateStateHash();
+        }
+
+        private static String precipitationLabel(Biome biome, BlockPos playerPos) {
+            try {
+                Biome.Precipitation precipitation = biome.getPrecipitationAt(playerPos);
+                if (precipitation == Biome.Precipitation.SNOW) {
+                    return "snow";
+                }
+                if (precipitation == Biome.Precipitation.RAIN) {
+                    return "rain";
+                }
+                if (precipitation == Biome.Precipitation.NONE) {
+                    return "none";
+                }
+                return "";
+            } catch (RuntimeException failure) {
+                LOGGER.debug("Error getting biome precipitation: {}", failure.getMessage());
+                return "";
+            }
+        }
+
+        private static List<String> nearestBossIds(List<BossSample> samples) {
+            if (samples == null || samples.isEmpty()) {
+                return List.of();
+            }
+            List<BossSample> ordered = new ArrayList<>(samples);
+            ordered.sort(Comparator.comparingDouble(BossSample::distance)
+                    .thenComparing(BossSample::entityTypeId));
+            List<String> ids = new ArrayList<>(ordered.size());
+            for (BossSample sample : ordered) {
+                ids.add(sample.entityTypeId());
+            }
+            return List.copyOf(ids);
         }
 
         private String getBiomeId(Level level, BlockPos playerPos) {
@@ -427,14 +468,14 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                         player.getBoundingBox().inflate(searchRadius));
 
                 int passiveCount = 0;
-                List<String> bossEntities = new ArrayList<>();
+                List<BossSample> bossSamples = new ArrayList<>();
                 List<HostileProximity.Sample> hostileSamples = new ArrayList<>();
 
                 for (Entity entity : nearbyEntities) {
                     double distance = entity.distanceTo(player);
                     String entityTypeId = entityTypeId(entity);
                     if (BossPresence.nearbyBossEntity(entityTypeId, distance, bossDetectionRadius)) {
-                        bossEntities.add(entityTypeId);
+                        bossSamples.add(new BossSample(entityTypeId, distance));
                     }
                     if (entity instanceof Mob mob) {
                         boolean hostile = mob instanceof Enemy;
@@ -453,7 +494,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 // Client targeting AI is not reliable, so nearby hostiles feed that field.
                 int targetingCount = LiveCombatTargeting.targetingCount(proximity.count());
                 return new MobData(proximity.count(), passiveCount, targetingCount,
-                        bossEntities, nearestHostileDistance);
+                        nearestBossIds(bossSamples), nearestHostileDistance);
 
             } catch (Exception e) {
                 LOGGER.debug("Error calculating mob data: {}", e.getMessage());
@@ -500,6 +541,9 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         }
 
         // Helper classes for data organization
+        private record BossSample(String entityTypeId, double distance) {
+        }
+
         private static class MobData {
             final int hostileCount;
             final int passiveCount;
@@ -577,8 +621,18 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         }
 
         @Override
+        public int getMinBuildHeight() {
+            return minBuildHeight;
+        }
+
+        @Override
         public boolean canSeeSky() {
             return canSeeSky;
+        }
+
+        @Override
+        public boolean isEyesInWater() {
+            return eyesInWater;
         }
 
         @Override
@@ -594,6 +648,11 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         @Override
         public float getBiomeTemperature() {
             return biomeTemperature;
+        }
+
+        @Override
+        public String getBiomePrecipitation() {
+            return biomePrecipitation;
         }
 
         @Override

@@ -890,7 +890,15 @@ public final class MusicDirector implements PlaybackListener {
                 snapshot.activity(),
                 combat,
                 boss,
-                structureId);
+                structureId,
+                snapshot.bossEntityId(),
+                snapshot.environment(),
+                (double) snapshot.biomeTemperature(),
+                snapshot.biomePrecipitation(),
+                snapshot.bossBarVisible(),
+                snapshot.highAltitude(),
+                snapshot.sheltered(),
+                snapshot.deepUnderground());
     }
 
     private long drawInclusive(long minMillis, long maxMillis) {
