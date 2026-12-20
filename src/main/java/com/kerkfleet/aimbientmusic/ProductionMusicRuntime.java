@@ -82,6 +82,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     private boolean remoteClosed = true;
     private final AtomicBoolean catalogRefreshInFlight = new AtomicBoolean(false);
     private final AtomicBoolean remoteWorkQueued = new AtomicBoolean(false);
+    private final AtomicBoolean catalogRefreshPending = new AtomicBoolean(false);
     private volatile boolean pendingForceRefresh;
     private volatile boolean catalogRefreshSucceeded;
     private volatile long lastCatalogSuccessNanos;
@@ -213,8 +214,16 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         closeRemote();
         catalogRefreshInFlight.set(false);
         remoteWorkQueued.set(false);
+        catalogRefreshPending.set(false);
         pendingForceRefresh = false;
         catalogRefreshSucceeded = false;
+    }
+
+    boolean remoteRefreshSettled() {
+        return !remoteWorkQueued.get()
+                && !catalogRefreshInFlight.get()
+                && !catalogRefreshPending.get()
+                && !pendingForceRefresh;
     }
 
     void tickRemote() {
@@ -368,6 +377,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
             pendingForceRefresh = true;
         }
         if (!remoteWorkQueued.compareAndSet(false, true)) {
+            catalogRefreshPending.set(true);
             return;
         }
         try {
@@ -378,31 +388,34 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                     refreshRemote(runForce);
                 } finally {
                     remoteWorkQueued.set(false);
-                    if (pendingForceRefresh) {
-                        scheduleRemoteRefresh(true);
-                    }
+                    drainPendingRefresh();
                 }
             });
         } catch (RuntimeException ex) {
             remoteWorkQueued.set(false);
+            catalogRefreshPending.set(false);
             LOGGER.debug("Could not schedule remote refresh: {}", ex.getMessage());
         }
     }
 
     private void refreshRemote(boolean force) {
-        if (transport == null || catalogRefreshInFlight.get()) {
+        if (transport == null) {
+            return;
+        }
+        if (!catalogRefreshInFlight.compareAndSet(false, true)) {
+            rememberPendingRefresh(force);
             return;
         }
         if (!force && !remoteRefreshDue()) {
+            completeRefreshCycle();
             return;
         }
-        catalogRefreshInFlight.set(true);
         if (connection.mode() == ConnectionMode.BYOK_STABILITY) {
-            catalogRefreshInFlight.set(false);
             catalogBackoff.reset();
             catalogOffline = false;
             catalogRefreshSucceeded = true;
             lastCatalogSuccessNanos = nanoTime.getAsLong();
+            completeRefreshCycle();
             return;
         }
         Optional<URI> catalogUrl = connection.freePackCatalogUrl();
@@ -415,17 +428,47 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                 if (refreshCatalog) {
                     fetchHostedCatalog(catalogUrl.orElse(null));
                 } else {
-                    catalogRefreshInFlight.set(false);
+                    completeRefreshCycle();
                 }
             });
             return;
         }
         if (catalogUrl.isEmpty()) {
-            catalogRefreshInFlight.set(false);
             catalogOffline = !hasOnDiskPlayable();
+            completeRefreshCycle();
             return;
         }
         catalogClient.refresh(catalogUrl.get()).whenComplete(this::finishCatalogRefresh);
+    }
+
+    private void rememberPendingRefresh(boolean force) {
+        if (force || remoteRefreshDue()) {
+            if (force) {
+                pendingForceRefresh = true;
+            }
+            catalogRefreshPending.set(true);
+        }
+    }
+
+    private void completeRefreshCycle() {
+        catalogRefreshInFlight.set(false);
+        drainPendingRefresh();
+    }
+
+    private void drainPendingRefresh() {
+        if (!sessionActive || transport == null) {
+            catalogRefreshPending.set(false);
+            pendingForceRefresh = false;
+            return;
+        }
+        if (catalogRefreshInFlight.get() || remoteWorkQueued.get()) {
+            return;
+        }
+        boolean pending = catalogRefreshPending.getAndSet(false);
+        boolean force = pendingForceRefresh;
+        if (pending || force) {
+            scheduleRemoteRefresh(force);
+        }
     }
 
     private boolean remoteRefreshDue() {
@@ -452,17 +495,17 @@ public final class ProductionMusicRuntime implements AutoCloseable {
 
     private void fetchHostedCatalog(URI freePackCatalogUrl) {
         if (hostedGeneration == null) {
-            catalogRefreshInFlight.set(false);
+            completeRefreshCycle();
             return;
         }
         hostedGeneration.accounts()
                 .fetchActiveCatalog(freePackCatalogUrl)
                 .whenComplete((catalog, error) -> {
-                    catalogRefreshInFlight.set(false);
                     if (error != null || catalog == null || catalog.isEmpty()) {
                         catalogBackoff.recordFailure();
                         catalogOffline = catalogClient.lastGoodCatalog().isEmpty() && !hasOnDiskPlayable();
                         catalogClient.lastGoodCatalog().ifPresent(this::installFreePackCatalog);
+                        completeRefreshCycle();
                         return;
                     }
                     catalogBackoff.reset();
@@ -476,20 +519,22 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                                     ? com.kerkfleet.aimbientmusic.library.CatalogSource.LIBRARY_PASS
                                     : com.kerkfleet.aimbientmusic.library.CatalogSource.FREE_PACK,
                             loaded.tracks());
+                    completeRefreshCycle();
                 });
     }
 
     private void finishCatalogRefresh(CatalogFetchResult result, Throwable error) {
-        catalogRefreshInFlight.set(false);
         if (error != null || result == null || result.isOffline()) {
             catalogBackoff.recordFailure();
             Optional<CatalogV1> cached = catalogClient.lastGoodCatalog();
             if (cached.isPresent()) {
                 installFreePackCatalog(cached.get());
                 catalogOffline = false;
+                completeRefreshCycle();
                 return;
             }
             catalogOffline = true;
+            completeRefreshCycle();
             return;
         }
         catalogBackoff.reset();
@@ -497,6 +542,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         catalogRefreshSucceeded = true;
         lastCatalogSuccessNanos = nanoTime.getAsLong();
         result.catalog().ifPresent(this::installFreePackCatalog);
+        completeRefreshCycle();
     }
 
     private void installFreePackCatalog(CatalogV1 catalog) {

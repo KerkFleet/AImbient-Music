@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -113,33 +114,43 @@ class OfflineFallbackTest {
             MusicSystemManager manager = MusicSystemManager.startProduction(
                     tempDir, clock, new Random(28L), new FakeAudio());
             try {
+                server.holdResponses();
                 manager.onClientSessionStarted();
                 waitForRequests(server, 1);
+                manager.onTick(emptySnapshot());
+                server.releaseResponses();
+                waitForRemoteRefreshSettled(manager);
                 int afterFirst = server.requests.get();
                 manager.onTick(emptySnapshot());
+                waitForRemoteRefreshSettled(manager);
                 assertEquals(afterFirst, server.requests.get());
 
                 clock.advance(RemoteBackoff.INITIAL_DELAY_MS);
                 manager.onTick(emptySnapshot());
                 waitForRequests(server, afterFirst + 1);
+                waitForRemoteRefreshSettled(manager);
 
                 clock.advance(RemoteBackoff.INITIAL_DELAY_MS);
                 manager.onTick(emptySnapshot());
+                waitForRemoteRefreshSettled(manager);
                 assertEquals(afterFirst + 1, server.requests.get(),
                         "second retry must wait one minute, not thirty seconds");
 
                 clock.advance(RemoteBackoff.INITIAL_DELAY_MS);
                 manager.onTick(emptySnapshot());
                 waitForRequests(server, afterFirst + 2);
+                waitForRemoteRefreshSettled(manager);
 
                 server.succeedNext();
                 clock.advance(TimeUnit.MINUTES.toMillis(2));
                 manager.onTick(emptySnapshot());
                 waitForRequests(server, afterFirst + 3);
+                waitForRemoteRefreshSettled(manager);
 
                 int afterSuccess = server.requests.get();
                 clock.advance(RemoteBackoff.INITIAL_DELAY_MS);
                 manager.onTick(emptySnapshot());
+                waitForRemoteRefreshSettled(manager);
                 assertEquals(afterSuccess, server.requests.get(),
                         "success resets backoff and the 24 h catalog window skips an immediate refetch");
             } finally {
@@ -166,6 +177,40 @@ class OfflineFallbackTest {
         backoff.reset();
         assertEquals(0L, backoff.currentDelayMs());
         assertTrue(backoff.isReady());
+    }
+
+    @Test
+    @DisplayName("A due catalog retry requested while a refresh is in flight still runs")
+    void dueCatalogRetryIsNotLostWhenRefreshIsInFlight() throws Exception {
+        Files.createDirectories(tempDir.resolve("aimbient-music").resolve("tracks"));
+        MutableClock clock = new MutableClock(0L);
+        try (FailingCatalogServer server = FailingCatalogServer.start(true)) {
+            writeHostedYaml(server.url("/catalog"));
+            MusicSystemManager manager = MusicSystemManager.startProduction(
+                    tempDir, clock, new Random(28L), new FakeAudio());
+            try {
+                server.holdResponses();
+                manager.onClientSessionStarted();
+                waitForRequests(server, 1);
+                manager.onTick(emptySnapshot());
+                server.releaseResponses();
+                waitForRemoteRefreshSettled(manager);
+                assertEquals(1, server.requests.get(),
+                        "an in-flight tick must not start a second catalog request");
+
+                clock.advance(RemoteBackoff.INITIAL_DELAY_MS);
+                server.holdResponses();
+                manager.onTick(emptySnapshot());
+                waitForRequests(server, 2);
+                manager.onTick(emptySnapshot());
+                server.releaseResponses();
+                waitForRemoteRefreshSettled(manager);
+                assertEquals(2, server.requests.get(),
+                        "the 30s retry must run even if a tick arrived while the first fetch was in flight");
+            } finally {
+                manager.shutdown();
+            }
+        }
     }
 
     private void writeHostedYaml(String catalogUrl) throws IOException {
@@ -203,6 +248,20 @@ class OfflineFallbackTest {
         }
         assertTrue(server.requests.get() >= minimum,
                 "expected at least " + minimum + " catalog requests, got " + server.requests.get());
+    }
+
+    private static void waitForRemoteRefreshSettled(MusicSystemManager manager) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            ProductionMusicRuntime runtime = manager.productionRuntime();
+            if (runtime != null && runtime.remoteRefreshSettled()) {
+                return;
+            }
+            Thread.sleep(20L);
+        }
+        ProductionMusicRuntime runtime = manager.productionRuntime();
+        assertTrue(runtime != null && runtime.remoteRefreshSettled(),
+                "catalog refresh did not settle before the next backoff step");
     }
 
     private static com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot emptySnapshot() {
@@ -281,6 +340,7 @@ class OfflineFallbackTest {
         private final ExecutorService executor;
         final AtomicInteger requests = new AtomicInteger();
         private volatile boolean fail;
+        private volatile CountDownLatch hold = new CountDownLatch(0);
         private byte[] audio = new byte[0];
 
         private FailingCatalogServer(HttpServer server, ExecutorService executor, boolean fail) {
@@ -312,8 +372,28 @@ class OfflineFallbackTest {
             fail = false;
         }
 
+        void holdResponses() {
+            hold = new CountDownLatch(1);
+        }
+
+        void releaseResponses() {
+            hold.countDown();
+        }
+
         private void handle(HttpExchange exchange) throws IOException {
             requests.incrementAndGet();
+            try {
+                if (!hold.await(5, TimeUnit.SECONDS)) {
+                    exchange.sendResponseHeaders(503, -1);
+                    exchange.close();
+                    return;
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+                return;
+            }
             if (fail) {
                 exchange.sendResponseHeaders(503, -1);
                 exchange.close();
