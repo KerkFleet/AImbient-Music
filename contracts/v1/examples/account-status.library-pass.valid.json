@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "tier": "LIBRARY_PASS",
+  "generation_allowed": true,
+  "credits_remaining": 42,
+  "catalog_url": "https://api.example.invalid/v1/catalog"
+}

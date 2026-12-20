@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "error": "insufficient_credits",
+  "message": "not enough credits"
+}

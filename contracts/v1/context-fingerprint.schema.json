@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.invalid/contracts/v1/context-fingerprint.schema.json",
+  "title": "ContextFingerprint v1",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "dimension",
+    "biome",
+    "biome_tags",
+    "underground",
+    "time_of_day",
+    "weather",
+    "activity",
+    "in_combat",
+    "boss",
+    "structure_id"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "dimension": { "type": "string" },
+    "biome": { "type": "string" },
+    "biome_tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "underground": { "type": "boolean" },
+    "time_of_day": { "type": "string" },
+    "weather": { "type": "string" },
+    "activity": { "type": "string" },
+    "in_combat": { "type": "boolean" },
+    "boss": { "type": "boolean" },
+    "structure_id": { "type": ["string", "null"] }
+  }
+}

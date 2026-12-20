@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "error": "spend_cap_reached",
+  "message": "spend cap reached"
+}

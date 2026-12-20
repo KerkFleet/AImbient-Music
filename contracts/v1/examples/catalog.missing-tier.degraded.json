@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "catalog_version": "2026-12-20.missing-tier",
+  "generated_at": "2026-12-20T00:00:00Z",
+  "tracks": [
+    {
+      "track_id": "free-0002",
+      "url": "https://cdn.example.invalid/free-pack/free-0002.ogg",
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "duration_sec": 100.0,
+      "length_bucket": "MEDIUM",
+      "loopable": false,
+      "fingerprint": {
+        "schema_version": 1,
+        "dimension": "minecraft:overworld",
+        "biome": "",
+        "biome_tags": [],
+        "underground": false,
+        "time_of_day": "",
+        "weather": "clear",
+        "activity": "exploring",
+        "in_combat": false,
+        "boss": false,
+        "structure_id": null
+      },
+      "license_source": "aimbient-generated"
+    }
+  ]
+}

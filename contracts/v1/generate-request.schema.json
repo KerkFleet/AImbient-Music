@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.invalid/contracts/v1/generate-request.schema.json",
+  "title": "Generate request v1",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema_version", "fingerprint", "length_bucket", "loopable"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "fingerprint": { "type": "object" },
+    "length_bucket": { "type": "string", "enum": ["SHORT", "MEDIUM", "LONG"] },
+    "loopable": { "type": "boolean" }
+  }
+}

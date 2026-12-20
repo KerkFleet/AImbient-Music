@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "dimension": "minecraft:overworld",
+  "biome": "",
+  "biome_tags": [],
+  "underground": false,
+  "time_of_day": "eclipse",
+  "weather": "hail",
+  "activity": "exploring",
+  "in_combat": false,
+  "boss": false,
+  "structure_id": null
+}
