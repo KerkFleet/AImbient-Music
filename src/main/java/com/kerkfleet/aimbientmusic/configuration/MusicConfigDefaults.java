@@ -1681,6 +1681,20 @@ public final class MusicConfigDefaults {
                                 Integer.class,
                                 200,
                                 "Session Library Pass cache cap in megabytes");
+
+                /** Optional BYOK LLM chat-completions URL. */
+                public static final ConfigPath<String> LLM_BASE_URL = ConfigPath.of(
+                                "connection.llm_base_url",
+                                String.class,
+                                "https://api.openai.com/v1/chat/completions",
+                                "Optional BYOK LLM chat completions URL");
+
+                /** Optional BYOK LLM model name. */
+                public static final ConfigPath<String> LLM_MODEL = ConfigPath.of(
+                                "connection.llm_model",
+                                String.class,
+                                "gpt-6-luna",
+                                "Optional BYOK LLM model name");
         }
 
         /**

@@ -34,8 +34,10 @@ class RemoteLimitsTest {
         assertEquals(Duration.ofSeconds(120), RemoteLimits.GENERATION_TIMEOUT);
         assertEquals(Duration.ofSeconds(15), RemoteLimits.requestTimeout(false));
         assertEquals(Duration.ofSeconds(120), RemoteLimits.requestTimeout(true));
+        assertEquals(Duration.ofSeconds(5), RemoteLimits.LLM_TIMEOUT);
         assertEquals(5 * 1024 * 1024, RemoteLimits.CATALOG_JSON_MAX_BYTES);
         assertEquals(20 * 1024 * 1024, RemoteLimits.AUDIO_MAX_BYTES);
+        assertEquals(64 * 1024, RemoteLimits.LLM_JSON_MAX_BYTES);
     }
 
     @Test

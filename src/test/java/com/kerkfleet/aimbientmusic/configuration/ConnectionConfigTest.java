@@ -57,6 +57,8 @@ class ConnectionConfigTest {
         assertEquals(200, connection.sessionCacheMb());
         assertTrue(connection.serverUrl().isEmpty());
         assertTrue(connection.freePackCatalogUrl().isEmpty());
+        assertEquals("https://api.openai.com/v1/chat/completions", connection.llmBaseUrl().toString());
+        assertEquals("gpt-6-luna", connection.llmModel());
         assertEquals("hosted", configManager.getConfig(MusicConfigDefaults.Connection.MODE));
         assertEquals(250, configManager.getConfig(MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB));
         assertEquals(200, configManager.getConfig(MusicConfigDefaults.Connection.SESSION_CACHE_MB));
@@ -66,6 +68,39 @@ class ConnectionConfigTest {
         assertTrue(defaults.contains("session_cache_mb: 200"));
         assertFalse(defaults.contains("hosted_account_token"));
         assertFalse(defaults.contains("stability_api_key"));
+        assertFalse(defaults.contains("llm_api_key"));
+        assertTrue(defaults.contains("llm_base_url:"));
+        assertTrue(defaults.contains("llm_model:"));
+    }
+
+    @Test
+    @DisplayName("Blank LLM URL and model fall back to the OpenAI defaults")
+    void blankLlmSettingsUseDefaults() throws IOException {
+        Files.writeString(configFile, """
+                connection:
+                  mode: byok_stability
+                  llm_base_url: ""
+                  llm_model: "  "
+                """);
+        configManager = newManager();
+        ConnectionConfig connection = ConnectionConfig.load(configManager);
+        assertEquals("https://api.openai.com/v1/chat/completions", connection.llmBaseUrl().toString());
+        assertEquals("gpt-6-luna", connection.llmModel());
+    }
+
+    @Test
+    @DisplayName("Custom localhost LLM URL and model load from YAML")
+    void customLlmSettingsLoadFromYaml() throws IOException {
+        Files.writeString(configFile, """
+                connection:
+                  mode: byok_stability
+                  llm_base_url: "http://127.0.0.1:9/v1/chat/completions"
+                  llm_model: "local-test-model"
+                """);
+        configManager = newManager();
+        ConnectionConfig connection = ConnectionConfig.load(configManager);
+        assertEquals("http://127.0.0.1:9/v1/chat/completions", connection.llmBaseUrl().toString());
+        assertEquals("local-test-model", connection.llmModel());
     }
 
     @Test

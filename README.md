@@ -11,7 +11,7 @@
 
 - **Free Music Pack**: A complete free convenience music pack matched to biome, time, weather, combat, and dimension
 - **Optional convenience service**: Paid Hosted Library Pass and on-demand generation for players who want that without extra setup
-- **Local and BYOK playback**: Drop your own tracks, or use a Stability key in the credentials file
+- **Local and BYOK playback**: Drop your own tracks, or use a Stability key in the credentials file. An optional LLM key can rewrite the BYOK prompt from structured scene fields
 - **YAML configuration**: Edit `config/aimbient-music.yml` after the first client launch
 - **Vanilla override**: Stops Minecraft's music channel while this mod has a playable track
 - **Mod compatibility**: Detects known music mods; this mod still stops `SoundSource.MUSIC` when it owns playback
@@ -84,13 +84,15 @@ Settings that exist in the YAML file include:
 
 Hosted with an empty account token uses the Free Music Pack. Paid Hosted is an optional convenience service. `byok_stability` with an empty key plays local tracks and shows `BYOK key missing`. `local_only` never opens a network connection.
 
+Optional `llm_api_key` in the credentials file enables a BYOK LLM music director. Leave it blank to keep the cleaned deterministic prompt. `connection.llm_base_url` and `connection.llm_model` set the chat-completions endpoint and model. A Stability key alone is enough for BYOK generation. If the LLM call times out or returns unusable text, generation continues with the cleaned prompt.
+
 Offline players can drop `.ogg` or `.wav` files into `config/aimbient-music/tracks` through **Open Config Folder**. To install the whole Free Music Pack before the first online launch, download `aimbient-free-music-pack.zip`, unzip it, and copy the `.ogg` files into that tracks folder. This mod has no in-game zip downloader.
 
 Keep `config/aimbient-music-credentials.yml` private. Modpack authors must exclude that file from exports.
 
 ## Network disclosure
 
-The client may connect to the AImbient hosted service and Free Music Pack catalog, and optionally to Stability AI when BYOK is enabled. `local_only` makes no outbound requests. Only structured Minecraft context is sent. The mod does not send player free text.
+The client may connect to the AImbient hosted service and Free Music Pack catalog, optionally to Stability AI when BYOK is enabled, and optionally to the configured LLM chat-completions URL when `llm_api_key` is set. `local_only` makes no outbound requests. Only structured Minecraft context is sent. The mod does not send player free text.
 
 ## Architecture
 
