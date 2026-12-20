@@ -5,6 +5,7 @@ import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
 import com.kerkfleet.aimbientmusic.configuration.ConfigPath;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
@@ -85,14 +86,14 @@ public class ProbabilityRollStage implements IPipelineStage<IGameContext, IGameC
         try {
             if (!canProcess(input)) {
                 String message = "Cannot process input: " + input;
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 return PipelineResult.stop(message);
             }
 
             ITrigger trigger = context.getSharedData(SHARED_DATA_TRIGGER, ITrigger.class);
             if (trigger == null) {
                 String message = "No trigger selected";
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 publishCompleted(context, false, message, startTime);
                 return PipelineResult.stop(input, message);
             }

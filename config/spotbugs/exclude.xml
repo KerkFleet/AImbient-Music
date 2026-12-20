@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs baseline for findings that are intentional, mapping false positives,
+  or test-only patterns. Each match is listed in the AIM-5 pull request.
+-->
+<FindBugsFilter>
+    <!-- Forge requires EVENT_BUS.register(this) in the mod constructor. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.AImbientMusic"/>
+        <Bug pattern="MC_OVERRIDABLE_METHOD_CALL_IN_CONSTRUCTOR"/>
+    </Match>
+
+    <!-- Live collaborators are returned by design; callers share the same instances. -->
+    <Match>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.MusicSystemManager"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell"/>
+            <Class name="com.kerkfleet.aimbientmusic.configuration.YamlConfigurationManager"/>
+            <Class name="com.kerkfleet.aimbientmusic.processing.pipeline.PipelineContext"/>
+            <Class name="com.kerkfleet.aimbientmusic.processing.stages.TrackSelectionStage"/>
+            <Class name="com.kerkfleet.aimbientmusic.foundation.events.PipelineErrorEvent"/>
+        </Or>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- Minecraft Screen keeps the parent screen reference for back navigation. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- Official mappings mark these Minecraft getters non-null; runtime can still be null during startup/teardown. -->
+    <Match>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSilencer"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.events.ClientEvents"/>
+        </Or>
+        <Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
+    </Match>
+
+    <!-- Cooldown jitter is gameplay randomness, not a security boundary. Tests inject a fixed Random. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.strategy.cooldown.AdaptiveCooldownStrategy"/>
+        <Bug pattern="PREDICTABLE_RANDOM"/>
+    </Match>
+
+    <!-- Tests assert event field identity with assertSame; == is the intended check. -->
+    <Match>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.foundation.events.StateTransitionEventTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.foundation.events.TrackPlaybackEventTest"/>
+        </Or>
+        <Bug pattern="ES_COMPARING_STRINGS_WITH_EQ"/>
+    </Match>
+
+    <!-- 3.14 is a YAML conversion fixture, not an approximation of Math.PI. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.configuration.YamlConfigurationSourceTest"/>
+        <Bug pattern="CNT_ROUGH_CONSTANT_VALUE"/>
+    </Match>
+
+    <!-- Local loopback socket used only to reserve a closed test port. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.foundation.infrastructure.HttpServerConnectorTest"/>
+        <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
+    </Match>
+
+    <!-- Test reflection sets a private event id; no security manager is present. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.foundation.events.MusicEventTest$TestMusicEvent"/>
+        <Bug pattern="DP_DO_INSIDE_DO_PRIVILEGED"/>
+    </Match>
+
+    <!-- Anonymous test doubles capture locals; converting them is unrelated to production behavior. -->
+    <Match>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.foundation.FoundationLayerIntegrationTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.foundation.eventbus.EventHandlerTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.foundation.events.ContextTickEventTest"/>
+        </Or>
+        <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON"/>
+    </Match>
+</FindBugsFilter>

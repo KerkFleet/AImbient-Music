@@ -73,8 +73,8 @@ class MinecraftAudioEngineTest {
         assertDoesNotThrow(() -> {
             engine.fadeIn(track, 10L, 0.5f).join();
             engine.getCurrentPosition();
-            engine.getCurrentVolume();
-            engine.isFading();
+            assertTrue(engine.getCurrentVolume() >= 0.0f);
+            assertFalse(engine.isFading());
             engine.stop().join();
             engine.shutdown();
         });

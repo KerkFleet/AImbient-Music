@@ -1309,7 +1309,8 @@ public final class MusicConfigDefaults {
                                 "music_system.algorithm.underground_detection.change_min_confidence",
                                 Double.class,
                                 0.7,
-                                "Minimum confidence required for significant underground status change (prevents flicker)");
+                                "Minimum confidence required for significant underground status change"
+                                        + " (prevents flicker)");
 
                 public static final ConfigPath<Integer> DARK_LIGHT_THRESHOLD = ConfigPath.of(
                                 "music_system.algorithm.underground_detection.dark_light_threshold",

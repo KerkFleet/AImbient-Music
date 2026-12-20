@@ -13,7 +13,7 @@ import com.kerkfleet.aimbientmusic.domain.models.ITrigger;
  * @author KerkFleet
  * @since 1.0.0
  */
-public class TriggerDetectedEvent extends MusicEvent {
+public final class TriggerDetectedEvent extends MusicEvent {
 
     private final ITrigger trigger;
     private final IGameContext currentContext;

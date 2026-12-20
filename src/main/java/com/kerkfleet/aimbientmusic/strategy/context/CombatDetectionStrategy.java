@@ -1,8 +1,8 @@
 package com.kerkfleet.aimbientmusic.strategy.context;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 
 import org.apache.logging.log4j.LogManager;
@@ -272,15 +272,6 @@ public class CombatDetectionStrategy implements ICombatDetectionStrategy {
             boolean recentDamage = timeSinceLastDamage >= 0 && timeSinceLastDamage < (damageTimeWindow * 1000);
 
             if (hasWeapon || recentDamage) {
-                List<String> rules = new ArrayList<>();
-                rules.add("rule2_moderate_combat");
-                if (hasWeapon) {
-                    rules.add("weapon_equipped");
-                }
-                if (recentDamage) {
-                    rules.add("recent_damage");
-                }
-
                 return new CombatDetectionResult(
                         true,
                         false,
@@ -338,7 +329,7 @@ public class CombatDetectionStrategy implements ICombatDetectionStrategy {
             return false;
         }
 
-        String item = mainHandItem.toLowerCase(Locale.ROOT);
+        String item = AsciiText.lower(mainHandItem);
         int colon = item.lastIndexOf(':');
         String path = colon >= 0 ? item.substring(colon + 1) : item;
         for (String token : path.split("_")) {
@@ -458,14 +449,14 @@ public class CombatDetectionStrategy implements ICombatDetectionStrategy {
     public int[] getRule2MobCountRange() {
         int min = configManager.getConfig(MusicConfigDefaults.CombatDetection.RULE2_MIN_MOB_COUNT);
         int max = configManager.getConfig(MusicConfigDefaults.CombatDetection.RULE2_MAX_MOB_COUNT);
-        return new int[] { min, max };
+        return new int[] {min, max};
     }
 
     @Override
     public int[] getRule3MobCountRange() {
         int min = configManager.getConfig(MusicConfigDefaults.CombatDetection.RULE3_MIN_MOB_COUNT);
         int max = configManager.getConfig(MusicConfigDefaults.CombatDetection.RULE3_MAX_MOB_COUNT);
-        return new int[] { min, max };
+        return new int[] {min, max};
     }
 
     @Override

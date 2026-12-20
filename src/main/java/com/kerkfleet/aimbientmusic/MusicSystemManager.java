@@ -90,7 +90,7 @@ import com.kerkfleet.aimbientmusic.strategy.validation.IContextValidationStrateg
  * @author KerkFleet
  * @since 1.0.0
  */
-public class MusicSystemManager {
+public final class MusicSystemManager {
 
     private static final Logger LOGGER = LogManager.getLogger(MusicSystemManager.class);
 
@@ -189,7 +189,7 @@ public class MusicSystemManager {
             LOGGER.info("=== AImbient Music System Initialization Complete ===");
             logSystemStatus();
 
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             LOGGER.error("FATAL: Failed to initialize AImbient Music System", e);
             throw new RuntimeException("Music system initialization failed", e);
         }
@@ -351,7 +351,7 @@ public class MusicSystemManager {
 
             LOGGER.debug("Pipeline stage registration complete");
 
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             LOGGER.error("Failed to register pipeline stages", e);
             throw new RuntimeException("Pipeline stage registration failed", e);
         }
@@ -389,25 +389,7 @@ public class MusicSystemManager {
         });
 
         // Listen for pipeline error events
-        eventBus.subscribe(PipelineErrorEvent.class, new EventHandler<PipelineErrorEvent>() {
-            @Override
-            public void handle(PipelineErrorEvent event) {
-                LOGGER.error("Pipeline error in {}: {}",
-                        event.getStageName(),
-                        event.getException().getMessage(),
-                        event.getException());
-            }
-
-            @Override
-            public int getPriority() {
-                return 100; // High priority for errors
-            }
-
-            @Override
-            public boolean isAsync() {
-                return false;
-            }
-        });
+        eventBus.subscribe(PipelineErrorEvent.class, new PipelineErrorLogger());
 
         LOGGER.debug("Event handlers registered: {} total handlers", 2);
     }
@@ -626,12 +608,13 @@ public class MusicSystemManager {
      * @return a readable defaults file, or a missing path when the resource is absent
      */
     static Path classpathDefaultsFile() {
-        try (InputStream in = MusicSystemManager.class.getResourceAsStream(DEFAULTS_RESOURCE)) {
-            if (in == null) {
-                LOGGER.warn("Classpath defaults {} are missing; built-in defaults will be used",
-                        DEFAULTS_RESOURCE);
-                return Paths.get(System.getProperty("java.io.tmpdir"), "aimbient-music-defaults-missing.yml");
-            }
+        InputStream in = MusicSystemManager.class.getResourceAsStream(DEFAULTS_RESOURCE);
+        if (in == null) {
+            LOGGER.warn("Classpath defaults {} are missing; built-in defaults will be used",
+                    DEFAULTS_RESOURCE);
+            return Paths.get(System.getProperty("java.io.tmpdir"), "aimbient-music-defaults-missing.yml");
+        }
+        try (in) {
             Path extracted = Files.createTempFile("aimbient-music-defaults-", ".yml");
             extracted.toFile().deleteOnExit();
             Files.copy(in, extracted, StandardCopyOption.REPLACE_EXISTING);
@@ -856,7 +839,7 @@ public class MusicSystemManager {
         try {
             return configManager != null &&
                     configManager.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             return false;
         }
     }
@@ -914,6 +897,31 @@ public class MusicSystemManager {
                 }
             }
             return super.process(input, context);
+        }
+    }
+
+    private static final class PipelineErrorLogger implements EventHandler<PipelineErrorEvent> {
+        @Override
+        public void handle(PipelineErrorEvent event) {
+            LOGGER.error("Pipeline error in {}: {}",
+                    event.getStageName(),
+                    event.getException().getMessage(),
+                    event.getException());
+        }
+
+        @Override
+        public Class<PipelineErrorEvent> getEventType() {
+            return PipelineErrorEvent.class;
+        }
+
+        @Override
+        public int getPriority() {
+            return 100;
+        }
+
+        @Override
+        public boolean isAsync() {
+            return false;
         }
     }
 }

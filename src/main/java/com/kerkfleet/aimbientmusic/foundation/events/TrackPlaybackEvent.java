@@ -12,7 +12,7 @@ import com.kerkfleet.aimbientmusic.domain.models.PlaybackAction;
  * @author KerkFleet
  * @since 1.0.0
  */
-public class TrackPlaybackEvent extends MusicEvent {
+public final class TrackPlaybackEvent extends MusicEvent {
 
     private final IAudioTrack track;
     private final PlaybackAction action;

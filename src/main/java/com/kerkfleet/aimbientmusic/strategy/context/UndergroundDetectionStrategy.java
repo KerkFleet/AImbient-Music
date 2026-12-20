@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.strategy.context;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.Objects;
 import java.util.Set;
 
@@ -294,7 +295,7 @@ public class UndergroundDetectionStrategy implements IUndergroundDetectionStrate
             return false;
         }
 
-        String biomeLower = biomeId.toLowerCase();
+        String biomeLower = AsciiText.lower(biomeId);
         for (String keyword : CAVE_BIOME_KEYWORDS) {
             if (biomeLower.contains(keyword)) {
                 return true;
@@ -341,7 +342,7 @@ public class UndergroundDetectionStrategy implements IUndergroundDetectionStrate
             return "No sky visibility";
         } else if (dimensionHasCeiling) {
             return "Dimension has natural ceiling";
-        } else if (canSeeSky && yLevel > seaLevel) {
+        } else if (yLevel > seaLevel) {
             return "Sky visible and above sea level";
         } else {
             return "Sky visible";

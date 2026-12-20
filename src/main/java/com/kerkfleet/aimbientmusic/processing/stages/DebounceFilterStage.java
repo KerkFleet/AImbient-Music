@@ -9,6 +9,7 @@ import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
 import com.kerkfleet.aimbientmusic.domain.models.BiomeCategory;
 import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
 import com.kerkfleet.aimbientmusic.foundation.events.PipelineErrorEvent;
@@ -99,7 +100,7 @@ public class DebounceFilterStage implements IPipelineStage<IGameContext, IGameCo
             // 1. Validate input
             if (!canProcess(input)) {
                 String message = "Cannot process input: " + input;
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 return PipelineResult.stop(message);
             }
 

@@ -29,8 +29,16 @@ class CompositeTriggerDetectorTest {
     private IConfigurationManager configManager;
     private CompositeTriggerDetector detector;
 
+    CompositeTriggerDetectorTest() {
+        initialize();
+    }
+
     @BeforeEach
     void setUp() {
+        initialize();
+    }
+
+    private void initialize() {
         configManager = configReturningDefaults();
         detector = new CompositeTriggerDetector(configManager);
     }

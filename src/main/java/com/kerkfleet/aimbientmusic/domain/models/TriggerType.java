@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.domain.models;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 /**
  * Enumeration of context trigger types as specified in the algorithm.
  * 
@@ -93,7 +94,7 @@ public enum TriggerType {
         }
 
         for (TriggerType type : values()) {
-            if (type.configKey.equalsIgnoreCase(configKey.trim())) {
+            if (AsciiText.equalsIgnoreCase(type.configKey, configKey.trim())) {
                 return type;
             }
         }

@@ -85,7 +85,7 @@ public class ForgeEventBusAdapter implements IMusicEventBus {
                 try {
                     if (wrapper.isAsync()) {
                         // Handle asynchronously
-                        asyncExecutor.submit(() -> handleEventSafely(wrapper, event));
+                        asyncExecutor.execute(() -> handleEventSafely(wrapper, event));
                     } else {
                         // Handle synchronously
                         handleEventSafely(wrapper, event);

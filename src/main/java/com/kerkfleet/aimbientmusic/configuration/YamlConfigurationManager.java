@@ -26,7 +26,7 @@ import com.kerkfleet.aimbientmusic.foundation.events.ConfigurationChangedEvent;
  * @author KerkFleet
  * @since 1.0.0
  */
-public class YamlConfigurationManager implements IConfigurationManager {
+public final class YamlConfigurationManager implements IConfigurationManager {
 
     private static final Logger LOGGER = LogManager.getLogger(YamlConfigurationManager.class);
 

@@ -113,9 +113,10 @@ public class AImbientMusic {
      * Called when the mod is being unloaded.
      */
     public static void shutdown() {
-        if (systemManager != null) {
+        MusicSystemManager manager = systemManager;
+        if (manager != null) {
             LOGGER.info("Shutting down AImbient Music system...");
-            systemManager.shutdown();
+            manager.shutdown();
             systemManager = null;
         }
     }

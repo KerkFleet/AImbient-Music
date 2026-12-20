@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.processing.context;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -230,7 +231,7 @@ public class ContextComparator implements IContextComparator {
         if ((changedProps.contains("inCombat") && newContext.isInCombat())
                 || (changedProps.contains("nearBoss") && newContext.isNearBoss())
                 || (changedProps.contains("healthLevel")
-                        && "critical".equalsIgnoreCase(newContext.getHealthLevel()))) {
+                        && AsciiText.equalsIgnoreCase("critical", newContext.getHealthLevel()))) {
             return ChangeMagnitude.CRITICAL;
         }
 
@@ -376,7 +377,7 @@ public class ContextComparator implements IContextComparator {
     }
 
     private static boolean isCriticalHealth(String healthLevel) {
-        return healthLevel != null && "critical".equalsIgnoreCase(healthLevel.trim());
+        return healthLevel != null && AsciiText.equalsIgnoreCase("critical", healthLevel.trim());
     }
 
     private boolean triggerFlag(ConfigPath<Boolean> path) {

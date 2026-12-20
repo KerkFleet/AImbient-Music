@@ -6,6 +6,7 @@ import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
 import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
 import com.kerkfleet.aimbientmusic.foundation.events.PipelineErrorEvent;
 import com.kerkfleet.aimbientmusic.foundation.events.PipelineStageCompletedEvent;
@@ -61,7 +62,7 @@ public class StateValidationStage implements IPipelineStage<IGameContext, IGameC
         try {
             if (!canProcess(input)) {
                 String message = "Cannot process input: " + input;
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 return PipelineResult.stop(message);
             }
 
@@ -77,7 +78,7 @@ public class StateValidationStage implements IPipelineStage<IGameContext, IGameC
             MusicState current = stateMachine.getCurrentState();
             if (current == null || !ALLOWED_STATES.contains(current)) {
                 String message = "State does not allow processing: " + current;
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 publishCompleted(context, false, message, startTime);
                 context.setSharedData(SHARED_DATA_ALLOWED, Boolean.FALSE);
                 if (current != null) {
@@ -87,7 +88,7 @@ public class StateValidationStage implements IPipelineStage<IGameContext, IGameC
             }
 
             String message = "State allows processing: " + current;
-            LOGGER.debug(message);
+            LOGGER.debug(LogSanitizer.sanitize(message));
             context.setSharedData(SHARED_DATA_ALLOWED, Boolean.TRUE);
             context.setSharedData(SHARED_DATA_CURRENT_STATE, current.toString());
             publishCompleted(context, true, message, startTime);

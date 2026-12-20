@@ -14,6 +14,10 @@ class StateTransitionValidatorTest {
 
     private StateTransitionValidator validator;
 
+    StateTransitionValidatorTest() {
+        validator = new StateTransitionValidator();
+    }
+
     @BeforeEach
     void setUp() {
         validator = new StateTransitionValidator();

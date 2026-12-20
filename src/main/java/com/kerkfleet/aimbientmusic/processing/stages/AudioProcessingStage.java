@@ -10,6 +10,7 @@ import java.util.concurrent.CompletionException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
 import com.kerkfleet.aimbientmusic.configuration.ConfigPath;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
@@ -100,7 +101,7 @@ public class AudioProcessingStage implements IPipelineStage<IGameContext, IGameC
         try {
             if (!canProcess(input)) {
                 String message = "Cannot process input: " + input;
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 return PipelineResult.stop(message);
             }
 
@@ -119,9 +120,9 @@ public class AudioProcessingStage implements IPipelineStage<IGameContext, IGameC
                     recordGenerationFailure();
                 }
                 if (plan.cancelled) {
-                    LOGGER.debug(plan.message);
+                    LOGGER.debug(LogSanitizer.sanitize(plan.message));
                 } else {
-                    LOGGER.error(plan.message);
+                    LOGGER.error(LogSanitizer.sanitize(plan.message));
                 }
                 returnToIdle(context, plan.message);
                 publishCompleted(context, false, plan.message, startTime);
@@ -143,7 +144,7 @@ public class AudioProcessingStage implements IPipelineStage<IGameContext, IGameC
             move(context, MusicState.ACTIVE_PLAYING_AUDIO_ACTIVE, "Track playback started");
             publishPlayback(context, plan.track, volume, fadeMillis, true, null);
             recordPlay(input);
-            LOGGER.debug(plan.message);
+            LOGGER.debug(LogSanitizer.sanitize(plan.message));
             publishCompleted(context, true, plan.message, startTime);
             return PipelineResult.continueWith(input, plan.message);
 

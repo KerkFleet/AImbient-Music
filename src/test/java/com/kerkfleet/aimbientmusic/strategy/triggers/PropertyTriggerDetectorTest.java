@@ -167,13 +167,16 @@ class PropertyTriggerDetectorTest {
     @Test
     @DisplayName("Probability at or below zero or NaN keeps the detector quiet")
     void nonPositiveProbabilityStaysQuiet() {
-        assertTrue(new BiomeChangeTriggerDetector(configWith(MusicConfigDefaults.Triggers.BIOME_CHANGE_PROBABILITY, 0.0d))
+        assertTrue(new BiomeChangeTriggerDetector(
+                configWith(MusicConfigDefaults.Triggers.BIOME_CHANGE_PROBABILITY, 0.0d))
                 .detect(BiomeCategory.FOREST, BiomeCategory.DESERT).isEmpty());
-        assertTrue(new BiomeChangeTriggerDetector(configWith(MusicConfigDefaults.Triggers.BIOME_CHANGE_PROBABILITY, -0.2d))
+        assertTrue(new BiomeChangeTriggerDetector(
+                configWith(MusicConfigDefaults.Triggers.BIOME_CHANGE_PROBABILITY, -0.2d))
                 .detect(BiomeCategory.FOREST, BiomeCategory.DESERT).isEmpty());
         assertTrue(new TimeChangeTriggerDetector(configWith(MusicConfigDefaults.Triggers.TIME_CHANGE_PROBABILITY,
                 Double.NaN)).detect("day", "dusk").isEmpty());
-        assertTrue(new CombatStartTriggerDetector(configWith(MusicConfigDefaults.Triggers.COMBAT_START_PROBABILITY, 1.0d))
+        assertTrue(new CombatStartTriggerDetector(
+                configWith(MusicConfigDefaults.Triggers.COMBAT_START_PROBABILITY, 1.0d))
                 .detect(false, true).isPresent());
     }
 

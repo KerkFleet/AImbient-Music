@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.strategy.selection;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.List;
 import java.util.Objects;
 
@@ -122,7 +123,7 @@ public class SimilarityBasedTrackSelector implements ITrackSelectionStrategy {
         if (left == null || right == null) {
             return left == null && right == null;
         }
-        return left.equalsIgnoreCase(right);
+        return AsciiText.equalsIgnoreCase(left, right);
     }
 
     private static double clampUnit(double score) {

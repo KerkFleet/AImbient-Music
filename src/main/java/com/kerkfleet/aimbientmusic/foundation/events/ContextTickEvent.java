@@ -12,7 +12,7 @@ import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
  * @author KerkFleet
  * @since 1.0.0
  */
-public class ContextTickEvent extends MusicEvent {
+public final class ContextTickEvent extends MusicEvent {
 
     private final IGameContext gameContext;
     private final long tickNumber;

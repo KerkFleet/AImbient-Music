@@ -174,7 +174,7 @@ class MusicEventTest {
     /**
      * Test implementation of MusicEvent for testing purposes.
      */
-    private static class TestMusicEvent extends MusicEvent {
+    private static final class TestMusicEvent extends MusicEvent {
 
         public TestMusicEvent() {
             super();
@@ -188,7 +188,7 @@ class MusicEventTest {
                 java.lang.reflect.Field field = MusicEvent.class.getDeclaredField("eventId");
                 field.setAccessible(true);
                 field.set(this, eventId);
-            } catch (Exception e) {
+            } catch (ReflectiveOperationException e) {
                 throw new RuntimeException("Failed to set event ID for testing", e);
             }
         }

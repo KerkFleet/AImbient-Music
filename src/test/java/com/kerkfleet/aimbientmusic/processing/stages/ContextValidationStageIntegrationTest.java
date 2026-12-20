@@ -273,12 +273,11 @@ class ContextValidationStageIntegrationTest {
         private String weather;
         private String timeOfDay;
         private String dimension;
-        private boolean underground;
+        private boolean underground = false;
         private String currentActivity;
         private String heightBand = "surface";
-        private String nearbyStructure;
-        private boolean inCombat;
-        private boolean nearBoss;
+        private boolean inCombat = false;
+        private boolean nearBoss = false;
         private String healthLevel = "high";
         private int nearbyMobCount = 0;
         private int lightLevel = 10;
@@ -357,7 +356,7 @@ class ContextValidationStageIntegrationTest {
 
         @Override
         public String getNearbyStructure() {
-            return nearbyStructure;
+            return null;
         }
 
         @Override
@@ -403,7 +402,7 @@ class ContextValidationStageIntegrationTest {
         @Override
         public int getContextHash() {
             return java.util.Objects.hash(biomeCategory, weather, timeOfDay, dimension,
-                    underground, currentActivity, heightBand, nearbyStructure,
+                    underground, currentActivity, heightBand, getNearbyStructure(),
                     inCombat, nearBoss, healthLevel, nearbyMobCount,
                     lightLevel, equipment, mounted);
         }

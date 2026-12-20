@@ -243,10 +243,12 @@ public final class PropertyChange {
 
     @Override
     public boolean equals(Object obj) {
-        if (this == obj)
+        if (this == obj) {
             return true;
-        if (obj == null || getClass() != obj.getClass())
+        }
+        if (obj == null || getClass() != obj.getClass()) {
             return false;
+        }
 
         PropertyChange that = (PropertyChange) obj;
         return isTriggerWorthy == that.isTriggerWorthy &&

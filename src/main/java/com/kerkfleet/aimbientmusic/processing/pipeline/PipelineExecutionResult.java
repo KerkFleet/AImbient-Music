@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.processing.pipeline;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -219,7 +220,7 @@ public final class PipelineExecutionResult {
      */
     public String getSummary() {
         StringBuilder sb = new StringBuilder();
-        sb.append("Pipeline ").append(status.toString().toLowerCase());
+        sb.append("Pipeline ").append(AsciiText.lower(status.toString()));
 
         if (executionTimeMs > 0) {
             sb.append(" in ").append(executionTimeMs).append("ms");
@@ -260,10 +261,12 @@ public final class PipelineExecutionResult {
 
     @Override
     public boolean equals(Object obj) {
-        if (this == obj)
+        if (this == obj) {
             return true;
-        if (obj == null || getClass() != obj.getClass())
+        }
+        if (obj == null || getClass() != obj.getClass()) {
             return false;
+        }
 
         PipelineExecutionResult that = (PipelineExecutionResult) obj;
         return executionTimeMs == that.executionTimeMs &&

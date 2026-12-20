@@ -1,8 +1,9 @@
 package com.kerkfleet.aimbientmusic.configuration;
 
 import java.io.FileInputStream;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -35,7 +36,7 @@ import com.kerkfleet.aimbientmusic.domain.exceptions.ConfigurationException;
  * @author KerkFleet
  * @since 1.0.0
  */
-public class YamlConfigurationSource implements ConfigurationSource {
+public final class YamlConfigurationSource implements ConfigurationSource {
 
     private static final Logger LOGGER = LogManager.getLogger(YamlConfigurationSource.class);
 
@@ -61,7 +62,11 @@ public class YamlConfigurationSource implements ConfigurationSource {
     public YamlConfigurationSource(Path configFile, Path defaultsFile) {
         this.configFile = Objects.requireNonNull(configFile, "configFile cannot be null");
         this.defaultsFile = Objects.requireNonNull(defaultsFile, "defaultsFile cannot be null");
-        this.backupDirectory = configFile.getParent().resolve("backups");
+        Path parent = configFile.getParent();
+        if (parent == null) {
+            throw new ConfigurationException("configFile must have a parent directory: " + configFile);
+        }
+        this.backupDirectory = parent.resolve("backups");
 
         // Configure YAML parser for safe loading
         DumperOptions options = new DumperOptions();
@@ -182,10 +187,13 @@ public class YamlConfigurationSource implements ConfigurationSource {
     public void save() {
         try {
             // Ensure parent directory exists
-            Files.createDirectories(configFile.getParent());
+            Path parent = configFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
 
             // Write configuration to file
-            try (FileWriter writer = new FileWriter(configFile.toFile())) {
+            try (Writer writer = Files.newBufferedWriter(configFile, StandardCharsets.UTF_8)) {
                 yaml.dump(configData, writer);
             }
 
@@ -237,7 +245,7 @@ public class YamlConfigurationSource implements ConfigurationSource {
 
             return true;
 
-        } catch (Exception e) {
+        } catch (IOException | RuntimeException e) {
             LOGGER.error("Configuration validation failed: {}", e.getMessage(), e);
             return false;
         }
@@ -279,9 +287,9 @@ public class YamlConfigurationSource implements ConfigurationSource {
             }
 
             Optional<Path> backupFile = Files.list(backupDirectory)
-                    .filter(path -> path.getFileName().toString().startsWith(backupName + "_"))
-                    .filter(path -> path.getFileName().toString().endsWith(".yml"))
-                    .max(Comparator.comparing(path -> path.getFileName().toString()));
+                    .filter(path -> fileName(path).startsWith(backupName + "_"))
+                    .filter(path -> fileName(path).endsWith(".yml"))
+                    .max(Comparator.comparing(YamlConfigurationSource::fileName));
 
             if (backupFile.isEmpty()) {
                 throw new ConfigurationException("No backup found with name: " + backupName);
@@ -342,7 +350,7 @@ public class YamlConfigurationSource implements ConfigurationSource {
 
             isAvailable = true;
 
-        } catch (Exception e) {
+        } catch (IOException | RuntimeException e) {
             LOGGER.error("Error loading configuration: {}", e.getMessage(), e);
             isAvailable = false;
             throw new ConfigurationException("Failed to load configuration", e);
@@ -440,5 +448,10 @@ public class YamlConfigurationSource implements ConfigurationSource {
 
         throw new IllegalArgumentException("Cannot convert " + value.getClass().getSimpleName() +
                 " to " + targetType.getSimpleName());
+    }
+
+    private static String fileName(Path path) {
+        Path name = path.getFileName();
+        return name == null ? "" : name.toString();
     }
 }

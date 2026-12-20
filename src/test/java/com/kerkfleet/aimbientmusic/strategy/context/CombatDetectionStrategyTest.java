@@ -24,9 +24,17 @@ class CombatDetectionStrategyTest {
     private IGameState gameState;
     private CombatDetectionStrategy strategy;
 
+    CombatDetectionStrategyTest() {
+        initialize();
+    }
+
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
+        initialize();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void initialize() {
         IConfigurationManager configManager = mock(IConfigurationManager.class);
         when(configManager.getConfig(any())).thenAnswer(invocation -> {
             ConfigPath<?> path = invocation.getArgument(0);

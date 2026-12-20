@@ -346,7 +346,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 return Math.sqrt(
                         player.getDeltaMovement().x * player.getDeltaMovement().x +
                                 player.getDeltaMovement().z * player.getDeltaMovement().z);
-            } catch (Exception e) {
+            } catch (RuntimeException e) {
                 return 0.0;
             }
         }
@@ -370,7 +370,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                         .map(this::getItemId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toList());
-            } catch (Exception e) {
+            } catch (RuntimeException e) {
                 return List.of();
             }
         }

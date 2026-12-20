@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.domain.models;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 /**
  * Enumeration of possible audio playback actions.
  * 
@@ -88,7 +89,7 @@ public enum PlaybackAction {
         }
 
         for (PlaybackAction action : values()) {
-            if (action.configKey.equalsIgnoreCase(configKey.trim())) {
+            if (AsciiText.equalsIgnoreCase(action.configKey, configKey.trim())) {
                 return action;
             }
         }

@@ -4,12 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
+
+import com.kerkfleet.aimbientmusic.domain.exceptions.ConfigurationException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -377,5 +381,24 @@ class YamlConfigurationSourceTest {
         assertTrue(configSource.getValue(ConfigPath.of("conversions.string_bool", Boolean.class)));
         assertEquals("100", configSource.getValue(ConfigPath.of("conversions.number_string", String.class)));
         assertEquals("false", configSource.getValue(ConfigPath.of("conversions.bool_string", String.class)));
+    }
+
+    @Test
+    @DisplayName("Should save configuration as UTF-8")
+    void shouldSaveConfigurationAsUtf8() throws IOException {
+        ConfigPath<String> path = ConfigPath.of("custom.setting", String.class);
+        configSource.setValue(path, "café");
+
+        String saved = Files.readString(configFile, StandardCharsets.UTF_8);
+        assertTrue(saved.contains("café"));
+        byte[] bytes = Files.readAllBytes(configFile);
+        assertTrue(new String(bytes, StandardCharsets.UTF_8).contains("café"));
+    }
+
+    @Test
+    @DisplayName("Should reject a config path with no parent directory")
+    void shouldRejectConfigPathWithoutParent() {
+        Path bare = Path.of("bare-config.yml");
+        assertThrows(ConfigurationException.class, () -> new YamlConfigurationSource(bare, defaultsFile));
     }
 }

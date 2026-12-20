@@ -1,9 +1,9 @@
 package com.kerkfleet.aimbientmusic.strategy.context;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -222,7 +222,7 @@ public class BiomeCategorizationStrategy implements IBiomeCategorizationStrategy
             return BiomeCategory.UNKNOWN;
         }
 
-        String biomeLower = biomeId.toLowerCase();
+        String biomeLower = AsciiText.lower(biomeId);
 
         // Simple keyword-based categorization
         if (biomeLower.contains("jungle")) {
@@ -327,7 +327,7 @@ public class BiomeCategorizationStrategy implements IBiomeCategorizationStrategy
                     // No tags for other categories
                     break;
             }
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             LOGGER.warn("Error getting tags for category {}: {}", category, e.getMessage());
         }
 
@@ -607,7 +607,7 @@ public class BiomeCategorizationStrategy implements IBiomeCategorizationStrategy
         if (dimensionId == null) {
             return false;
         }
-        String id = dimensionId.toLowerCase(Locale.ROOT).trim();
+        String id = AsciiText.lower(dimensionId).trim();
         int colon = id.lastIndexOf(':');
         String path = colon >= 0 ? id.substring(colon + 1) : id;
         return "the_end".equals(path);
@@ -632,12 +632,12 @@ public class BiomeCategorizationStrategy implements IBiomeCategorizationStrategy
         Set<String> shared = new HashSet<>();
         for (String tag : sharedWith) {
             if (tag != null) {
-                shared.add(tag.toLowerCase(Locale.ROOT));
+                shared.add(AsciiText.lower(tag));
             }
         }
         List<String> distinctive = new ArrayList<>();
         for (String tag : tags) {
-            if (tag != null && !shared.contains(tag.toLowerCase(Locale.ROOT))) {
+            if (tag != null && !shared.contains(AsciiText.lower(tag))) {
                 distinctive.add(tag);
             }
         }
@@ -652,7 +652,7 @@ public class BiomeCategorizationStrategy implements IBiomeCategorizationStrategy
 
         for (String biomeTag : biomeTags) {
             for (String categoryTag : categoryTags) {
-                if (biomeTag.equalsIgnoreCase(categoryTag)) {
+                if (AsciiText.equalsIgnoreCase(biomeTag, categoryTag)) {
                     matched.add(biomeTag);
                     break;
                 }
@@ -673,8 +673,8 @@ public class BiomeCategorizationStrategy implements IBiomeCategorizationStrategy
             if (logDecisions) {
                 LOGGER.info("Biome categorization: {}", result.getSummary());
             }
-        } catch (Exception e) {
-            // Ignore logging configuration errors
+        } catch (RuntimeException e) {
+            LOGGER.warn("Could not read biome categorization log setting: {}", e.getMessage());
         }
     }
 

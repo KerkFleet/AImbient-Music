@@ -222,10 +222,12 @@ public final class PipelineResult<T> {
 
     @Override
     public boolean equals(Object obj) {
-        if (this == obj)
+        if (this == obj) {
             return true;
-        if (obj == null || getClass() != obj.getClass())
+        }
+        if (obj == null || getClass() != obj.getClass()) {
             return false;
+        }
 
         PipelineResult<?> that = (PipelineResult<?>) obj;
         return type == that.type &&

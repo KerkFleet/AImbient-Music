@@ -38,8 +38,16 @@ class HysteresisDebounceStrategyTest {
 
     private HysteresisDebounceStrategy strategy;
 
+    HysteresisDebounceStrategyTest() {
+        initialize();
+    }
+
     @BeforeEach
     void setUp() {
+        initialize();
+    }
+
+    private void initialize() {
         MockitoAnnotations.openMocks(this);
 
         // Set up default configuration values
