@@ -85,9 +85,10 @@ AImbient-music/
 
 5. **Build and test**:
    ```bash
+   ./gradlew test check
    ./gradlew build
-   ./gradlew runClient  # Test in Minecraft
    ```
+   Cloud workers never run `./gradlew runClient`. Headless Linux sandboxes have no GPU or audio. In-game checks belong to AImbient QA & Release in the desktop sandbox.
 
 6. **Commit, push, and open a ready PR targeting `master`**:
    ```bash
@@ -197,11 +198,19 @@ void shouldPlayTrackWithFadeIn() {
 | `checkStrategyLayer` | Validate Strategy Layer |
 | `checkConfigurationLayer` | Validate Configuration Layer |
 | `validateEventFlow` | Validate event flow compliance |
-| `runClient` | Launch Minecraft client |
-| `runServer` | Launch Minecraft server |
+| `runClient` | Launch Minecraft client. Desktop sandbox / QA only; cloud workers must not run this |
+| `runServer` | Launch Minecraft server. Desktop sandbox / QA only; cloud workers must not run this |
 | `runData` | Generate data files |
 | `genEclipseRuns` | Generate Eclipse run configs |
 | `genIntellijRuns` | Generate IntelliJ run configs |
+
+### Forge 1.20.1 packaging
+
+- Pin to Forge 1.20.1 and the mapping channel/version in `gradle.properties`
+- Bundle any new runtime dependency with jarJar or shading
+- Verify the dependency is present in the built jar, not only in unit tests
+- Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens
+- Keep mod-to-`AImbient-Music-Backend` API contract changes backward-compatible or coordinated across both repos
 
 ### Code Quality Tools
 

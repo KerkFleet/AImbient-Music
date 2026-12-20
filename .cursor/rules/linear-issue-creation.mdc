@@ -33,6 +33,10 @@ Use a checklist. Each item is observable and merge-gated:
 - `v*` tags require Shelby's explicit OK
 - Never spend real AI music generation credits in CI or development
 - This repository is public: keep secrets, hostnames, webhook URLs, and personal emails out of issue text that will be copied into PRs or commits
+- Cloud workers never run `./gradlew runClient`; in-game checks belong to AImbient QA & Release in the desktop sandbox
+- Do not require Mixins unless the spec explicitly approves them
+- Keep mod-to-`AImbient-Music-Backend` API contract changes backward-compatible or coordinated across both repos
+- Never ask workers to commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens
 
 ## After creation
 
