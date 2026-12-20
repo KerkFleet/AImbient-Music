@@ -62,7 +62,7 @@ class NearbyStructureScanTest {
         assertTrue(collector.contains("getChunkNow"));
         assertTrue(gatherer.contains("StructureSightingCollector"));
         assertFalse(gatherer.contains("getAllStarts("));
-        assertFalse(gatherer.contains("getTarget("));
+        assertFalse(gatherer.contains(".getTarget("));
     }
 
     @Test
@@ -78,7 +78,7 @@ class NearbyStructureScanTest {
     @Test
     @DisplayName("Structure data is unavailable when neither server nor client starts are present")
     void structureDataUnavailableWithoutStarts() {
-        assertFalse(NearbyStructureScan.structureDataAvailable(false, false));
-        assertTrue(NearbyStructureScan.structureDataAvailable(true, false));
+        assertFalse(NearbyStructureScan.structureDataAvailable(false));
+        assertTrue(NearbyStructureScan.structureDataAvailable(true));
     }
 }

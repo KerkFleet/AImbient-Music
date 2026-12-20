@@ -72,15 +72,12 @@ public final class NearbyStructureScan {
 
     /**
      * Client structure starts are not a correctness source. Data is available
-     * only when an integrated server level can be read, or when a probed
-     * client chunk actually exposed a start.
+     * only when an integrated server level can be read.
      *
      * @param integratedServerLevel true when a single-player server level is readable
-     * @param clientChunkExposedStart true when a client chunk reported a start
      * @return true when structure sightings may be trusted
      */
-    public static boolean structureDataAvailable(
-            boolean integratedServerLevel, boolean clientChunkExposedStart) {
-        return integratedServerLevel || clientChunkExposedStart;
+    public static boolean structureDataAvailable(boolean integratedServerLevel) {
+        return integratedServerLevel;
     }
 }

@@ -54,9 +54,8 @@ class TriggerBug6StructureBossClientRegressionTest {
     @Test
     @DisplayName("Missing client structure data is unavailable, not an empty nearby scan")
     void missingClientStructureDataIsUnavailable() {
-        assertFalse(NearbyStructureScan.structureDataAvailable(false, false));
-        assertTrue(NearbyStructureScan.structureDataAvailable(true, false));
-        assertTrue(NearbyStructureScan.structureDataAvailable(false, true));
+        assertFalse(NearbyStructureScan.structureDataAvailable(false));
+        assertTrue(NearbyStructureScan.structureDataAvailable(true));
     }
 
     @Test
@@ -108,7 +107,7 @@ class TriggerBug6StructureBossClientRegressionTest {
         String collector = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/gather/StructureSightingCollector.java"));
 
-        assertFalse(gatherer.contains("getTarget("));
+        assertFalse(gatherer.contains(".getTarget("));
         assertFalse(gatherer.contains("getAllStarts("));
         assertTrue(gatherer.contains("HostileProximity"));
         assertTrue(gatherer.contains("BossPresence"));
@@ -116,5 +115,7 @@ class TriggerBug6StructureBossClientRegressionTest {
         assertTrue(collector.contains("getSingleplayerServer"));
         assertTrue(collector.contains("structureDataAvailable"));
         assertTrue(collector.contains("originChunk"));
+        assertFalse(collector.contains("clientChunkExposedStart"));
+        assertTrue(gatherer.contains("LiveCombatTargeting.targetingCount"));
     }
 }

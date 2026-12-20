@@ -14,6 +14,7 @@ import com.kerkfleet.aimbientmusic.client.gather.BossBarVisibility;
 import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
 import com.kerkfleet.aimbientmusic.client.gather.EntityTickTimes;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
+import com.kerkfleet.aimbientmusic.client.gather.LiveCombatTargeting;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
 import com.kerkfleet.aimbientmusic.client.gather.StructureSightingCollector;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
@@ -439,8 +440,9 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 double nearestHostileDistance = Double.isInfinite(proximity.nearestDistance())
                         ? -1
                         : proximity.nearestDistance();
-                // Targeting AI is not synced reliably to the client. Combat uses proximity.
-                int targetingCount = 0;
+                // Live CombatDetectionStrategy still reads targeting count until AIM-17.
+                // Client targeting AI is not reliable, so nearby hostiles feed that field.
+                int targetingCount = LiveCombatTargeting.targetingCount(proximity.count());
                 return new MobData(proximity.count(), passiveCount, targetingCount,
                         bossEntities, nearestHostileDistance);
 

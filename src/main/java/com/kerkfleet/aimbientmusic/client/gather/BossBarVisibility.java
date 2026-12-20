@@ -13,8 +13,9 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 
 /**
  * Reads whether the client boss overlay currently shows a bar.
- * {@code BossHealthOverlay.events} is not public in 1.20.1, so this probe
- * uses the mapped field and treats a missing overlay as no bar.
+ * The overlay map field is not public, and the production jar is
+ * reobfuscated, so this probe finds the map by type instead of by the
+ * official field name.
  */
 @OnlyIn(Dist.CLIENT)
 public final class BossBarVisibility {
@@ -35,18 +36,40 @@ public final class BossBarVisibility {
             return false;
         }
         try {
-            BossHealthOverlay overlay = minecraft.gui.getBossOverlay();
-            Field eventsField = BossHealthOverlay.class.getDeclaredField("events");
-            if (!eventsField.trySetAccessible()) {
-                return false;
-            }
-            Object events = eventsField.get(overlay);
-            if (events instanceof Map<?, ?> map) {
-                return !map.isEmpty();
+            return overlayHasVisibleBar(minecraft.gui.getBossOverlay());
+        } catch (RuntimeException failure) {
+            LOGGER.debug("Could not read boss overlay: {}", failure.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Returns true when the overlay object holds a non-empty map of bars.
+     * Field lookup uses the map type so reobfuscation cannot break the probe.
+     *
+     * @param overlay boss overlay or a test double
+     * @return true when a bar map is present and non-empty
+     */
+    static boolean overlayHasVisibleBar(Object overlay) {
+        if (overlay == null) {
+            return false;
+        }
+        try {
+            for (Field field : overlay.getClass().getDeclaredFields()) {
+                if (!Map.class.isAssignableFrom(field.getType())) {
+                    continue;
+                }
+                if (!field.trySetAccessible()) {
+                    continue;
+                }
+                Object value = field.get(overlay);
+                if (value instanceof Map<?, ?> map) {
+                    return !map.isEmpty();
+                }
             }
             return false;
         } catch (ReflectiveOperationException | RuntimeException failure) {
-            LOGGER.debug("Could not read boss overlay: {}", failure.getMessage());
+            LOGGER.debug("Could not read boss overlay bars: {}", failure.getMessage());
             return false;
         }
     }

@@ -25,7 +25,7 @@ import net.minecraftforge.api.distmarker.OnlyIn;
  *
  * ClientLevel structure starts are not reliable, especially on vanilla
  * multiplayer. Single-player reads the integrated server level. When no
- * trustworthy structure data is present, the scan reports unavailable so
+ * integrated server level is present, the scan reports empty sightings so
  * structure triggers can disable instead of firing falsely.
  */
 @OnlyIn(Dist.CLIENT)
@@ -53,6 +53,15 @@ public final class StructureSightingCollector {
     }
 
     /**
+     * Empty result used when structure data cannot be trusted.
+     *
+     * @return unavailable scan
+     */
+    public static ScanResult unavailable() {
+        return new ScanResult(List.of(), false);
+    }
+
+    /**
      * Scans already-loaded chunks around the player.
      *
      * @param minecraft  client instance
@@ -61,66 +70,27 @@ public final class StructureSightingCollector {
      * @return sightings and availability
      */
     public static ScanResult scan(Minecraft minecraft, Level clientLevel, BlockPos playerPos) {
-        if (clientLevel == null || playerPos == null) {
-            return new ScanResult(List.of(), false);
+        if (minecraft == null || clientLevel == null || playerPos == null) {
+            return unavailable();
         }
         try {
-            Level dataLevel = structureDataLevel(minecraft, clientLevel, playerPos);
-            if (dataLevel == null) {
-                return new ScanResult(List.of(), false);
+            ServerLevel serverLevel = integratedServerLevel(minecraft, clientLevel);
+            if (!NearbyStructureScan.structureDataAvailable(serverLevel != null)) {
+                return unavailable();
             }
-            return new ScanResult(collect(dataLevel, playerPos), true);
+            return new ScanResult(collect(serverLevel, playerPos), true);
         } catch (RuntimeException failure) {
             LOGGER.debug("Could not scan structures: {}", failure.getMessage());
-            return new ScanResult(List.of(), false);
+            return unavailable();
         }
-    }
-
-    private static Level structureDataLevel(Minecraft minecraft, Level clientLevel, BlockPos playerPos) {
-        ServerLevel serverLevel = integratedServerLevel(minecraft, clientLevel);
-        boolean clientExposed = serverLevel == null && clientChunkExposedStart(clientLevel, playerPos);
-        if (!NearbyStructureScan.structureDataAvailable(serverLevel != null, clientExposed)) {
-            return null;
-        }
-        return serverLevel != null ? serverLevel : clientLevel;
     }
 
     private static ServerLevel integratedServerLevel(Minecraft minecraft, Level clientLevel) {
-        if (minecraft == null || clientLevel == null) {
-            return null;
-        }
         var server = minecraft.getSingleplayerServer();
         if (server == null) {
             return null;
         }
         return server.getLevel(clientLevel.dimension());
-    }
-
-    private static boolean clientChunkExposedStart(Level clientLevel, BlockPos playerPos) {
-        int originChunkX = playerPos.getX() >> 4;
-        int originChunkZ = playerPos.getZ() >> 4;
-        int radius = NearbyStructureScan.CHUNK_RADIUS;
-        for (int dx = -radius; dx <= radius; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                if (chunkHasStart(clientLevel, originChunkX + dx, originChunkZ + dz)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean chunkHasStart(Level level, int chunkX, int chunkZ) {
-        ChunkAccess chunk = loadedChunk(level, chunkX, chunkZ);
-        if (chunk == null) {
-            return false;
-        }
-        for (StructureStart start : chunk.getAllStarts().values()) {
-            if (start != null && start.isValid()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static List<NearbyStructureScan.Sighting> collect(Level level, BlockPos playerPos) {
