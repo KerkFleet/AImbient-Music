@@ -117,7 +117,8 @@ public final class FreePackTrackCache {
     /**
      * Downloads {@code entry} through the remote transport into this cache.
      *
-     * Failed SHA-256 or download marks the entry unplayable for the session.
+     * HTTP starts on the remote executor so the caller thread never sends the
+     * request. Failed SHA-256 or download marks the entry unplayable for the session.
      *
      * @param entry     catalog entry
      * @param transport AIM-21 HTTP transport
@@ -154,6 +155,23 @@ public final class FreePackTrackCache {
             return raced;
         }
         String expected = entry.sha256() == null || entry.sha256().isBlank() ? null : entry.sha256();
+        try {
+            transport.execute(() -> startDownload(entry, transport, destination, expected, created));
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not dispatch free-pack download for {}: {}", entry.trackId(), ex.getMessage());
+            markUnplayable(entry.trackId());
+            created.complete(Optional.empty());
+            inFlight.remove(entry.trackId(), created);
+        }
+        return created;
+    }
+
+    private void startDownload(
+            CatalogTrackV1 entry,
+            RemoteHttpTransport transport,
+            Path destination,
+            String expected,
+            CompletableFuture<Optional<LibraryTrack>> created) {
         transport.download(RemoteRequest.audio(URI.create(entry.url()), expected), destination)
                 .whenComplete((result, error) -> {
                     try {
@@ -164,7 +182,6 @@ public final class FreePackTrackCache {
                         inFlight.remove(entry.trackId(), created);
                     }
                 });
-        return created;
     }
 
     /**

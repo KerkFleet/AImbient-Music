@@ -19,6 +19,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
     final List<PlayCall> plays = new ArrayList<>();
     final List<FadeCall> fades = new ArrayList<>();
     final List<Boolean> duckedHistory = new ArrayList<>();
+    final List<Boolean> pausedHistory = new ArrayList<>();
     boolean looping;
     boolean ducked;
     boolean paused;
@@ -49,6 +50,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
     @Override
     public void setPaused(boolean paused) {
         this.paused = paused;
+        pausedHistory.add(paused);
     }
 
     @Override
