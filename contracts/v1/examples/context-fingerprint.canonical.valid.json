@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "dimension": "minecraft:overworld",
+  "biome": "minecraft:cherry_grove",
+  "biome_tags": ["minecraft:is_overworld", "aimbientmusic:forest"],
+  "underground": false,
+  "time_of_day": "dusk",
+  "weather": "clear",
+  "activity": "exploring",
+  "in_combat": false,
+  "boss": false,
+  "structure_id": null
+}

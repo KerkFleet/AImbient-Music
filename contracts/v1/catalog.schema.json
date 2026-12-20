@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.invalid/contracts/v1/catalog.schema.json",
+  "title": "Catalog v1",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema_version", "catalog_version", "generated_at", "tracks"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "catalog_version": { "type": "string" },
+    "generated_at": { "type": "string" },
+    "tracks": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/track" }
+    }
+  },
+  "definitions": {
+    "fingerprint": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["schema_version"],
+      "properties": {
+        "schema_version": { "type": "integer", "const": 1 }
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["track_id", "url", "fingerprint"],
+      "properties": {
+        "track_id": { "type": "string" },
+        "tier": { "type": "string" },
+        "url": { "type": "string" },
+        "sha256": { "type": "string" },
+        "duration_sec": { "type": "number" },
+        "length_bucket": { "type": "string" },
+        "loopable": { "type": "boolean" },
+        "fingerprint": { "$ref": "#/definitions/fingerprint" },
+        "license_source": { "type": "string" }
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.invalid/contracts/v1/account-status.schema.json",
+  "title": "Account status v1",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema_version",
+    "tier",
+    "generation_allowed",
+    "credits_remaining",
+    "catalog_url"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "tier": { "type": "string" },
+    "generation_allowed": { "type": "boolean" },
+    "credits_remaining": { "type": ["integer", "null"] },
+    "catalog_url": { "type": ["string", "null"] }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "catalog_version": "2026-12-20.skip",
+  "generated_at": "2026-12-20T00:00:00Z",
+  "tracks": [
+    {
+      "tier": "free_pack",
+      "url": "https://cdn.example.invalid/free-pack/missing-id.ogg",
+      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "duration_sec": 50.0,
+      "length_bucket": "SHORT",
+      "loopable": false,
+      "fingerprint": {
+        "schema_version": 1,
+        "dimension": "",
+        "biome": "",
+        "biome_tags": [],
+        "underground": false,
+        "time_of_day": "",
+        "weather": "",
+        "activity": "",
+        "in_combat": false,
+        "boss": false,
+        "structure_id": null
+      },
+      "license_source": "aimbient-generated"
+    },
+    {
+      "track_id": "bad-url",
+      "tier": "free_pack",
+      "url": "http://cdn.example.invalid/free-pack/bad-url.ogg",
+      "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "duration_sec": 50.0,
+      "length_bucket": "SHORT",
+      "loopable": false,
+      "fingerprint": {
+        "schema_version": 1,
+        "dimension": "",
+        "biome": "",
+        "biome_tags": [],
+        "underground": false,
+        "time_of_day": "",
+        "weather": "",
+        "activity": "",
+        "in_combat": false,
+        "boss": false,
+        "structure_id": null
+      },
+      "license_source": "aimbient-generated"
+    },
+    {
+      "track_id": "free-0003",
+      "tier": "free_pack",
+      "url": "https://cdn.example.invalid/free-pack/free-0003.ogg",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "duration_sec": 55.0,
+      "length_bucket": "SHORT",
+      "loopable": false,
+      "fingerprint": {
+        "schema_version": 1,
+        "dimension": "minecraft:overworld",
+        "biome": "",
+        "biome_tags": [],
+        "underground": false,
+        "time_of_day": "night",
+        "weather": "rain",
+        "activity": "exploring",
+        "in_combat": false,
+        "boss": false,
+        "structure_id": null
+      },
+      "license_source": "aimbient-generated"
+    }
+  ]
+}

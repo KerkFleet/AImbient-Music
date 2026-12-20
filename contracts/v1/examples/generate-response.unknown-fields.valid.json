@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "track_id": "gen-abc123",
+  "download_url": "https://cdn.example.invalid/generated/gen-abc123.ogg",
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "duration_sec": 58.2,
+  "length_bucket": "SHORT",
+  "loopable": true,
+  "fingerprint": {
+    "schema_version": 1,
+    "dimension": "minecraft:overworld",
+    "biome": "minecraft:cherry_grove",
+    "biome_tags": ["minecraft:is_overworld", "aimbientmusic:forest"],
+    "underground": false,
+    "time_of_day": "dusk",
+    "weather": "clear",
+    "activity": "exploring",
+    "in_combat": false,
+    "boss": false,
+    "structure_id": null
+  },
+  "credits_remaining": 41,
+  "provider": "ignored"
+}

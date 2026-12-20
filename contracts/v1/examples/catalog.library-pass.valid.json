@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "catalog_version": "2026-12-20.pass",
+  "generated_at": "2026-12-20T00:00:00Z",
+  "tracks": [
+    {
+      "track_id": "pass-0001",
+      "tier": "library_pass",
+      "url": "https://cdn.example.invalid/library-pass/pass-0001.ogg",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "duration_sec": 58.2,
+      "length_bucket": "SHORT",
+      "loopable": true,
+      "fingerprint": {
+        "schema_version": 1,
+        "dimension": "minecraft:overworld",
+        "biome": "minecraft:plains",
+        "biome_tags": ["minecraft:is_overworld"],
+        "underground": false,
+        "time_of_day": "day",
+        "weather": "clear",
+        "activity": "exploring",
+        "in_combat": true,
+        "boss": false,
+        "structure_id": "minecraft:village"
+      },
+      "license_source": "aimbient-generated"
+    }
+  ]
+}

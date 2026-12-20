@@ -1,0 +1,23 @@
+{
+  "schema_version": 2,
+  "track_id": "gen-abc123",
+  "download_url": "https://cdn.example.invalid/generated/gen-abc123.ogg",
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "duration_sec": 58.2,
+  "length_bucket": "SHORT",
+  "loopable": true,
+  "fingerprint": {
+    "schema_version": 1,
+    "dimension": "",
+    "biome": "",
+    "biome_tags": [],
+    "underground": false,
+    "time_of_day": "",
+    "weather": "",
+    "activity": "",
+    "in_combat": false,
+    "boss": false,
+    "structure_id": null
+  },
+  "credits_remaining": 41
+}

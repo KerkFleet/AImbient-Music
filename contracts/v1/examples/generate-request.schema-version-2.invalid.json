@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "fingerprint": {
+    "schema_version": 1,
+    "dimension": "",
+    "biome": "",
+    "biome_tags": [],
+    "underground": false,
+    "time_of_day": "",
+    "weather": "",
+    "activity": "",
+    "in_combat": false,
+    "boss": false,
+    "structure_id": null
+  },
+  "length_bucket": "SHORT",
+  "loopable": false
+}
