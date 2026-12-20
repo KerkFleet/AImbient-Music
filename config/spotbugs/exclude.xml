@@ -112,6 +112,7 @@
         <Or>
             <Class name="com.kerkfleet.aimbientmusic.configuration.CredentialsFileTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClientTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.FreePackTrackCacheTest"/>
         </Or>
         <Bug pattern="OVERLY_PERMISSIVE_FILE_PERMISSION"/>
     </Match>
@@ -126,6 +127,10 @@
             <Class name="com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClientTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.catalog.CatalogParseTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.catalog.CatalogHttpFixture"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.CacheHttpFixture"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.FreePackTrackCacheTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.SessionTrackCacheTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.CatalogTierRoutingTest"/>
         </Or>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>
