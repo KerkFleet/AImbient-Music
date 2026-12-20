@@ -28,3 +28,7 @@
 - [ ] PR targets `master` and is ready for review (not draft)
 - [ ] `AGENTS.md` / `.cursor/rules/*` changed only if this work asked, and that change is called out
 - [ ] No secrets, hostnames, or personal emails in this PR
+- [ ] Maintainer references use `KerkFleet`; no personal names in public files, commits, PRs, or branch names
+- [ ] No Co-authored-by trailers or AI-agent attribution in commits or the PR body when that text is controllable
+- [ ] No private service internals, infrastructure, pricing, billing, or server prompt text; client docs may say remote API or hosted service
+- [ ] No tracker IDs or internal links in public files, commits, or the PR title and body; branch names use `feat/`, `fix/`, or `chore/`

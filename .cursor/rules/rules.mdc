@@ -18,6 +18,10 @@ These rules are mandatory for this Minecraft 1.20.1 Forge mod.
 4. **No Mixins unless explicitly approved in the spec.** Default to Forge events and public hooks for modpack compatibility.
 5. **Forge 1.20.1 APIs and jar packaging only.** Pin strictly to Forge 1.20.1 and the repo mappings. Bundle any new runtime dependency with jarJar or shading and verify it in the built jar, not only in unit tests.
 6. **Public-repo and contract hygiene.** `KerkFleet/AImbient-Music` is public. Never commit `run/`, `.class` files, large raw audio assets, or private service URLs or tokens. Keep client HTTP contract changes backward-compatible. Client docs may describe a remote API or hosted service.
+   - Use `KerkFleet` where a maintainer name is needed. Do not put a personal name in public files, commits, PRs, or branch names.
+   - Do not put Co-authored-by trailers or AI-agent attribution in commits or PR bodies when you control that text.
+   - Do not describe private service internals, infrastructure, pricing, billing, or server prompt text. Client docs may say remote API or hosted service.
+   - Do not put tracker IDs or internal links in public files, commits, or PR titles and bodies. Use `feat/`, `fix/`, or `chore/` branch names and plain PR titles.
 
 ## Core Development Principles
 

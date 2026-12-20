@@ -98,6 +98,13 @@ AImbient-music/
    ```
    Use a plain, human-readable PR title and body. Open the PR ready for review.
 
+### Public repository hygiene
+
+- Use `KerkFleet` where a maintainer name is needed. Do not put a personal name in public files, commits, PRs, or branch names.
+- Do not put Co-authored-by trailers or AI-agent attribution in commits or PR bodies when you control that text.
+- Do not describe private service internals, infrastructure, pricing, billing, or server prompt text. Client docs may say remote API or hosted service.
+- Do not put tracker IDs or internal links in public files, commits, or PR titles and bodies. Use `feat/`, `fix/`, or `chore/` branch names and plain PR titles.
+
 ## 🏛️ Architecture Overview
 
 See `docs/ARCHITECTURE.md` for the authoritative specification.

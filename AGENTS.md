@@ -25,4 +25,8 @@
 - Change `AGENTS.md` or `.cursor/rules/*` only when the requested work explicitly asks for it, and call that change out in the PR body.
 - Java shortcut bans: no `@SuppressWarnings` hiding bugs, no disabling checkstyle, no `@Disabled` or commented-out tests, and no empty `catch` blocks.
 - This repository is public. Keep secrets, hostnames, and personal emails out of repo docs, rules, PR bodies, and commits.
+- Use `KerkFleet` where a maintainer name is needed. Do not put a personal name in public files, commits, PRs, or branch names.
+- Do not put Co-authored-by trailers or AI-agent attribution in commits or PR bodies when you control that text.
+- Do not describe private service internals, infrastructure, pricing, billing, or server prompt text. Client docs may say remote API or hosted service.
+- Do not put tracker IDs or internal links in public files, commits, or PR titles and bodies. Use `feat/`, `fix/`, or `chore/` branch names and plain PR titles.
 - Never commit `run/`, `.class` files, large raw audio assets, or private service URLs or tokens. Keep client HTTP contract changes backward-compatible. Client docs may describe a remote API or hosted service.
