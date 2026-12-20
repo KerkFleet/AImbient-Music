@@ -21,7 +21,7 @@ import com.kerkfleet.aimbientmusic.foundation.gamestate.IGameState;
 import com.kerkfleet.aimbientmusic.strategy.context.CombatDetectionStrategy;
 
 /**
- * Live combat music still reads {@code mobsTargetingPlayer} until AIM-17.
+ * Live combat music still reads {@code mobsTargetingPlayer} until this path is replaced.
  * The gatherer must keep that field populated from client-safe hostiles.
  */
 class LiveCombatTargetingRegressionTest {

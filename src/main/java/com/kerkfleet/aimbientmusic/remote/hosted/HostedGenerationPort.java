@@ -64,7 +64,7 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
     /**
      * Production port using monotonic time and UTC wall clock.
      *
-     * @param transport     AIM-21 HTTP transport
+     * @param transport     HTTP transport
      * @param serverUrl     hosted API base URL
      * @param token         hosted account token, or blank
      * @param tracksDirectory {@code tracks/} directory
@@ -82,7 +82,7 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
     /**
      * Testable port with injected clocks.
      *
-     * @param transport       AIM-21 HTTP transport
+     * @param transport       HTTP transport
      * @param serverUrl       hosted API base URL
      * @param token           hosted account token, or blank
      * @param tracksDirectory {@code tracks/} directory

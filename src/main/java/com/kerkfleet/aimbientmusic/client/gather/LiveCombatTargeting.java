@@ -3,7 +3,7 @@ package com.kerkfleet.aimbientmusic.client.gather;
 /**
  * Live-pipeline combat count for {@code CombatDetectionStrategy}.
  * Client targeting AI is not reliable, so the still-wired strategy reads
- * nearby hostile count until AIM-17 replaces this path.
+ * nearby hostile count until this path is replaced.
  */
 public final class LiveCombatTargeting {
 

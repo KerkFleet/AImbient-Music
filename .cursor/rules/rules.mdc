@@ -12,12 +12,16 @@ This is a Minecraft 1.20.1 Forge mod that replaces vanilla music with AI-generat
 
 These rules are mandatory for this Minecraft 1.20.1 Forge mod.
 
-1. **No `./gradlew runClient` in cloud workers.** Cloud sandboxes are headless Linux. Cloud workers run `./gradlew test check` and `./gradlew build` only. In-game checks belong to AImbient QA & Release in the desktop sandbox.
+1. **No `./gradlew runClient` on headless Linux.** Automated verification uses `./gradlew test check` and `./gradlew build`. In-game checks need a desktop Minecraft client.
 2. **Never block the Minecraft tick or render thread.** Keep HTTP calls, disk I/O, and audio decoding off `ClientTickEvent` and game threads.
 3. **Client-only safety (`Dist.CLIENT`).** Gate `net.minecraft.client.*` and audio classes so dropping the mod jar on a dedicated server does not crash on boot.
 4. **No Mixins unless explicitly approved in the spec.** Default to Forge events and public hooks for modpack compatibility.
 5. **Forge 1.20.1 APIs and jar packaging only.** Pin strictly to Forge 1.20.1 and the repo mappings. Bundle any new runtime dependency with jarJar or shading and verify it in the built jar, not only in unit tests.
-6. **Public-repo and contract hygiene.** `KerkFleet/AImbient-Music` is public. Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens. Keep mod-to-`AImbient-Music-Backend` API contract changes backward-compatible or coordinated across both repos.
+6. **Public-repo and contract hygiene.** `KerkFleet/AImbient-Music` is public. Never commit `run/`, `.class` files, large raw audio assets, or private service URLs or tokens. Keep client HTTP contract changes backward-compatible. Client docs may describe a remote API or hosted service.
+   - Use `KerkFleet` where a maintainer name is needed. Do not put a personal name in public files, commits, PRs, or branch names.
+   - Do not put Co-authored-by trailers or AI-agent attribution in commits or PR bodies when you control that text.
+   - Do not describe private service internals, infrastructure, pricing, billing, or server prompt text. Client docs may say remote API or hosted service.
+   - Do not put tracker IDs or internal links in public files, commits, or PR titles and bodies. Use `feat/`, `fix/`, or `chore/` branch names and plain PR titles.
 
 ## Core Development Principles
 
@@ -260,7 +264,7 @@ public CompletableFuture<Void> loadAudioTrackAsync(String trackPath) {
 
 ### Version Control & Release Management
 - **Semantic Versioning**: MAJOR.MINOR.PATCH with clear version semantics
-- **Branches**: PRs target `master`. There is no staging branch. Use the Linear issue branch name
+- **Branches**: PRs target `master`. There is no staging branch. Use `feat/<short-slug>`, `fix/<short-slug>`, or `chore/<short-slug>`
 - **Atomic Commits**: Each commit should represent a single logical change
 - **Conventional Commits**: Use standardized commit message format
 - **Release Notes**: Provide detailed release notes with migration guides
@@ -296,7 +300,7 @@ public static ResourceLocation modLoc(String path) {
 ## Distribution
 - Build universal JARs (client + server compatible)
 - Gate client-only and audio classes with `Dist.CLIENT` so a dedicated server boot does not crash if the jar is installed there
-- Cloud workers verify with `./gradlew test check` and `./gradlew build`. Dedicated-server and in-game checks belong to AImbient QA & Release in the desktop sandbox
+- Automated verification uses `./gradlew test check` and `./gradlew build`. Dedicated-server and in-game checks need a machine that can run Minecraft
 - Provide clear installation instructions
 - Include mod compatibility information
 
@@ -304,9 +308,9 @@ public static ResourceLocation modLoc(String path) {
 1. Always test changes in development environment
 2. Use proper IDE setup (IntelliJ IDEA or Eclipse with Forge MDK)
 3. Run `./gradlew test check` and `./gradlew build` before commits
-4. Cloud workers do not run `./gradlew runClient`. In-game checks belong to AImbient QA & Release in the desktop sandbox
+4. Do not run `./gradlew runClient` on headless Linux. In-game checks need a desktop Minecraft client
 5. Validate mod.toml metadata accuracy
-6. Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens
+6. Never commit `run/`, `.class` files, large raw audio assets, or private service URLs or tokens
 
 ## Debugging Guidelines
 - Use Minecraft's built-in debug features

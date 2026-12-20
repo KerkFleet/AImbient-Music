@@ -48,7 +48,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 /**
- * AIM-25 sandbox QA regression: session start must not reload YAML or hammer
+ * Regression: session start must not reload YAML or hammer
  * hosted account/catalog endpoints, and remote HTTP must stay off the caller.
  */
 class SessionRemoteRefreshRegressionTest {

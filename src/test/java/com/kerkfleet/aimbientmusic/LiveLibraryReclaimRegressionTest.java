@@ -37,7 +37,7 @@ import com.kerkfleet.aimbientmusic.domain.models.PlaybackSnapshot;
 import com.kerkfleet.aimbientmusic.library.SyntheticOgg;
 
 /**
- * AIM-28 sandbox QA regression: empty-tracks fallback must re-claim when files
+ * Regression: empty-tracks fallback must re-claim when files
  * appear, and status, vanilla ownership, and the hand-back log must agree.
  */
 class LiveLibraryReclaimRegressionTest {

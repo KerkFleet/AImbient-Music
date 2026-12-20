@@ -21,7 +21,7 @@ import com.kerkfleet.aimbientmusic.remote.catalog.CatalogCacheStore.CachedCatalo
 /**
  * Fetches the static Free Music Pack catalog and keeps the last good metadata.
  *
- * Refresh runs on the AIM-21 transport. A stored ETag is sent as
+ * Refresh runs on the shared HTTP transport. A stored ETag is sent as
  * {@code If-None-Match}. Successful refreshes are limited to once per 24 h of
  * monotonic elapsed time. HTTP and disk I/O stay off the caller thread.
  */
@@ -44,7 +44,7 @@ public final class FreePackCatalogClient {
     /**
      * Production client using {@link System#nanoTime()} and UTC wall time.
      *
-     * @param transport AIM-21 HTTP transport
+     * @param transport HTTP transport
      * @param cacheFile {@code config/aimbient-music/cache/free-pack-catalog.json}
      */
     public FreePackCatalogClient(RemoteHttpTransport transport, Path cacheFile) {
@@ -54,7 +54,7 @@ public final class FreePackCatalogClient {
     /**
      * Testable client with injected clocks.
      *
-     * @param transport AIM-21 HTTP transport
+     * @param transport HTTP transport
      * @param cacheFile catalog metadata path
      * @param nanoTime  monotonic nanosecond clock
      * @param wallClock wall clock used only to restore the 24 h window after restart

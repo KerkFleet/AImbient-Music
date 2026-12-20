@@ -51,7 +51,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     /**
      * Production port.
      *
-     * @param transport       AIM-21 HTTP transport
+     * @param transport       HTTP transport
      * @param stabilityBase   Stability API origin or full text-to-audio URL
      * @param apiKey          player Stability key, or blank
      * @param tracksDirectory {@code tracks/} directory
