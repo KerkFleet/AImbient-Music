@@ -149,6 +149,8 @@
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.GeneratedTrackPersistenceTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityHttpFixture"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPortTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.stability.ByokLlmDirectorTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.stability.LlmHttpFixture"/>
             <Class name="com.kerkfleet.aimbientmusic.LocalOnlyNoNetworkTest"/>
             <Class name="com.kerkfleet.aimbientmusic.LocalOnlyNoNetworkTest$CountingServer"/>
             <Class name="com.kerkfleet.aimbientmusic.OfflineFallbackTest"/>

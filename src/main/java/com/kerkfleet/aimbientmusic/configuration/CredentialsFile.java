@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -35,16 +36,19 @@ public final class CredentialsFile {
             # Keep this file private. Never share it or include it in modpack exports.
             hosted_account_token: ""
             stability_api_key: ""
+            llm_api_key: ""
             """;
 
     private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
 
     private final String hostedAccountToken;
     private final String stabilityApiKey;
+    private final String llmApiKey;
 
-    private CredentialsFile(String hostedAccountToken, String stabilityApiKey) {
+    private CredentialsFile(String hostedAccountToken, String stabilityApiKey, String llmApiKey) {
         this.hostedAccountToken = hostedAccountToken;
         this.stabilityApiKey = stabilityApiKey;
+        this.llmApiKey = llmApiKey;
     }
 
     /**
@@ -53,7 +57,7 @@ public final class CredentialsFile {
      * @return empty snapshot
      */
     public static CredentialsFile empty() {
-        return new CredentialsFile("", "");
+        return new CredentialsFile("", "", "");
     }
 
     /**
@@ -79,12 +83,20 @@ public final class CredentialsFile {
         return stabilityApiKey;
     }
 
+    public String llmApiKey() {
+        return llmApiKey;
+    }
+
     public boolean hasHostedAccountToken() {
         return !hostedAccountToken.isEmpty();
     }
 
     public boolean hasStabilityApiKey() {
         return !stabilityApiKey.isEmpty();
+    }
+
+    public boolean hasLlmApiKey() {
+        return !llmApiKey.isEmpty();
     }
 
     private static boolean createTemplate(Path file) {
@@ -118,7 +130,10 @@ public final class CredentialsFile {
                 return empty();
             }
             restrictPermissions(file);
-            return new CredentialsFile(readSecret(map, "hosted_account_token"), readSecret(map, "stability_api_key"));
+            return new CredentialsFile(
+                    readSecret(map, "hosted_account_token"),
+                    readSecret(map, "stability_api_key"),
+                    readSecret(map, "llm_api_key"));
         } catch (IOException | RuntimeException failure) {
             LOGGER.warn("Credentials file is unreadable or malformed; treating as empty");
             return empty();
@@ -128,6 +143,9 @@ public final class CredentialsFile {
     private static String readSecret(Map<?, ?> map, String key) {
         Object value = map.get(key);
         if (value == null) {
+            return "";
+        }
+        if (value instanceof Map<?, ?> || value instanceof Collection<?>) {
             return "";
         }
         return value.toString().trim();

@@ -613,6 +613,10 @@ connection:
   free_pack_cache_mb: 250
   # Session-only cache cap for paid Library Pass tracks (MB).
   session_cache_mb: 200
+  # Optional BYOK LLM chat completions URL. Used only when the credentials LLM key is set.
+  llm_base_url: "https://api.openai.com/v1/chat/completions"
+  # Optional BYOK LLM model. Used only when the credentials LLM key is set.
+  llm_model: "gpt-6-luna"
 
 # Local track library. Cached remote/generated tracks are evicted first.
 # Pinned and local (user-provided) tracks are never evicted.

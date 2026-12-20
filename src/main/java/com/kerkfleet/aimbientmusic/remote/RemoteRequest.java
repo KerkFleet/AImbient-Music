@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic.remote;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -20,6 +21,7 @@ public final class RemoteRequest {
     private final int maxBytes;
     private final String expectedSha256;
     private final String ifNoneMatch;
+    private final Duration timeout;
 
     private RemoteRequest(
             URI uri,
@@ -32,7 +34,8 @@ public final class RemoteRequest {
             boolean generationCall,
             int maxBytes,
             String expectedSha256,
-            String ifNoneMatch) {
+            String ifNoneMatch,
+            Duration timeout) {
         this.uri = Objects.requireNonNull(uri, "uri cannot be null");
         this.method = method;
         this.jsonBody = jsonBody;
@@ -44,6 +47,7 @@ public final class RemoteRequest {
         this.maxBytes = maxBytes;
         this.expectedSha256 = expectedSha256;
         this.ifNoneMatch = ifNoneMatch;
+        this.timeout = timeout;
     }
 
     /**
@@ -54,7 +58,8 @@ public final class RemoteRequest {
      * @return request
      */
     public static RemoteRequest get(URI uri, int maxBytes) {
-        return new RemoteRequest(uri, "GET", null, null, null, null, null, false, maxBytes, null, null);
+        return new RemoteRequest(
+                uri, "GET", null, null, null, null, null, false, maxBytes, null, null, null);
     }
 
     /**
@@ -88,7 +93,7 @@ public final class RemoteRequest {
     public static RemoteRequest audio(URI uri, String expectedSha256) {
         return new RemoteRequest(
                 uri, "GET", null, null, null, null, null, false, RemoteLimits.AUDIO_MAX_BYTES,
-                expectedSha256, null);
+                expectedSha256, null, null);
     }
 
     /**
@@ -105,7 +110,7 @@ public final class RemoteRequest {
             URI uri, String jsonBody, String bearerToken, boolean generationCall, int maxBytes) {
         return new RemoteRequest(
                 uri, "POST", jsonBody, null, "application/json", null, bearerToken, generationCall,
-                maxBytes, null, null);
+                maxBytes, null, null, null);
     }
 
     /**
@@ -139,6 +144,7 @@ public final class RemoteRequest {
                 generationCall,
                 maxBytes,
                 null,
+                null,
                 null);
     }
 
@@ -149,7 +155,19 @@ public final class RemoteRequest {
      * @return copy
      */
     public RemoteRequest withBearerToken(String token) {
-        return copy(token, ifNoneMatch);
+        return copy(token, ifNoneMatch, timeout);
+    }
+
+    /**
+     * Copy with a per-request timeout. A null or non-positive value keeps the
+     * transport default for catalog versus generation calls.
+     *
+     * @param timeout request timeout, or null for the transport default
+     * @return copy
+     */
+    public RemoteRequest withTimeout(Duration timeout) {
+        Duration value = timeout == null || timeout.isZero() || timeout.isNegative() ? null : timeout;
+        return copy(bearerToken, ifNoneMatch, value);
     }
 
     /**
@@ -160,7 +178,7 @@ public final class RemoteRequest {
      */
     public RemoteRequest withIfNoneMatch(String etag) {
         String value = etag == null || etag.isBlank() ? null : etag;
-        return copy(bearerToken, value);
+        return copy(bearerToken, value, timeout);
     }
 
     public URI uri() {
@@ -227,12 +245,21 @@ public final class RemoteRequest {
         return ifNoneMatch;
     }
 
+    /**
+     * Per-request timeout, or null when the transport default applies.
+     *
+     * @return timeout override
+     */
+    public Duration timeout() {
+        return timeout;
+    }
+
     @Override
     public String toString() {
         return method + " " + uri;
     }
 
-    private RemoteRequest copy(String token, String etag) {
+    private RemoteRequest copy(String token, String etag, Duration timeoutOverride) {
         return new RemoteRequest(
                 uri,
                 method,
@@ -244,6 +271,7 @@ public final class RemoteRequest {
                 generationCall,
                 maxBytes,
                 expectedSha256,
-                etag);
+                etag,
+                timeoutOverride);
     }
 }

@@ -45,11 +45,14 @@ class CredentialsFileTest {
         String text = Files.readString(file);
         assertTrue(text.contains("hosted_account_token:"));
         assertTrue(text.contains("stability_api_key:"));
+        assertTrue(text.contains("llm_api_key:"));
         assertTrue(text.contains("Keep this file private"));
         assertEquals("", credentials.hostedAccountToken());
         assertEquals("", credentials.stabilityApiKey());
+        assertEquals("", credentials.llmApiKey());
         assertFalse(credentials.hasHostedAccountToken());
         assertFalse(credentials.hasStabilityApiKey());
+        assertFalse(credentials.hasLlmApiKey());
     }
 
     @Test
@@ -58,12 +61,44 @@ class CredentialsFileTest {
         Files.writeString(tempDir.resolve(CredentialsFile.FILE_NAME), """
                 hosted_account_token: "hosted-token-value"
                 stability_api_key: "stability-key-value"
+                llm_api_key: "llm-key-value"
                 """);
 
         CredentialsFile credentials = CredentialsFile.load(tempDir);
 
         assertEquals("hosted-token-value", credentials.hostedAccountToken());
         assertEquals("stability-key-value", credentials.stabilityApiKey());
+        assertEquals("llm-key-value", credentials.llmApiKey());
+        assertTrue(credentials.hasLlmApiKey());
+    }
+
+    @Test
+    @DisplayName("Missing, blank, or unreadable llm_api_key is treated as empty")
+    void missingBlankOrUnreadableLlmKeyIsEmpty() throws IOException {
+        Files.writeString(tempDir.resolve(CredentialsFile.FILE_NAME), """
+                hosted_account_token: ""
+                stability_api_key: "stability-key-value"
+                """);
+        CredentialsFile missing = CredentialsFile.load(tempDir);
+        assertEquals("stability-key-value", missing.stabilityApiKey());
+        assertEquals("", missing.llmApiKey());
+        assertFalse(missing.hasLlmApiKey());
+
+        Files.writeString(tempDir.resolve(CredentialsFile.FILE_NAME), """
+                stability_api_key: "stability-key-value"
+                llm_api_key: "   "
+                """);
+        CredentialsFile blank = CredentialsFile.load(tempDir);
+        assertEquals("", blank.llmApiKey());
+
+        Files.writeString(tempDir.resolve(CredentialsFile.FILE_NAME), """
+                stability_api_key: "stability-key-value"
+                llm_api_key:
+                  nested: unreadable-llm-secret
+                """);
+        CredentialsFile unreadableField = CredentialsFile.load(tempDir);
+        assertEquals("stability-key-value", unreadableField.stabilityApiKey());
+        assertEquals("", unreadableField.llmApiKey());
     }
 
     @Test
@@ -100,6 +135,7 @@ class CredentialsFileTest {
                 CredentialsFile unreadable = CredentialsFile.load(tempDir);
                 assertEquals("", unreadable.hostedAccountToken());
                 assertEquals("", unreadable.stabilityApiKey());
+                assertEquals("", unreadable.llmApiKey());
                 assertEquals(1, logs.warnCount());
                 assertFalse(logs.joined().contains("hidden-token-value"));
                 assertFalse(logs.joined().contains("hidden-key-value"));

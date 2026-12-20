@@ -40,6 +40,7 @@ import com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClient;
 import com.kerkfleet.aimbientmusic.remote.hosted.EffectiveGenerationClamp;
 import com.kerkfleet.aimbientmusic.remote.hosted.HostedAccountSnapshot;
 import com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerationPort;
+import com.kerkfleet.aimbientmusic.remote.llm.LlmDirector;
 import com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort;
 import com.kerkfleet.aimbientmusic.remote.stability.StabilityUris;
 
@@ -246,7 +247,10 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         CredentialsFile nextCredentials = CredentialsFile.load(configDirectory);
         if (next.mode() == connection.mode()
                 && nextCredentials.hostedAccountToken().equals(credentials.hostedAccountToken())
-                && nextCredentials.stabilityApiKey().equals(credentials.stabilityApiKey())) {
+                && nextCredentials.stabilityApiKey().equals(credentials.stabilityApiKey())
+                && nextCredentials.llmApiKey().equals(credentials.llmApiKey())
+                && next.llmBaseUrl().equals(connection.llmBaseUrl())
+                && next.llmModel().equals(connection.llmModel())) {
             connection = next;
             credentials = nextCredentials;
             return;
@@ -302,12 +306,20 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     private GenerationPort wireGeneration() {
         GenerationPort inner;
         if (connection.mode() == ConnectionMode.BYOK_STABILITY) {
+            LlmDirector director = credentials.llmApiKey().isBlank()
+                    ? null
+                    : new LlmDirector(
+                            transport,
+                            connection.llmBaseUrl(),
+                            connection.llmModel(),
+                            credentials.llmApiKey());
             stabilityGeneration = new StabilityGenerationPort(
                     transport,
                     stabilityBase,
                     credentials.stabilityApiKey(),
                     localLibraryTracks(),
-                    localLibrary);
+                    localLibrary,
+                    director);
             inner = stabilityGeneration;
         } else if (connection.serverUrl().isPresent()) {
             hostedGeneration = new HostedGenerationPort(

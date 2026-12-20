@@ -202,7 +202,9 @@ public final class RemoteHttpTransport implements AutoCloseable {
     }
 
     private HttpRequest buildRequest(RemoteRequest request) {
-        Duration timeout = request.generationCall() ? generationTimeout : requestTimeout;
+        Duration timeout = request.timeout() != null
+                ? request.timeout()
+                : (request.generationCall() ? generationTimeout : requestTimeout);
         HttpRequest.Builder builder = HttpRequest.newBuilder(request.uri())
                 .timeout(timeout)
                 .header("Accept-Encoding", "gzip");

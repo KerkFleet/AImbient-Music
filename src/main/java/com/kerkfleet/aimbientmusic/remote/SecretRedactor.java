@@ -49,6 +49,8 @@ public final class SecretRedactor {
         redacted = redactPrefixedValue(redacted, "apikey");
         redacted = redactPrefixedValue(redacted, "hosted_account_token");
         redacted = redactPrefixedValue(redacted, "stability_api_key");
+        redacted = redactPrefixedValue(redacted, "llm_api_key");
+        redacted = redactPrefixedValue(redacted, "llm-api-key");
         redacted = redactPrefixedValue(redacted, "access_token");
         return redacted;
     }

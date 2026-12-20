@@ -24,6 +24,7 @@ import com.kerkfleet.aimbientmusic.remote.RemoteLimits;
 import com.kerkfleet.aimbientmusic.remote.RemoteRequest;
 import com.kerkfleet.aimbientmusic.remote.RemoteResponse;
 import com.kerkfleet.aimbientmusic.remote.SecretRedactor;
+import com.kerkfleet.aimbientmusic.remote.llm.LlmDirector;
 
 /**
  * BYOK {@link GenerationPort} that calls Stability text-to-audio and saves WAV.
@@ -41,6 +42,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     private final String apiKey;
     private final StabilityTrackStore store;
     private final LocalTrackLibrary library;
+    private final LlmDirector llmDirector;
     private final Map<String, CompletableFuture<?>> inFlight = new ConcurrentHashMap<>();
 
     private volatile boolean sessionUnavailable;
@@ -63,11 +65,32 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             String apiKey,
             Path tracksDirectory,
             LocalTrackLibrary library) {
+        this(transport, stabilityBase, apiKey, tracksDirectory, library, null);
+    }
+
+    /**
+     * Production port with an optional LLM director.
+     *
+     * @param transport       HTTP transport
+     * @param stabilityBase   Stability API origin or full text-to-audio URL
+     * @param apiKey          player Stability key, or blank
+     * @param tracksDirectory {@code tracks/} directory
+     * @param library         local library to reindex after a save
+     * @param llmDirector     optional director, or null to use the cleaned builder
+     */
+    public StabilityGenerationPort(
+            RemoteHttpTransport transport,
+            URI stabilityBase,
+            String apiKey,
+            Path tracksDirectory,
+            LocalTrackLibrary library,
+            LlmDirector llmDirector) {
         this.transport = Objects.requireNonNull(transport, "transport cannot be null");
         this.endpoint = StabilityUris.textToAudio(Objects.requireNonNull(stabilityBase, "stabilityBase"));
         this.apiKey = apiKey == null ? "" : apiKey;
         this.store = new StabilityTrackStore(tracksDirectory);
         this.library = library;
+        this.llmDirector = llmDirector;
     }
 
     /**
@@ -99,18 +122,6 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             notifyFinished(requestId);
             return;
         }
-        String prompt = ContextPromptBuilder.build(request);
-        int duration = durationSeconds(request.lengthBucket());
-        StabilityMultipart multipart = StabilityMultipart.of(
-                StabilityMultipart.textToAudioFields(prompt, duration));
-        RemoteRequest generate = RemoteRequest.postMultipart(
-                endpoint,
-                multipart.body(),
-                multipart.contentType(),
-                "audio/*",
-                apiKey,
-                true,
-                RemoteLimits.AUDIO_MAX_BYTES);
         CompletableFuture<Void> completion = new CompletableFuture<>();
         inFlight.put(requestId, completion);
         AtomicReference<CompletableFuture<?>> http = new AtomicReference<>();
@@ -123,22 +134,63 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             }
         });
         try {
-            transport.execute(() -> startGenerate(requestId, completion, request, generate, http));
+            transport.execute(() -> resolvePromptThenGenerate(
+                    requestId, completion, request, http));
         } catch (RuntimeException ex) {
             LOGGER.debug("Could not dispatch Stability generate for {}: {}", requestId, ex.getMessage());
             complete(requestId, completion);
         }
     }
 
-    private void startGenerate(
+    private void resolvePromptThenGenerate(
             String requestId,
             CompletableFuture<Void> completion,
             TrackRequest request,
-            RemoteRequest generate,
             AtomicReference<CompletableFuture<?>> http) {
         if (closed || completion.isCancelled()) {
             return;
         }
+        if (llmDirector == null || !llmDirector.enabled()) {
+            startGenerate(requestId, completion, request, ContextPromptBuilder.build(request), http);
+            return;
+        }
+        CompletableFuture<String> promptFuture = llmDirector.resolve(request);
+        http.set(promptFuture);
+        if (completion.isCancelled()) {
+            promptFuture.cancel(true);
+            return;
+        }
+        promptFuture.whenComplete((prompt, error) -> {
+            if (closed || completion.isCancelled()) {
+                return;
+            }
+            String resolved = prompt == null || prompt.isBlank()
+                    ? ContextPromptBuilder.build(request)
+                    : prompt;
+            startGenerate(requestId, completion, request, resolved, http);
+        });
+    }
+
+    private void startGenerate(
+            String requestId,
+            CompletableFuture<Void> completion,
+            TrackRequest request,
+            String prompt,
+            AtomicReference<CompletableFuture<?>> http) {
+        if (closed || completion.isCancelled()) {
+            return;
+        }
+        int duration = durationSeconds(request.lengthBucket());
+        StabilityMultipart multipart = StabilityMultipart.of(
+                StabilityMultipart.textToAudioFields(prompt, duration));
+        RemoteRequest generate = RemoteRequest.postMultipart(
+                endpoint,
+                multipart.body(),
+                multipart.contentType(),
+                "audio/*",
+                apiKey,
+                true,
+                RemoteLimits.AUDIO_MAX_BYTES);
         CompletableFuture<RemoteResponse> sent = transport.send(generate);
         http.set(sent);
         if (completion.isCancelled()) {

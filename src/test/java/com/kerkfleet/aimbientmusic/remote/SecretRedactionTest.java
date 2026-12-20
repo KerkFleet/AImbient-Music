@@ -26,16 +26,19 @@ class SecretRedactionTest {
 
     private static final String TOKEN = "super-secret-bearer-token-xyz";
     private static final String API_KEY = "stability-api-key-abc123";
+    private static final String LLM_KEY = "llm-api-key-dummy-xyz";
 
     @Test
     @DisplayName("Redactor strips Authorization headers, bearer tokens, and API keys")
     void redactorStripsCredentialPatterns() {
         String raw = "Authorization: Bearer " + TOKEN + " X-API-Key: " + API_KEY
-                + " api_key=" + API_KEY;
-        String redacted = SecretRedactor.redact(raw, List.of(TOKEN, API_KEY));
+                + " api_key=" + API_KEY + " llm_api_key=" + LLM_KEY;
+        String redacted = SecretRedactor.redact(raw, List.of(TOKEN, API_KEY, LLM_KEY));
         assertFalse(redacted.contains(TOKEN));
         assertFalse(redacted.contains(API_KEY));
+        assertFalse(redacted.contains(LLM_KEY));
         assertTrue(redacted.contains("[redacted]"));
+        assertFalse(SecretRedactor.redact("llm_api_key: " + LLM_KEY).contains(LLM_KEY));
         assertEquals("Remote request failed: closed",
                 SecretRedactor.redact("Remote request failed: closed"));
     }

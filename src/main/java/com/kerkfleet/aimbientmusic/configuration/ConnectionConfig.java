@@ -21,6 +21,8 @@ public final class ConnectionConfig {
 
     static final int DEFAULT_FREE_PACK_CACHE_MB = 250;
     static final int DEFAULT_SESSION_CACHE_MB = 200;
+    static final URI DEFAULT_LLM_BASE_URL = URI.create("https://api.openai.com/v1/chat/completions");
+    static final String DEFAULT_LLM_MODEL = "gpt-6-luna";
 
     private static final AtomicBoolean LEGACY_KEY_WARNED = new AtomicBoolean(false);
     private static final AtomicBoolean LEGACY_SERVER_LOGGED = new AtomicBoolean(false);
@@ -30,18 +32,24 @@ public final class ConnectionConfig {
     private final URI freePackCatalogUrl;
     private final int freePackCacheMb;
     private final int sessionCacheMb;
+    private final URI llmBaseUrl;
+    private final String llmModel;
 
     private ConnectionConfig(
             ConnectionMode mode,
             URI serverUrl,
             URI freePackCatalogUrl,
             int freePackCacheMb,
-            int sessionCacheMb) {
+            int sessionCacheMb,
+            URI llmBaseUrl,
+            String llmModel) {
         this.mode = mode;
         this.serverUrl = serverUrl;
         this.freePackCatalogUrl = freePackCatalogUrl;
         this.freePackCacheMb = freePackCacheMb;
         this.sessionCacheMb = sessionCacheMb;
+        this.llmBaseUrl = llmBaseUrl == null ? DEFAULT_LLM_BASE_URL : llmBaseUrl;
+        this.llmModel = llmModel == null || llmModel.isBlank() ? DEFAULT_LLM_MODEL : llmModel;
     }
 
     /**
@@ -55,7 +63,9 @@ public final class ConnectionConfig {
                 null,
                 null,
                 DEFAULT_FREE_PACK_CACHE_MB,
-                DEFAULT_SESSION_CACHE_MB);
+                DEFAULT_SESSION_CACHE_MB,
+                DEFAULT_LLM_BASE_URL,
+                DEFAULT_LLM_MODEL);
     }
 
     /**
@@ -74,7 +84,9 @@ public final class ConnectionConfig {
                 readUrl(config, MusicConfigDefaults.Connection.SERVER_URL),
                 readUrl(config, MusicConfigDefaults.Connection.FREE_PACK_CATALOG_URL),
                 readCacheMb(config, MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB, DEFAULT_FREE_PACK_CACHE_MB),
-                readCacheMb(config, MusicConfigDefaults.Connection.SESSION_CACHE_MB, DEFAULT_SESSION_CACHE_MB));
+                readCacheMb(config, MusicConfigDefaults.Connection.SESSION_CACHE_MB, DEFAULT_SESSION_CACHE_MB),
+                readLlmBaseUrl(config),
+                readLlmModel(config));
     }
 
     public ConnectionMode mode() {
@@ -105,6 +117,24 @@ public final class ConnectionConfig {
 
     public int sessionCacheMb() {
         return sessionCacheMb;
+    }
+
+    /**
+     * Accepted LLM chat-completions URL. Blank or rejected values use the default.
+     *
+     * @return LLM URL
+     */
+    public URI llmBaseUrl() {
+        return llmBaseUrl;
+    }
+
+    /**
+     * Configured LLM model, or {@code gpt-6-luna} when blank.
+     *
+     * @return model name
+     */
+    public String llmModel() {
+        return llmModel;
     }
 
     /**
@@ -146,6 +176,24 @@ public final class ConnectionConfig {
         }
         LOGGER.warn("Unknown connection.mode '{}'; falling back to hosted", raw);
         return ConnectionMode.HOSTED;
+    }
+
+    private static URI readLlmBaseUrl(IConfigurationManager config) {
+        URI parsed = readUrl(config, MusicConfigDefaults.Connection.LLM_BASE_URL);
+        return parsed == null ? DEFAULT_LLM_BASE_URL : parsed;
+    }
+
+    private static String readLlmModel(IConfigurationManager config) {
+        try {
+            String raw = config.getConfig(MusicConfigDefaults.Connection.LLM_MODEL);
+            if (raw != null && !raw.isBlank()) {
+                return raw.trim();
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Could not read {}: {}",
+                    MusicConfigDefaults.Connection.LLM_MODEL.getPath(), failure.getMessage());
+        }
+        return DEFAULT_LLM_MODEL;
     }
 
     private static URI readUrl(IConfigurationManager config, ConfigPath<String> path) {
