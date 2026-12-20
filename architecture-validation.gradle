@@ -20,8 +20,8 @@ sourceSets {
         resources {
             srcDir 'src/architecture-test/resources'
         }
-        compileClasspath += main.output + test.output
-        runtimeClasspath += main.output + test.output
+        compileClasspath += main.output + test.output + main.compileClasspath
+        runtimeClasspath += main.output + test.output + main.runtimeClasspath
     }
 }
 
@@ -33,27 +33,30 @@ configurations {
 task checkArchitecture(type: Test) {
     description = 'Validates architecture compliance'
     group = 'verification'
-    
+
     useJUnitPlatform()
     testClassesDirs = sourceSets.architectureTest.output.classesDirs
     classpath = sourceSets.architectureTest.runtimeClasspath
-    
+    filter {
+        failOnNoMatchingTests = true
+    }
+
     systemProperty 'archunit.freeze.store.default.path', 'build/archunit'
-    
+
     reports {
         html.destination = file("$buildDir/reports/architecture")
         junitXml.destination = file("$buildDir/test-results/architecture")
     }
-    
+
     doFirst {
         println "🏗️  Validating AImbient Music Architecture..."
         println "   Foundation Layer: Event infrastructure"
-        println "   Processing Layer: Algorithm pipeline" 
+        println "   Processing Layer: Algorithm pipeline"
         println "   State Layer: State management"
         println "   Strategy Layer: Pluggable algorithms"
         println "   Configuration Layer: Data-driven behavior"
     }
-    
+
     doLast {
         println "✅ Architecture validation completed successfully!"
     }
@@ -62,91 +65,43 @@ task checkArchitecture(type: Test) {
 task checkFoundationLayer(type: Test) {
     description = 'Validates Foundation Layer compliance'
     group = 'verification'
-    
+
     useJUnitPlatform()
     testClassesDirs = sourceSets.architectureTest.output.classesDirs
     classpath = sourceSets.architectureTest.runtimeClasspath
-    
+    filter {
+        failOnNoMatchingTests = true
+    }
+
     include '**/FoundationLayerTest.class'
 }
 
-task checkProcessingLayer(type: Test) {
-    description = 'Validates Processing Layer compliance'
+task checkClientIsolation(type: Test) {
+    description = 'Validates client-only imports stay in client-gated packages'
     group = 'verification'
-    
-    useJUnitPlatform()
-    testClassesDirs = sourceSets.architectureTest.output.classesDirs
-    classpath = sourceSets.architectureTest.runtimeClasspath
-    
-    include '**/ProcessingLayerTest.class'
-}
 
-task checkStateLayer(type: Test) {
-    description = 'Validates State Layer compliance'
-    group = 'verification'
-    
     useJUnitPlatform()
     testClassesDirs = sourceSets.architectureTest.output.classesDirs
     classpath = sourceSets.architectureTest.runtimeClasspath
-    
-    include '**/StateLayerTest.class'
-}
+    filter {
+        failOnNoMatchingTests = true
+    }
 
-task checkStrategyLayer(type: Test) {
-    description = 'Validates Strategy Layer compliance'
-    group = 'verification'
-    
-    useJUnitPlatform()
-    testClassesDirs = sourceSets.architectureTest.output.classesDirs
-    classpath = sourceSets.architectureTest.runtimeClasspath
-    
-    include '**/StrategyLayerTest.class'
-}
-
-task checkConfigurationLayer(type: Test) {
-    description = 'Validates Configuration Layer compliance'
-    group = 'verification'
-    
-    useJUnitPlatform()
-    testClassesDirs = sourceSets.architectureTest.output.classesDirs
-    classpath = sourceSets.architectureTest.runtimeClasspath
-    
-    include '**/ConfigurationLayerTest.class'
-}
-
-task validateEventFlow(type: Test) {
-    description = 'Validates event flow compliance'
-    group = 'verification'
-    
-    useJUnitPlatform()
-    testClassesDirs = sourceSets.architectureTest.output.classesDirs
-    classpath = sourceSets.architectureTest.runtimeClasspath
-    
-    include '**/EventFlowTest.class'
-}
-
-task checkEventHandlers(type: Test) {
-    description = 'Validates all events have handlers'
-    group = 'verification'
-    
-    useJUnitPlatform()
-    testClassesDirs = sourceSets.architectureTest.output.classesDirs
-    classpath = sourceSets.architectureTest.runtimeClasspath
-    
-    include '**/EventHandlerTest.class'
+    include '**/ClientIsolationTest.class'
+    include '**/ClientIsolationRuleTest.class'
 }
 
 task generateArchitectureDocs(type: JavaExec) {
     description = 'Generates architecture diagrams and documentation'
     group = 'documentation'
-    
+
     classpath = sourceSets.main.runtimeClasspath
     main = 'com.kerkfleet.aimbientmusic.tools.ArchitectureDocGenerator'
-    
+
     doFirst {
         println "📊 Generating architecture documentation..."
     }
-    
+
     doLast {
         println "✅ Architecture documentation generated in docs/generated/"
     }
@@ -157,3 +112,5 @@ check.dependsOn checkArchitecture
 
 // Make sure architecture tests are compiled
 checkArchitecture.dependsOn compileArchitectureTestJava
+checkFoundationLayer.dependsOn compileArchitectureTestJava
+checkClientIsolation.dependsOn compileArchitectureTestJava

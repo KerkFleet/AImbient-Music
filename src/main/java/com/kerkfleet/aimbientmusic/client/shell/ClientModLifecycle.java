@@ -4,12 +4,14 @@ import java.nio.file.Path;
 
 import com.kerkfleet.aimbientmusic.AImbientMusic;
 import com.kerkfleet.aimbientmusic.MusicSystemManager;
+import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
 import com.kerkfleet.aimbientmusic.client.audio.BundledSoundCatalog;
 import com.kerkfleet.aimbientmusic.client.events.ClientEvents;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
 import com.kerkfleet.aimbientmusic.client.modpack.ForgeModListProbe;
 import com.kerkfleet.aimbientmusic.client.modpack.YieldPreference;
 
+import net.minecraft.client.Minecraft;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -45,6 +47,8 @@ public final class ClientModLifecycle {
             BundledSoundCatalog.logRegistrationPlan(
                     path -> ClientModLifecycle.class.getResource(path) != null);
 
+            MusicSystemManager.installGameStateGathererFactory(
+                    configManager -> new MinecraftGameStateGatherer(Minecraft.getInstance(), configManager));
             MusicSystemManager manager = MusicSystemManager.getInstance();
             AImbientMusic.attachClientSystem(manager);
             MinecraftForge.EVENT_BUS.register(ClientEvents.class);
