@@ -16,9 +16,20 @@ Work one `AIM` issue at a time. Read the full issue, including done-when and out
 - Report the PR URL and head SHA, then exit
 - Never wait on CI and never merge. The coordinator merges.
 
+## Tests and self-check
+
+- New behavior ships with unit tests in the same PR. Tests ship in the same issue as the code they prove.
+- Every bug fix ships with a regression test that fails before the fix.
+- Cooldown, probability, and timer tests use fake clocks and fixed random seeds.
+- Do not invent a numeric coverage gate.
+- List every test or check added or updated in the PR body.
+- Include a per-criterion self-check against the issue done-when list: `✅` verified, `⚠` needs a manual confirm, `❌` not met. An honest `❌` is allowed. Do not skip a criterion.
+- If the issue did not pass the pre-build readiness checklist in `.cursor/rules/linear-issue-creation.mdc`, stop and ask.
+
 ## Scope
 
 - Change only what the issue asks
+- Change `AGENTS.md` or `.cursor/rules/*` only when the issue explicitly asks for it, and call that change out in the PR body
 - Do not spend real AI music generation credits
 - Build and test with Java 17: `./gradlew test check` and `./gradlew build`
 - Cloud workers never run `./gradlew runClient`. In-game checks belong to AImbient QA & Release in the desktop sandbox

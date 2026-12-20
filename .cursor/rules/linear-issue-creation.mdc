@@ -15,16 +15,41 @@ The coordinator creates issues on Linear team `AIM` from AImbient Dev Lead specs
 - Description must include: problem, scope, out of scope, done-when, and edge cases
 - Do not assign the issue to a release during creation
 
-## Done-when format
+## Tests and done-when
+
+- Tests ship in the same issue as the code they prove. Do not split tests into a later issue.
+- New behavior ships with unit tests in the same PR as that behavior.
+- Bug issues require a regression test that fails before the fix.
+- Cooldown, probability, and timer tests use fake clocks and fixed random seeds.
+- Do not invent a numeric coverage gate.
+- Every done-when item names the test or check that proves it and maps to the spec `DW-*` numbers it covers.
+- The worker PR lists the tests added and includes a per-criterion self-check (`✅` / `⚠` / `❌`; honest `❌` allowed).
 
 Use a checklist. Each item is observable and merge-gated:
 
 ```
 ## Done when
 
-* <file, check, or behavior that must exist>
+* Spec DW-1: <file, check, or behavior that must exist>. Check: <named test, command, or diff inspection>
 * CI is green on the final commit
 ```
+
+## Pre-build readiness checklist
+
+An issue is ready to build only when all of these are true:
+
+- Key files are listed and each is marked `exists` or `new`
+- One real pattern file to follow is named
+- 3–5 checkable criteria cover the done-when items
+- Scope boundaries are explicit
+- Risk flags are listed (credits, permissions, secrets, packaging, or `none`)
+- No `TODO`, `TBD`, or unfilled tokens remain
+- Two issues that touch the same key file run sequentially, not in parallel
+- Work that touches money, credits, or permissions gets a read-only design review before build
+
+## Rules governance
+
+Change `AGENTS.md` or `.cursor/rules/*` only when the issue explicitly asks for it. The PR body must call out that change.
 
 ## Workflow rules to put on the issue
 
