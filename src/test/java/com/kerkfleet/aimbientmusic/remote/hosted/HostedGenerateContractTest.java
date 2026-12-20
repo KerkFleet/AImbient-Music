@@ -134,6 +134,63 @@ class HostedGenerateContractTest {
     }
 
     @Test
+    @DisplayName("Missing or blank sha256 is rejected without download or tracks/ write")
+    void missingSha256DoesNotDownloadOrSave() throws Exception {
+        assertRejectedWithoutSave(HostedTestSupport.generateSuccessJson(
+                "http://127.0.0.1/gen-abc123.ogg", "").replace(
+                "\"download_url\": \"http://127.0.0.1/gen-abc123.ogg\"",
+                "\"download_url\": \"DOWNLOAD_URL\""), "req-blank-sha");
+        String omitted = """
+                {
+                  "schema_version": 1,
+                  "track_id": "gen-abc123",
+                  "download_url": "DOWNLOAD_URL",
+                  "duration_sec": 58.2,
+                  "length_bucket": "SHORT",
+                  "loopable": true,
+                  "fingerprint": {
+                    "schema_version": 1,
+                    "dimension": "minecraft:overworld",
+                    "biome": "minecraft:cherry_grove",
+                    "biome_tags": ["minecraft:is_overworld", "aimbientmusic:forest"],
+                    "underground": false,
+                    "time_of_day": "dusk",
+                    "weather": "clear",
+                    "activity": "exploring",
+                    "in_combat": false,
+                    "boss": false,
+                    "structure_id": null
+                  },
+                  "credits_remaining": 41
+                }
+                """;
+        assertRejectedWithoutSave(omitted, "req-missing-sha");
+    }
+
+    private void assertRejectedWithoutSave(String generateBodyTemplate, String requestId) throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            byte[] ogg = HostedTestSupport.oggBytes();
+            String body = generateBodyTemplate.replace("DOWNLOAD_URL", server.url("/gen-abc123.ogg"))
+                    .replace("http://127.0.0.1/gen-abc123.ogg", server.url("/gen-abc123.ogg"));
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.json("/v1/generate", 200, body);
+            server.bytes("/gen-abc123.ogg", 200, ogg);
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), requestId);
+                HostedTestSupport.await(harness.port, requestId);
+                assertEquals(1, server.generateRequests.get());
+                assertEquals(0, server.downloadRequests.get());
+                assertFalse(Files.exists(harness.tracks.resolve("gen-abc123.ogg")));
+                assertFalse(Files.exists(harness.tracks.resolve("gen-abc123.json")));
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("401 marks generation unavailable and treats the account as free")
     void generateUnauthorizedTreatsAccountAsFree() throws Exception {
         try (HostedHttpFixture server = HostedHttpFixture.start()) {

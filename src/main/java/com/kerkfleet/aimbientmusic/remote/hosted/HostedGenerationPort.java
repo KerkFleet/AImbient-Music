@@ -261,11 +261,16 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
         backoff.reset();
         URI downloadUri = HostedUris.parseAllowed(parsed.downloadUrl());
         Path destination = store.audioFile(parsed.trackId());
-        if (downloadUri == null || destination == null || !store.writable()) {
+        String expected = parsed.sha256();
+        if (downloadUri == null || destination == null || expected == null || expected.isBlank()) {
+            LOGGER.debug("Hosted generate response was missing a usable download or SHA-256");
             complete(requestId, completion);
             return;
         }
-        String expected = parsed.sha256() == null || parsed.sha256().isBlank() ? null : parsed.sha256();
+        if (!store.writable()) {
+            complete(requestId, completion);
+            return;
+        }
         CompletableFuture<RemoteDownload> download =
                 transport.download(RemoteRequest.audio(downloadUri, expected), destination);
         completion.whenComplete((ignored, error) -> {
