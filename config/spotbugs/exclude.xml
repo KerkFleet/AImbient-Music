@@ -18,7 +18,6 @@
             <Class name="com.kerkfleet.aimbientmusic.configuration.YamlConfigurationManager"/>
             <Class name="com.kerkfleet.aimbientmusic.processing.pipeline.PipelineContext"/>
             <Class name="com.kerkfleet.aimbientmusic.processing.stages.TrackSelectionStage"/>
-            <Class name="com.kerkfleet.aimbientmusic.foundation.events.PipelineErrorEvent"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerationPort"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort"/>
             <Class name="com.kerkfleet.aimbientmusic.ProductionMusicRuntime"/>
@@ -40,12 +39,6 @@
             <Class name="com.kerkfleet.aimbientmusic.client.events.ClientEvents"/>
         </Or>
         <Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
-    </Match>
-
-    <!-- Cooldown jitter is gameplay randomness, not a security boundary. Tests inject a fixed Random. -->
-    <Match>
-        <Class name="com.kerkfleet.aimbientmusic.strategy.cooldown.AdaptiveCooldownStrategy"/>
-        <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
 
     <!-- Track selection is gameplay randomness. Tests inject a fixed seed. -->
@@ -82,7 +75,10 @@
 
     <!-- Stabilizer tests inject a fixed seed so dwell draws stay deterministic. -->
     <Match>
-        <Class name="com.kerkfleet.aimbientmusic.core.trigger.StabilizerHarness"/>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.core.trigger.StabilizerHarness"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.gather.LiveCombatTargetingRegressionTest"/>
+        </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
 
@@ -101,25 +97,10 @@
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
 
-    <!-- Tests assert event field identity with assertSame; == is the intended check. -->
-    <Match>
-        <Or>
-            <Class name="com.kerkfleet.aimbientmusic.foundation.events.StateTransitionEventTest"/>
-            <Class name="com.kerkfleet.aimbientmusic.foundation.events.TrackPlaybackEventTest"/>
-        </Or>
-        <Bug pattern="ES_COMPARING_STRINGS_WITH_EQ"/>
-    </Match>
-
     <!-- 3.14 is a YAML conversion fixture, not an approximation of Math.PI. -->
     <Match>
         <Class name="com.kerkfleet.aimbientmusic.configuration.YamlConfigurationSourceTest"/>
         <Bug pattern="CNT_ROUGH_CONSTANT_VALUE"/>
-    </Match>
-
-    <!-- Local loopback socket used only to reserve a closed test port. -->
-    <Match>
-        <Class name="com.kerkfleet.aimbientmusic.foundation.infrastructure.HttpServerConnectorTest"/>
-        <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>
 
     <!-- HttpClient requires the live executor instance. -->
@@ -185,7 +166,6 @@
         <Or>
             <Class name="com.kerkfleet.aimbientmusic.foundation.FoundationLayerIntegrationTest"/>
             <Class name="com.kerkfleet.aimbientmusic.foundation.eventbus.EventHandlerTest"/>
-            <Class name="com.kerkfleet.aimbientmusic.foundation.events.ContextTickEventTest"/>
         </Or>
         <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON"/>
     </Match>

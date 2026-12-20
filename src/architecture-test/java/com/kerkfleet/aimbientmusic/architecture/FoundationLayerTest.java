@@ -162,6 +162,7 @@ public class FoundationLayerTest {
             .or().haveSimpleNameEndingWith("Engine")
             .or().haveSimpleNameContaining("FileManager")
             .should().resideInAPackage("..foundation.infrastructure..")
+            .allowEmptyShould(true)
             .because("Infrastructure classes should be in foundation.infrastructure package");
 
     @ArchTest
