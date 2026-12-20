@@ -16,55 +16,43 @@ class AmbientMomentNudgeTest {
     @Test
     @DisplayName("Dawn rolls once at about 45% only when IDLE")
     void dawnRollsOnceWhenIdle() {
-        int plays = 0;
-        for (int i = 0; i < SAMPLES; i++) {
-            DirectorHarness harness = idleAfterWarmup(3000L + i);
+        assertIdleOneShotRate(seed -> {
+            DirectorHarness harness = idleAfterWarmup(seed);
             harness.observe(Snapshots.builder().timeOfDay("dawn").build());
-            if (harness.director.state() == MusicDirectorState.PLAYING) {
-                plays++;
-            }
-            int playsAfterFirst = harness.audio.plays.size();
-            boolean waiting = harness.director.waitingForEntryDelay();
-            harness.observe(Snapshots.builder().timeOfDay("dawn").build());
-            if (harness.director.state() == MusicDirectorState.PLAYING && !waiting) {
-                assertEquals(playsAfterFirst, harness.audio.plays.size());
-            }
-        }
-        double rate = plays / (double) SAMPLES;
-        assertTrue(rate >= 0.38 && rate <= 0.52, "dawn nudge rate " + rate);
+            return harness;
+        }, harness -> harness.observe(Snapshots.builder().timeOfDay("dawn").build()));
+    }
+
+    @Test
+    @DisplayName("Dusk rolls once at about 45% only when IDLE")
+    void duskRollsOnceWhenIdle() {
+        assertIdleOneShotRate(seed -> {
+            DirectorHarness harness = idleAfterWarmup(seed);
+            harness.observe(Snapshots.builder().timeOfDay("dusk").build());
+            return harness;
+        }, harness -> harness.observe(Snapshots.builder().timeOfDay("dusk").build()));
     }
 
     @Test
     @DisplayName("No dawn roll while PLAYING or COOLDOWN")
-    void noRollWhilePlayingOrCooldown() {
-        DirectorHarness playing = idleAfterWarmup(11L);
-        playing.library.matchAvailable = true;
-        playing.observe(Snapshots.builder()
-                .dimension("the_nether")
-                .biomeId("minecraft:nether_wastes")
-                .build());
-        playing.completeEntryDelay();
-        assertEquals(MusicDirectorState.PLAYING, playing.director.state());
-        int plays = playing.audio.plays.size();
-        playing.observe(Snapshots.builder()
-                .dimension("the_nether")
-                .biomeId("minecraft:nether_wastes")
-                .timeOfDay("dawn")
-                .build());
-        assertEquals(plays, playing.audio.plays.size());
+    void noDawnRollWhilePlayingOrCooldown() {
+        assertNoRollWhilePlayingOrCooldown(
+                Snapshots.builder()
+                        .dimension("the_nether")
+                        .biomeId("minecraft:nether_wastes")
+                        .timeOfDay("dawn")
+                        .build());
+    }
 
-        DirectorHarness cooldown = idleAfterWarmup(12L);
-        cooldown.observe(Snapshots.builder()
-                .dimension("the_nether")
-                .biomeId("minecraft:nether_wastes")
-                .build());
-        cooldown.completeEntryDelay();
-        cooldown.finishCurrentTrack();
-        assertEquals(MusicDirectorState.COOLDOWN, cooldown.director.state());
-        int cooldownPlays = cooldown.audio.plays.size();
-        cooldown.observe(Snapshots.builder().timeOfDay("dawn").build());
-        assertEquals(MusicDirectorState.COOLDOWN, cooldown.director.state());
-        assertEquals(cooldownPlays, cooldown.audio.plays.size());
+    @Test
+    @DisplayName("No dusk roll while PLAYING or COOLDOWN")
+    void noDuskRollWhilePlayingOrCooldown() {
+        assertNoRollWhilePlayingOrCooldown(
+                Snapshots.builder()
+                        .dimension("the_nether")
+                        .biomeId("minecraft:nether_wastes")
+                        .timeOfDay("dusk")
+                        .build());
     }
 
     @Test
@@ -82,10 +70,76 @@ class AmbientMomentNudgeTest {
         assertTrue(rate >= 0.35 && rate <= 0.55, "thunderstorm nudge rate " + rate);
     }
 
+    @Test
+    @DisplayName("No thunderstorm roll while PLAYING or COOLDOWN")
+    void noThunderstormRollWhilePlayingOrCooldown() {
+        assertNoRollWhilePlayingOrCooldown(
+                Snapshots.builder()
+                        .dimension("the_nether")
+                        .biomeId("minecraft:nether_wastes")
+                        .weather("thunderstorm")
+                        .build());
+    }
+
+    private static void assertIdleOneShotRate(IdleStart start, IdleHold hold) {
+        int plays = 0;
+        for (int i = 0; i < SAMPLES; i++) {
+            DirectorHarness harness = start.begin(3000L + i);
+            if (harness.director.state() == MusicDirectorState.PLAYING) {
+                plays++;
+            }
+            int playsAfterFirst = harness.audio.plays.size();
+            boolean waiting = harness.director.waitingForEntryDelay();
+            hold.again(harness);
+            if (harness.director.state() == MusicDirectorState.PLAYING && !waiting) {
+                assertEquals(playsAfterFirst, harness.audio.plays.size());
+            }
+        }
+        double rate = plays / (double) SAMPLES;
+        assertTrue(rate >= 0.38 && rate <= 0.52, "nudge rate " + rate);
+    }
+
+    private static void assertNoRollWhilePlayingOrCooldown(ContextSnapshot moment) {
+        DirectorHarness playing = playingNether(11L);
+        int plays = playing.audio.plays.size();
+        playing.observe(moment);
+        assertEquals(MusicDirectorState.PLAYING, playing.director.state());
+        assertEquals(plays, playing.audio.plays.size());
+
+        DirectorHarness cooldown = playingNether(12L);
+        cooldown.finishCurrentTrack();
+        assertEquals(MusicDirectorState.COOLDOWN, cooldown.director.state());
+        int cooldownPlays = cooldown.audio.plays.size();
+        cooldown.observe(moment);
+        assertEquals(MusicDirectorState.COOLDOWN, cooldown.director.state());
+        assertEquals(cooldownPlays, cooldown.audio.plays.size());
+    }
+
+    private static DirectorHarness playingNether(long seed) {
+        DirectorHarness harness = idleAfterWarmup(seed);
+        harness.observe(Snapshots.builder()
+                .dimension("the_nether")
+                .biomeId("minecraft:nether_wastes")
+                .build());
+        harness.completeEntryDelay();
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        return harness;
+    }
+
     private static DirectorHarness idleAfterWarmup(long seed) {
         DirectorHarness harness = new DirectorHarness(seed);
         harness.finishWarmupWithoutAmbient();
         harness.library.matchAvailable = true;
         return harness;
+    }
+
+    @FunctionalInterface
+    private interface IdleStart {
+        DirectorHarness begin(long seed);
+    }
+
+    @FunctionalInterface
+    private interface IdleHold {
+        void again(DirectorHarness harness);
     }
 }

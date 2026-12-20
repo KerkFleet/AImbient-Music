@@ -17,6 +17,7 @@ import com.kerkfleet.aimbientmusic.domain.models.PlaybackSnapshot;
 final class FakeAudioPlayback implements AudioPlaybackPort {
 
     final List<PlayCall> plays = new ArrayList<>();
+    final List<FadeCall> fades = new ArrayList<>();
     final List<Boolean> duckedHistory = new ArrayList<>();
     boolean looping;
     boolean ducked;
@@ -41,6 +42,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
 
     @Override
     public void fadeOutAndStop(long fadeMillis, FadeReason reason) {
+        fades.add(new FadeCall(fadeMillis, reason));
         endCurrent(PlaybackEndReason.STOPPED);
     }
 
@@ -97,5 +99,8 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
     }
 
     record PlayCall(LibraryTrack track, PlaybackOptions options) {
+    }
+
+    record FadeCall(long fadeMillis, FadeReason reason) {
     }
 }
