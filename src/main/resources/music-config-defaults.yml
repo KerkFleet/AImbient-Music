@@ -595,6 +595,11 @@ music_system:
       # Mock external services
       mock_generation: false
 
+# Local track library. Cached remote/generated tracks are evicted first.
+# Pinned and local (user-provided) tracks are never evicted.
+library:
+  max_cache_mb: 500
+
 # Version information (do not modify)
 config_version: "1.0.0"
 last_updated: "2024-01-01"

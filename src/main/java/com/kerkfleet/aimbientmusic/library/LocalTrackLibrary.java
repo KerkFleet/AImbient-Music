@@ -1,0 +1,371 @@
+package com.kerkfleet.aimbientmusic.library;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
+import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
+
+/**
+ * Local track library with an in-memory JSON index, folder import, and cache cap.
+ *
+ * Startup scan and incremental file checks run off the caller thread when
+ * {@link #start()} is used. {@link #select(TrackRequest)} and
+ * {@link #recordPlayed(String)} never write the tracks directory. Scoring is
+ * owned by the selector issue; {@code select} returns empty until that lands.
+ *
+ * @author KerkFleet
+ * @since 1.0.0
+ */
+public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable {
+
+    /** Default YAML {@code library.max_cache_mb}. */
+    public static final int DEFAULT_MAX_CACHE_MB = 500;
+
+    static final long INCREMENTAL_SCAN_SECONDS = 60L;
+
+    private static final Logger LOGGER = LogManager.getLogger(LocalTrackLibrary.class);
+
+    private final Path tracksDirectory;
+    private final TrackIndex index;
+    private final LibraryScanner scanner;
+    private final Clock clock;
+    private final long maxCacheBytes;
+    private final boolean backgroundScan;
+    private final Set<String> unplayable = new HashSet<>();
+    private final List<String> recencyHistory = new ArrayList<>();
+
+    private ExecutorService scanExecutor;
+    private ScheduledExecutorService incrementalExecutor;
+    private volatile boolean started;
+
+    /**
+     * Creates a library with the default 500 MB cache cap.
+     *
+     * @param tracksDirectory existing {@code config/aimbient-music/tracks/} directory
+     */
+    public LocalTrackLibrary(Path tracksDirectory) {
+        this(tracksDirectory, DEFAULT_MAX_CACHE_MB);
+    }
+
+    /**
+     * Creates a library with a cache cap in megabytes.
+     *
+     * @param tracksDirectory tracks directory
+     * @param maxCacheMb YAML {@code library.max_cache_mb}
+     */
+    public LocalTrackLibrary(Path tracksDirectory, int maxCacheMb) {
+        this(tracksDirectory, Math.max(0, maxCacheMb) * 1024L * 1024L, Clock.systemUTC(), true);
+    }
+
+    LocalTrackLibrary(Path tracksDirectory, long maxCacheBytes, Clock clock, boolean backgroundScan) {
+        this.tracksDirectory = Objects.requireNonNull(tracksDirectory, "tracksDirectory")
+                .toAbsolutePath()
+                .normalize();
+        this.index = new TrackIndex(this.tracksDirectory);
+        this.scanner = new LibraryScanner(this.tracksDirectory);
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.maxCacheBytes = Math.max(0L, maxCacheBytes);
+        this.backgroundScan = backgroundScan;
+    }
+
+    /**
+     * Starts the background startup scan and the 60 s incremental check.
+     *
+     * @return future that completes when the first scan finishes
+     */
+    public synchronized CompletableFuture<Void> start() {
+        if (started) {
+            return CompletableFuture.completedFuture(null);
+        }
+        started = true;
+        if (!backgroundScan) {
+            scanNow();
+            return CompletableFuture.completedFuture(null);
+        }
+        scanExecutor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "aimbient-library-scan");
+            thread.setDaemon(true);
+            return thread;
+        });
+        incrementalExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "aimbient-library-incremental");
+            thread.setDaemon(true);
+            return thread;
+        });
+        CompletableFuture<Void> firstScan = CompletableFuture.runAsync(this::scanNow, scanExecutor);
+        incrementalExecutor.scheduleAtFixedRate(
+                this::scanIncremental,
+                INCREMENTAL_SCAN_SECONDS,
+                INCREMENTAL_SCAN_SECONDS,
+                TimeUnit.SECONDS);
+        return firstScan;
+    }
+
+    /**
+     * Builds or loads the index on the calling thread. Tests use this instead of
+     * waiting on the background executor.
+     */
+    public synchronized void scanNow() {
+        refreshWritable();
+        boolean loaded = false;
+        try {
+            loaded = index.loadIfPresent();
+        } catch (TrackIndex.CorruptIndexException ex) {
+            LOGGER.warn("Library index is corrupt; rebuilding from files: {}", ex.getMessage());
+            loaded = false;
+        }
+        if (loaded) {
+            applyIncrementalChanges();
+        } else {
+            boolean migrate = hasPropertiesSidecars();
+            index.replaceAll(scanner.scanAll(migrate));
+        }
+        enforceCacheCap();
+        index.save();
+    }
+
+    /**
+     * Picks up added, removed, or changed files by size and modified time.
+     */
+    public synchronized void scanIncremental() {
+        refreshWritable();
+        applyIncrementalChanges();
+        enforceCacheCap();
+    }
+
+    /**
+     * Returns indexed tracks. Empty when the library has no playable files.
+     *
+     * @return snapshot of indexed tracks
+     */
+    public synchronized List<LibraryTrack> indexedTracks() {
+        List<LibraryTrack> tracks = new ArrayList<>();
+        for (IndexedTrack track : index.snapshot()) {
+            if (!unplayable.contains(track.id())) {
+                tracks.add(track.toLibraryTrack());
+            }
+        }
+        return List.copyOf(tracks);
+    }
+
+    /**
+     * Looks up one indexed track by id.
+     *
+     * @param trackId track id
+     * @return the track when present
+     */
+    public synchronized Optional<LibraryTrack> findTrack(String trackId) {
+        return index.get(trackId).map(IndexedTrack::toLibraryTrack);
+    }
+
+    /**
+     * Marks a cached track as remote or pinned. Spec 3 uses this when downloads land.
+     *
+     * @param trackId track id
+     * @param local true for user-provided tracks that must never be evicted
+     * @param pinned true when the track is pinned
+     */
+    public synchronized void setCacheFlags(String trackId, boolean local, boolean pinned) {
+        index.get(trackId).ifPresent(track -> index.put(track.withCacheFlags(local, pinned)));
+    }
+
+    /**
+     * Persists play counts and shuts down background scanners.
+     */
+    public synchronized void endSession() {
+        index.save();
+        shutdownExecutors();
+        started = false;
+    }
+
+    @Override
+    public synchronized Optional<LibraryTrack> select(TrackRequest request) {
+        Objects.requireNonNull(request, "request");
+        return Optional.empty();
+    }
+
+    @Override
+    public synchronized void recordPlayed(String trackId) {
+        if (trackId == null || trackId.isBlank()) {
+            return;
+        }
+        index.get(trackId).ifPresent(track -> {
+            track.recordPlayed(clock.millis());
+            recencyHistory.add(trackId);
+        });
+    }
+
+    @Override
+    public synchronized void markUnplayable(String trackId) {
+        if (trackId == null || trackId.isBlank()) {
+            return;
+        }
+        unplayable.add(trackId);
+    }
+
+    /**
+     * Evicts least-recently-played cached remote tracks until the cache is under
+     * the cap. Pinned and local tracks are never removed.
+     *
+     * @return number of evicted tracks
+     */
+    public synchronized int enforceCacheCap() {
+        if (maxCacheBytes <= 0L) {
+            return 0;
+        }
+        List<IndexedTrack> evictable = new ArrayList<>();
+        long total = 0L;
+        for (IndexedTrack track : index.snapshot()) {
+            total += track.sizeBytes();
+            if (track.evictable()) {
+                evictable.add(track);
+            }
+        }
+        evictable.sort(Comparator
+                .comparingLong(IndexedTrack::lastPlayedMillis)
+                .thenComparing(IndexedTrack::id));
+        int removed = 0;
+        int cursor = 0;
+        while (total > maxCacheBytes && cursor < evictable.size()) {
+            IndexedTrack victim = evictable.get(cursor++);
+            if (deleteTrackFiles(victim)) {
+                index.remove(victim.id());
+                total -= victim.sizeBytes();
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    @Override
+    public void close() {
+        endSession();
+    }
+
+    Path tracksDirectory() {
+        return tracksDirectory;
+    }
+
+    TrackIndex index() {
+        return index;
+    }
+
+    List<String> recencyHistory() {
+        synchronized (this) {
+            return List.copyOf(recencyHistory);
+        }
+    }
+
+    private void applyIncrementalChanges() {
+        Map<Path, IndexedTrack> byFile = new LinkedHashMap<>();
+        for (IndexedTrack track : index.snapshot()) {
+            byFile.put(track.file(), track);
+        }
+        Set<Path> seen = new HashSet<>();
+        for (Path oggFile : scanner.listOggFiles()) {
+            seen.add(oggFile);
+            IndexedTrack existing = byFile.get(oggFile);
+            try {
+                long sizeBytes = Files.size(oggFile);
+                long modifiedMillis = Files.getLastModifiedTime(oggFile).toMillis();
+                if (existing == null) {
+                    IndexedTrack imported = scanner.importFile(oggFile, false);
+                    if (imported != null) {
+                        index.put(imported);
+                    }
+                    continue;
+                }
+                if (existing.sizeBytes() != sizeBytes || existing.modifiedMillis() != modifiedMillis) {
+                    IndexedTrack imported = scanner.importFile(oggFile, false);
+                    if (imported != null) {
+                        index.put(existing.withFileStats(
+                                imported.sizeBytes(),
+                                imported.modifiedMillis(),
+                                imported.durationMillis(),
+                                imported.bucket(),
+                                imported.tags()));
+                    }
+                }
+            } catch (IOException ex) {
+                LOGGER.warn("Could not stat {}: {}", oggFile, ex.getMessage());
+            }
+        }
+        for (IndexedTrack track : index.snapshot()) {
+            if (!seen.contains(track.file())) {
+                index.remove(track.id());
+            }
+        }
+    }
+
+    private boolean hasPropertiesSidecars() {
+        if (!Files.isDirectory(tracksDirectory)) {
+            return false;
+        }
+        try (var stream = Files.list(tracksDirectory)) {
+            return stream.anyMatch(path -> {
+                Path name = path.getFileName();
+                return name != null && name.toString().endsWith(".properties");
+            });
+        } catch (IOException ex) {
+            LOGGER.debug("Could not look for properties sidecars: {}", ex.getMessage());
+            return false;
+        }
+    }
+
+    private void refreshWritable() {
+        try {
+            Files.createDirectories(tracksDirectory);
+            index.setWritable(Files.isWritable(tracksDirectory));
+        } catch (IOException ex) {
+            index.setWritable(false);
+            LOGGER.warn("Tracks directory is not writable; index stays in memory: {}", ex.getMessage());
+        }
+    }
+
+    private boolean deleteTrackFiles(IndexedTrack track) {
+        try {
+            Files.deleteIfExists(track.file());
+            Path fileName = track.file().getFileName();
+            if (fileName != null) {
+                String base = TagParser.stripExtension(fileName.toString());
+                Files.deleteIfExists(track.file().resolveSibling(base + ".json"));
+            }
+            return true;
+        } catch (IOException ex) {
+            LOGGER.warn("Could not evict cached track {}: {}", track.id(), ex.getMessage());
+            return false;
+        }
+    }
+
+    private void shutdownExecutors() {
+        if (incrementalExecutor != null) {
+            incrementalExecutor.shutdownNow();
+            incrementalExecutor = null;
+        }
+        if (scanExecutor != null) {
+            scanExecutor.shutdownNow();
+            scanExecutor = null;
+        }
+    }
+}

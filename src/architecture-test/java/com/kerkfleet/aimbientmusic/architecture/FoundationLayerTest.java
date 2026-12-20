@@ -83,6 +83,16 @@ public class FoundationLayerTest {
             .because("Core trigger types must stay pure Java");
 
     @ArchTest
+    static final ArchRule library_should_stay_free_of_minecraft_forge_mojang_and_lwjgl = noClasses()
+            .that().resideInAPackage("..library..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "net.minecraft..",
+                    "net.minecraftforge..",
+                    "com.mojang..",
+                    "org.lwjgl..")
+            .because("Library index, import, and cache code must stay pure Java");
+
+    @ArchTest
     static final ArchRule event_bus_interfaces_should_be_interfaces = classes()
             .that().haveSimpleNameEndingWith("EventBus")
             .and().resideInAPackage("..foundation.eventbus..")
