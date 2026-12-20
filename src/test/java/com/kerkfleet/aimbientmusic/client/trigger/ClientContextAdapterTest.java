@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
+import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
 import com.kerkfleet.aimbientmusic.client.gather.SnapshotLabels;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
@@ -181,6 +182,28 @@ class ClientContextAdapterTest {
         assertEquals(
                 SnapshotLabels.activity(false, false, false, false, false, false, false, false, 0.0),
                 snapshotFrom(rod).activity());
+    }
+
+    @Test
+    @DisplayName("Client source copies structure distance onto the snapshot sighting")
+    void clientSourceCopiesStructureDistance() {
+        IGameState state = idleSurfaceState();
+        when(state.isStructureDataAvailable()).thenReturn(true);
+        MinecraftGameStateGatherer gatherer = mock(MinecraftGameStateGatherer.class);
+        when(gatherer.isStateAvailable()).thenReturn(true);
+        when(gatherer.gatherState()).thenReturn(state);
+        when(gatherer.getLastStructureSightings()).thenReturn(List.of(
+                new NearbyStructureScan.Sighting("minecraft:ancient_city", 40.0, 1, 1),
+                new NearbyStructureScan.Sighting("minecraft:village_plains", 0.0, 4, 9)));
+        MinecraftClientContextSource source = new MinecraftClientContextSource(
+                gatherer, undergroundConfig());
+
+        RawClientObservation observation = source.read();
+
+        assertEquals(2, observation.structures().size());
+        assertEquals(40.0, observation.structures().get(0).distance());
+        assertEquals(0.0, observation.structures().get(1).distance());
+        assertEquals("minecraft:village_plains", observation.structures().get(1).structureId());
     }
 
     @Test
