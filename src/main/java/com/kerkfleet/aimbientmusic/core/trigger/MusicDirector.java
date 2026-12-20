@@ -93,7 +93,6 @@ public final class MusicDirector implements PlaybackListener {
     private PlaybackPriority currentPriority = PlaybackPriority.AMBIENT;
     private String generationRequestId;
     private PendingStart pendingStart;
-    private TriggerPlan deferredPreempt;
 
     /**
      * Creates a director with injected collaborators.
@@ -138,19 +137,24 @@ public final class MusicDirector implements PlaybackListener {
     public void onTick(ContextSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot cannot be null");
         skippedAmbientThisTick = false;
-        applyQueuedCallbacks();
         boolean pausedNow = snapshot.paused();
         paused = pausedNow;
         applyPauseAudio(pausedNow);
 
         StabilizerTick tick = stabilizer.tick(snapshot);
-        if (sessionId == null || !snapshot.sessionId().equals(sessionId)) {
+        boolean newSession = sessionId == null || !snapshot.sessionId().equals(sessionId);
+        if (newSession) {
+            applyQueuedCallbacks();
             beginSession(snapshot, tick);
             syncPauseAudio(pausedNow);
         }
 
-        tickTimers(pausedNow);
         settled = tick.settled();
+        combatOrBossActive = tick.inCombat() || tick.nearBoss();
+        if (!newSession) {
+            applyQueuedCallbacks();
+        }
+        tickTimers(pausedNow);
         updateIdleClock(tick);
 
         if (isDead(snapshot)) {
@@ -176,7 +180,6 @@ public final class MusicDirector implements PlaybackListener {
             enterIdle();
         }
 
-        combatOrBossActive = tick.inCombat() || tick.nearBoss();
         evaluateTriggers(tick);
         maybeAmbientNudge();
         maybeAmbientIdleStart();
@@ -360,7 +363,6 @@ public final class MusicDirector implements PlaybackListener {
         currentPriority = PlaybackPriority.AMBIENT;
         generationRequestId = null;
         pendingStart = null;
-        deferredPreempt = null;
         playbackEvents.clear();
         warmupTimer.reset();
         cooldownTimer.reset();
@@ -432,19 +434,14 @@ public final class MusicDirector implements PlaybackListener {
             }
             return;
         }
-        if (deferredPreempt != null) {
-            TriggerPlan plan = deferredPreempt;
-            deferredPreempt = null;
-            currentTrack = null;
-            startTrack(plan.priority, plan.loop, plan.hard, TransitionMode.START);
-            return;
-        }
-        if (combatOrBossActive && looping) {
-            currentTrack = null;
-            startTrack(currentPriority, true, true, TransitionMode.START);
-            return;
-        }
         currentTrack = null;
+        if (combatOrBossActive) {
+            PlaybackPriority lane = stabilizer.nearBoss()
+                    ? PlaybackPriority.BOSS
+                    : PlaybackPriority.COMBAT;
+            startTrack(lane, true, true, TransitionMode.START);
+            return;
+        }
         enterCooldown(false);
     }
 
@@ -527,9 +524,7 @@ public final class MusicDirector implements PlaybackListener {
     private void maybePreempt(TriggerPlan plan) {
         if (shouldCrossfade(plan)) {
             startTrack(plan.priority, plan.loop, plan.hard, TransitionMode.CROSSFADE);
-            return;
         }
-        deferredPreempt = plan;
     }
 
     private boolean shouldCrossfade(TriggerPlan plan) {
@@ -596,7 +591,6 @@ public final class MusicDirector implements PlaybackListener {
         currentTrack = track;
         looping = request.loop();
         ambientArmed = false;
-        deferredPreempt = null;
         if (entryDelayDurationMillis <= 0L && !paused) {
             commitPendingStart();
         }
