@@ -54,7 +54,7 @@ public final class CatalogTierRouter {
      *
      * @param entry     catalog entry
      * @param source    catalog that produced the entry
-     * @param transport AIM-21 HTTP transport
+     * @param transport HTTP transport
      * @return playable track, or empty on failure
      */
     public CompletableFuture<Optional<LibraryTrack>> download(

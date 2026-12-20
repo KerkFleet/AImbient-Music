@@ -2,7 +2,7 @@
 alwaysApply: true
 ---
 
-# AImbient Music Architecture Rules for AI Agents
+# AImbient Music Architecture Rules
 
 ## 🚨 CRITICAL: Architecture Enforcement Rules
 
@@ -152,11 +152,11 @@ TrackPlaybackEvent → StateTransitionEvent (to playing)
 - Architecture tests MUST pass before any commit
 
 ### SESSION CONTINUITY REQUIREMENTS
-Every AI agent MUST:
-1. Read the assigned Linear issue on team `AIM` for current scope and done-when
+Before changing architecture:
+1. Read the assigned scope and done-when criteria
 2. Run `git log --oneline -10` to see recent changes
 3. Run `./gradlew checkArchitecture` before making architecture changes
-4. Track progress on the Linear issue. Do not append every session or PR to `docs/IMPLEMENTATION_LOG.md`
+4. Do not append every session or PR to `docs/IMPLEMENTATION_LOG.md`
 
 ### ERROR RECOVERY PATTERN (MANDATORY)
 ```java

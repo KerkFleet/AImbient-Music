@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   SpotBugs baseline for findings that are intentional, mapping false positives,
-  or test-only patterns. Each match is listed in the AIM-5 pull request.
+  or test-only patterns. Each match is listed with the related pull request.
 -->
 <FindBugsFilter>
     <!-- Forge requires EVENT_BUS.register(this) in the mod constructor. -->

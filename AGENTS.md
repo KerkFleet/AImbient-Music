@@ -1,8 +1,8 @@
 # AImbient Music
 
 - Build and test with Java 17: `./gradlew test check`.
-- Cloud workers never run `./gradlew runClient`. Headless Linux workers run `./gradlew test check` and `./gradlew build` only. In-game checks belong to AImbient QA & Release in the desktop sandbox.
-- New behavior ships with unit tests in the same PR. Tests ship in the same issue as the code they prove.
+- Do not run `./gradlew runClient` on headless Linux. Automated verification uses `./gradlew test check` and `./gradlew build`. In-game and audio checks need a desktop Minecraft client.
+- New behavior ships with unit tests in the same PR. Tests ship with the code they prove.
 - Every bug fix ships with a regression test that fails before the fix.
 - Cooldown, probability, and timer tests use fake clocks and fixed random seeds so they never flake.
 - Do not invent a numeric coverage gate. Prove each done-when item with a named test or check.
@@ -13,18 +13,16 @@
 - No Mixins unless the spec explicitly approves them. Default to Forge events and public hooks for modpack compatibility.
 - Pin to Forge 1.20.1 and the repo mappings. Bundle any new runtime dependency with jarJar or shading and verify it in the built jar, not only in unit tests.
 - Follow build, test, and workflow guidance in [`.cursor/rules/development.mdc`](.cursor/rules/development.mdc).
-- Player and runtime checks live in [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md). Desktop sandbox Forge/audio checks are owned by AImbient QA & Release.
+- Player and runtime checks live in [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md).
 - PRs target `master`. There is no staging branch. Merge only when CI is green on the final commit.
-- `v*` release tags require Shelby's explicit OK.
+- `v*` release tags require KerkFleet's explicit OK.
 - CI and development use mocked or fake generation. Never spend real AI music generation credits.
-- Linear team `AIM` is the live tracker. Do not append every PR or session to `docs/IMPLEMENTATION_LOG.md`.
-- Create Linear issues per [`.cursor/rules/linear-issue-creation.mdc`](.cursor/rules/linear-issue-creation.mdc), including the pre-build readiness checklist.
-- Pick up Linear issues per [`.cursor/rules/linear-issue-pickup.mdc`](.cursor/rules/linear-issue-pickup.mdc).
-- Worker PRs use the Linear branch name, title `[AIM-n] …`, body `Fixes AIM-n`, open ready (not draft), and never wait on CI or merge.
-- Worker PRs list the tests they added and include a per-criterion self-check (`✅` verified, `⚠` needs a manual confirm, `❌` not met). An honest `❌` is allowed.
-- After 3 failed attempts on a stuck issue: stop, open no partial PR, and mark the issue Blocked.
+- Do not append every PR or session to `docs/IMPLEMENTATION_LOG.md`.
+- Use `feat/<short-slug>`, `fix/<short-slug>`, or `chore/<short-slug>` branch names. Open PRs ready for review, not draft.
+- PRs list the tests they added and include a per-criterion self-check (`✅` verified, `⚠` needs a manual confirm, `❌` not met). An honest `❌` is allowed.
+- After 3 failed attempts on stuck work: stop and open no partial PR.
 - If rules conflict, stop and ask. Do not guess.
-- Change `AGENTS.md` or `.cursor/rules/*` only when a Linear issue explicitly asks for it, and call that change out in the PR body.
+- Change `AGENTS.md` or `.cursor/rules/*` only when the requested work explicitly asks for it, and call that change out in the PR body.
 - Java shortcut bans: no `@SuppressWarnings` hiding bugs, no disabling checkstyle, no `@Disabled` or commented-out tests, and no empty `catch` blocks.
-- This repository is public. Keep secrets, hostnames, webhook URLs, and personal emails out of repo docs, rules, PR bodies, and commits.
-- Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens. Keep mod-to-`AImbient-Music-Backend` API contract changes backward-compatible or coordinated across both repos.
+- This repository is public. Keep secrets, hostnames, and personal emails out of repo docs, rules, PR bodies, and commits.
+- Never commit `run/`, `.class` files, large raw audio assets, or private service URLs or tokens. Keep client HTTP contract changes backward-compatible. Client docs may describe a remote API or hosted service.

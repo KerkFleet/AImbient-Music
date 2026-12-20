@@ -65,10 +65,10 @@ AImbient-music/
 
 ### Development Workflow
 
-1. **Create the Linear branch** from `master` (use the issue `gitBranchName`):
+1. **Create a branch** from `master`:
    ```bash
    git checkout master
-   git checkout -b shelby/aim-n-short-title
+   git checkout -b feat/short-title
    ```
 
 2. **Make changes** following the coding standards
@@ -88,7 +88,7 @@ AImbient-music/
    ./gradlew test check
    ./gradlew build
    ```
-   Cloud workers never run `./gradlew runClient`. Headless Linux sandboxes have no GPU or audio. In-game checks belong to AImbient QA & Release in the desktop sandbox.
+   Do not run `./gradlew runClient` on headless Linux. Automated verification uses `./gradlew test check` and `./gradlew build`. In-game checks need a desktop Minecraft client.
 
 6. **Commit, push, and open a ready PR targeting `master`**:
    ```bash
@@ -96,7 +96,7 @@ AImbient-music/
    git commit -m "Describe the change"
    git push -u origin HEAD
    ```
-   Title the PR `[AIM-n] …` and include `Fixes AIM-n` in the body. Do not wait on CI or merge.
+   Use a plain, human-readable PR title and body. Open the PR ready for review.
 
 ## 🏛️ Architecture Overview
 
@@ -195,8 +195,8 @@ void shouldPlayTrackWithFadeIn() {
 | `checkArchitecture` | Validate architectural compliance |
 | `checkFoundationLayer` | Validate Foundation Layer |
 | `checkClientIsolation` | Validate client-only imports stay in client-gated packages |
-| `runClient` | Launch Minecraft client. Desktop sandbox / QA only; cloud workers must not run this |
-| `runServer` | Launch Minecraft server. Desktop sandbox / QA only; cloud workers must not run this |
+| `runClient` | Launch Minecraft client. Use on a desktop machine with a display and audio |
+| `runServer` | Launch Minecraft server. Use on a machine that can run the dedicated server |
 | `runData` | Generate data files |
 | `genEclipseRuns` | Generate Eclipse run configs |
 | `genIntellijRuns` | Generate IntelliJ run configs |
@@ -206,8 +206,8 @@ void shouldPlayTrackWithFadeIn() {
 - Pin to Forge 1.20.1 and the mapping channel/version in `gradle.properties`
 - Bundle any new runtime dependency with jarJar or shading
 - Verify the dependency is present in the built jar, not only in unit tests
-- Never commit `run/`, `.class` files, large raw audio assets, or private backend URLs or tokens
-- Keep mod-to-`AImbient-Music-Backend` API contract changes backward-compatible or coordinated across both repos
+- Never commit `run/`, `.class` files, large raw audio assets, or private service URLs or tokens
+- Keep client HTTP contract changes backward-compatible. Client docs may describe a remote API or hosted service
 
 ### Code Quality Tools
 
@@ -275,13 +275,13 @@ Follow [Semantic Versioning](https://semver.org/):
 3. ✅ Documentation updated
 4. ✅ Changelog updated
 5. ✅ Version bumped in `gradle.properties`
-6. ✅ `v*` tag created only after Shelby's explicit OK
+6. ✅ `v*` tag created only after KerkFleet's explicit OK
 7. ✅ GitHub release created
 8. ✅ Artifacts uploaded
 
 ### Automated Release
 
-A `v*` tag publishes a GitHub Release. Push a `v*` tag only after Shelby's explicit OK. Do not create or push release tags during ordinary development.
+A `v*` tag publishes a GitHub Release. Push a `v*` tag only after KerkFleet's explicit OK. Do not create or push release tags during ordinary development.
 
 ## 🐛 Debugging
 
@@ -321,7 +321,6 @@ AImbientMusic.LOGGER.error("Audio playback failed", exception);
 
 ## 🤝 Getting Help
 
-- **Linear team `AIM`**: Live tracker for bugs, features, and plans
 - **PRs target `master`**: Merge only when CI is green on the final commit
 - **Documentation**: Improve and expand documentation
 

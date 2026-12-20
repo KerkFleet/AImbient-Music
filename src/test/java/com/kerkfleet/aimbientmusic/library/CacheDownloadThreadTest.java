@@ -23,7 +23,7 @@ import com.kerkfleet.aimbientmusic.contract.v1.CatalogV1;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
 
 /**
- * AIM-25 regression: cache audio downloads must not start HTTP on the caller.
+ * Regression: cache audio downloads must not start HTTP on the caller.
  */
 class CacheDownloadThreadTest {
 

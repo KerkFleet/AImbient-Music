@@ -43,7 +43,7 @@ public final class HostedAccountStatusClient {
     private boolean started;
 
     /**
-     * @param transport AIM-21 HTTP transport
+     * @param transport HTTP transport
      * @param serverUrl hosted API base URL
      * @param token     hosted account token, or blank for Free Music Pack
      * @param nanoTime  monotonic nanosecond clock

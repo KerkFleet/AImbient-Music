@@ -120,7 +120,7 @@ public final class SessionTrackCache {
      * request. Failed SHA-256 or download marks the entry unplayable for the session.
      *
      * @param entry     catalog entry
-     * @param transport AIM-21 HTTP transport
+     * @param transport HTTP transport
      * @return playable track, or empty on failure
      */
     public CompletableFuture<Optional<LibraryTrack>> download(
