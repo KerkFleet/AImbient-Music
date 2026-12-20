@@ -51,6 +51,8 @@
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorTopKTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.TransientDownloadRetryRegressionTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.TransientDownloadRetryRegressionTest$Harness"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>

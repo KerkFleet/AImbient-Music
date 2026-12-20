@@ -141,6 +141,33 @@ final class CachedTrackSupport {
         }
     }
 
+    /**
+     * True when {@code file} has a readable Ogg Vorbis identification header.
+     *
+     * @param file downloaded audio
+     * @return whether the header and duration can be read
+     */
+    static boolean readableVorbis(Path file) {
+        try {
+            return file != null
+                    && Files.isRegularFile(file)
+                    && VorbisDurationReader.durationMillis(file) >= 0L;
+        } catch (IOException ex) {
+            return false;
+        }
+    }
+
+    static void discardDownload(Path destination) {
+        if (destination == null) {
+            return;
+        }
+        deleteQuietly(destination);
+        Path fileName = destination.getFileName();
+        if (fileName != null) {
+            deleteQuietly(destination.resolveSibling(fileName + ".part"));
+        }
+    }
+
     static TrackLengthBucket bucket(CatalogTrackV1 entry, long durationMillis) {
         if (entry != null && entry.lengthBucket() != null) {
             return entry.lengthBucket();
