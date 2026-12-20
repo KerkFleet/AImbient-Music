@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPInputStream;
 
 import org.apache.logging.log4j.LogManager;
@@ -74,6 +75,9 @@ public final class RemoteHttpTransport implements AutoCloseable {
     /**
      * GET or POST and return the decoded body.
      *
+     * The request is logged and started on {@link RemoteExecutor} so callers
+     * such as the client tick never begin HTTP themselves.
+     *
      * @param request call description
      * @return response future completed on the remote executor
      */
@@ -90,29 +94,55 @@ public final class RemoteHttpTransport implements AutoCloseable {
             result.completeExceptionally(failure("Remote URL is not allowed"));
             return result;
         }
+        AtomicReference<CompletableFuture<HttpResponse<InputStream>>> httpFuture = new AtomicReference<>();
+        result.whenComplete((ignored, error) -> {
+            if (result.isCancelled()) {
+                CompletableFuture<HttpResponse<InputStream>> started = httpFuture.get();
+                if (started != null) {
+                    started.cancel(true);
+                }
+            }
+        });
+        try {
+            remoteExecutor.execute(() -> startSend(request, result, httpFuture));
+        } catch (RuntimeException ex) {
+            result.completeExceptionally(failure("Remote request was not sent", ex));
+        }
+        return result;
+    }
+
+    private void startSend(
+            RemoteRequest request,
+            CompletableFuture<RemoteResponse> result,
+            AtomicReference<CompletableFuture<HttpResponse<InputStream>>> httpFuture) {
+        if (result.isDone() || closed) {
+            if (!result.isDone()) {
+                result.completeExceptionally(new CancellationException("Remote session ended"));
+            }
+            return;
+        }
         HttpRequest httpRequest;
         try {
             httpRequest = buildRequest(request);
         } catch (RuntimeException ex) {
             result.completeExceptionally(failure("Could not create remote request", ex));
-            return result;
+            return;
         }
-        LOGGER.debug("Remote {} {}", request.method(), uri);
-        CompletableFuture<HttpResponse<InputStream>> httpFuture;
+        LOGGER.debug("Remote {} {}", request.method(), request.uri());
+        CompletableFuture<HttpResponse<InputStream>> started;
         try {
-            httpFuture = client.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofInputStream());
+            started = client.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofInputStream());
         } catch (RuntimeException ex) {
             result.completeExceptionally(failure("Remote request was not sent", ex));
-            return result;
+            return;
         }
-        track(httpFuture);
-        result.whenComplete((ignored, error) -> {
-            if (result.isCancelled()) {
-                httpFuture.cancel(true);
-            }
-        });
-        httpFuture.whenComplete((response, error) -> finishSend(request, result, response, error));
-        return result;
+        httpFuture.set(started);
+        track(started);
+        if (result.isCancelled() || closed) {
+            started.cancel(true);
+            return;
+        }
+        started.whenComplete((response, error) -> finishSend(request, result, response, error));
     }
 
     /**

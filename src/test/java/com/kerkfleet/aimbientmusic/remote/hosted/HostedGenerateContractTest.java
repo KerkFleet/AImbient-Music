@@ -8,9 +8,17 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -337,6 +345,59 @@ class HostedGenerateContractTest {
         }
     }
 
+    @Test
+    @DisplayName("Hosted generate request does not start HTTP on the caller thread")
+    void generateDoesNotStartHttpOnCallerThread() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            byte[] ogg = HostedTestSupport.oggBytes();
+            String sha = HostedTestSupport.sha256Hex(ogg);
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.json("/v1/generate", 200, HostedTestSupport.generateSuccessJson(server.url("/gen-abc123.ogg"), sha));
+            server.bytes("/gen-abc123.ogg", 200, ogg);
+            Harness harness = open(server);
+            ThreadCapture capture = ThreadCapture.attach(RemoteHttpTransport.class);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                capture.clear();
+                String caller = Thread.currentThread().getName();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-thread");
+                HostedTestSupport.await(harness.port, "req-thread");
+                List<String> threads = capture.remoteHttpThreads();
+                assertFalse(threads.isEmpty(), "expected Remote GET or Remote POST debug lines");
+                for (String thread : threads) {
+                    assertFalse(caller.equals(thread),
+                            "hosted generate HTTP must not start on the caller thread, saw " + thread);
+                    assertTrue(thread.startsWith("aimbient-remote-"),
+                            "hosted generate HTTP must run on the remote executor, saw " + thread);
+                }
+            } finally {
+                capture.close();
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Cancel stops an in-flight hosted generate request")
+    void cancelStopsInFlightGenerate() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            byte[] ogg = HostedTestSupport.oggBytes();
+            String sha = HostedTestSupport.sha256Hex(ogg);
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.json("/v1/generate", 200, HostedTestSupport.generateSuccessJson(server.url("/gen-abc123.ogg"), sha));
+            server.bytes("/gen-abc123.ogg", 200, ogg);
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-cancel");
+                harness.port.cancel("req-cancel");
+                assertTrue(harness.port.await("req-cancel", 5, TimeUnit.SECONDS));
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
     private Harness open(HostedHttpFixture server) throws Exception {
         Path tracks = tempDir.resolve("tracks");
         LocalTrackLibrary library = HostedTestSupport.newLibrary(tracks);
@@ -363,6 +424,48 @@ class HostedGenerateContractTest {
             port.close();
             library.close();
             transport.close();
+        }
+    }
+
+    private static final class ThreadCapture extends AbstractAppender implements AutoCloseable {
+        private final Logger logger;
+        private final Level previous;
+        private final List<String> threads = new ArrayList<>();
+
+        private ThreadCapture(Logger logger) {
+            super("aimbient-hosted-generate-thread-capture", null, null, true, Property.EMPTY_ARRAY);
+            this.logger = logger;
+            this.previous = logger.getLevel();
+            start();
+            logger.addAppender(this);
+            logger.setLevel(Level.DEBUG);
+        }
+
+        static ThreadCapture attach(Class<?> type) {
+            return new ThreadCapture((Logger) LogManager.getLogger(type));
+        }
+
+        synchronized void clear() {
+            threads.clear();
+        }
+
+        synchronized List<String> remoteHttpThreads() {
+            return List.copyOf(threads);
+        }
+
+        @Override
+        public synchronized void append(LogEvent event) {
+            String message = event.getMessage().getFormattedMessage();
+            if (message.startsWith("Remote GET") || message.startsWith("Remote POST")) {
+                threads.add(event.getThreadName());
+            }
+        }
+
+        @Override
+        public void close() {
+            logger.removeAppender(this);
+            logger.setLevel(previous);
+            stop();
         }
     }
 }

@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -190,12 +191,30 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
                 RemoteLimits.CATALOG_JSON_MAX_BYTES);
         CompletableFuture<Void> completion = new CompletableFuture<>();
         inFlight.put(requestId, completion);
+        AtomicReference<CompletableFuture<?>> http = new AtomicReference<>();
+        completion.whenComplete((ignored, error) -> cancelHttp(completion, http));
+        try {
+            transport.execute(() -> startGenerate(requestId, completion, generate, http));
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not dispatch hosted generate for {}: {}", requestId, ex.getMessage());
+            complete(requestId, completion);
+        }
+    }
+
+    private void startGenerate(
+            String requestId,
+            CompletableFuture<Void> completion,
+            RemoteRequest generate,
+            AtomicReference<CompletableFuture<?>> http) {
+        if (closed || completion.isCancelled()) {
+            return;
+        }
         CompletableFuture<RemoteResponse> sent = transport.send(generate);
-        completion.whenComplete((ignored, error) -> {
-            if (completion.isCancelled()) {
-                sent.cancel(true);
-            }
-        });
+        http.set(sent);
+        if (completion.isCancelled()) {
+            sent.cancel(true);
+            return;
+        }
         sent.whenComplete((response, error) -> finishGenerate(requestId, completion, response, error));
     }
 
@@ -293,15 +312,49 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
             complete(requestId, completion);
             return;
         }
+        AtomicReference<CompletableFuture<?>> http = new AtomicReference<>();
+        completion.whenComplete((ignored, error) -> cancelHttp(completion, http));
+        try {
+            transport.execute(() -> startDownload(
+                    requestId, completion, parsed, downloadUri, destination, expected, http));
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not dispatch hosted generate download for {}: {}",
+                    requestId, ex.getMessage());
+            complete(requestId, completion);
+        }
+    }
+
+    private void startDownload(
+            String requestId,
+            CompletableFuture<Void> completion,
+            GenerateResponseV1 parsed,
+            URI downloadUri,
+            Path destination,
+            String expected,
+            AtomicReference<CompletableFuture<?>> http) {
+        if (closed || completion.isCancelled()) {
+            return;
+        }
         CompletableFuture<RemoteDownload> download =
                 transport.download(RemoteRequest.audio(downloadUri, expected), destination);
-        completion.whenComplete((ignored, error) -> {
-            if (completion.isCancelled()) {
-                download.cancel(true);
-            }
-        });
+        http.set(download);
+        if (completion.isCancelled()) {
+            download.cancel(true);
+            return;
+        }
         download.whenComplete((result, error) -> finishDownload(
                 requestId, completion, parsed, destination, error));
+    }
+
+    private static void cancelHttp(
+            CompletableFuture<Void> completion, AtomicReference<CompletableFuture<?>> http) {
+        if (!completion.isCancelled()) {
+            return;
+        }
+        CompletableFuture<?> started = http.get();
+        if (started != null) {
+            started.cancel(true);
+        }
     }
 
     private void finishDownload(
