@@ -45,6 +45,18 @@
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
 
+    <!-- Track selection is gameplay randomness. Tests inject a fixed seed. -->
+    <Match>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.library.LocalTrackLibrary"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.TrackLibraryPortContractTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorMatchingTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorRecencyTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorTopKTest"/>
+        </Or>
+        <Bug pattern="PREDICTABLE_RANDOM"/>
+    </Match>
+
     <!-- Stabilizer tests inject a fixed seed so dwell draws stay deterministic. -->
     <Match>
         <Class name="com.kerkfleet.aimbientmusic.core.trigger.StabilizerHarness"/>
