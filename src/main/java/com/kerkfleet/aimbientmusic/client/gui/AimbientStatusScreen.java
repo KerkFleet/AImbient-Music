@@ -39,41 +39,49 @@ public class AimbientStatusScreen extends Screen {
     @Override
     protected void init() {
         refresh();
-        int center = this.width / 2;
-        int y = 40 + snapshot.messageKeys().size() * 12 + 8;
-        this.musicFrequencyButton = cycleButton(center, y, musicFrequencyLabel(),
+        int messages = snapshot.messageKeys().size();
+        int buttonX = StatusScreenLayout.buttonX(this.width);
+        int buttonWidth = StatusScreenLayout.buttonWidth();
+        int buttonHeight = StatusScreenLayout.BUTTON_HEIGHT;
+        this.musicFrequencyButton = cycleButton(buttonX, StatusScreenLayout.buttonY(messages, 0),
+                buttonWidth, musicFrequencyLabel(),
                 button -> cycleSetting(PlayerSettings::cycleMusicFrequency));
-        this.trackLengthButton = cycleButton(center, y + 24, trackLengthLabel(),
+        this.trackLengthButton = cycleButton(buttonX, StatusScreenLayout.buttonY(messages, 1),
+                buttonWidth, trackLengthLabel(),
                 button -> cycleSetting(PlayerSettings::cycleTrackLength));
-        this.interruptionStyleButton = cycleButton(center, y + 48, interruptionStyleLabel(),
+        this.interruptionStyleButton = cycleButton(buttonX, StatusScreenLayout.buttonY(messages, 2),
+                buttonWidth, interruptionStyleLabel(),
                 button -> cycleSetting(PlayerSettings::cycleInterruptionStyle));
-        this.generationFrequencyButton = cycleButton(center, y + 72, generationFrequencyLabel(),
+        this.generationFrequencyButton = cycleButton(buttonX, StatusScreenLayout.buttonY(messages, 3),
+                buttonWidth, generationFrequencyLabel(),
                 button -> cycleSetting(PlayerSettings::cycleGenerationFrequency));
         addRenderableWidget(musicFrequencyButton);
         addRenderableWidget(trackLengthButton);
         addRenderableWidget(interruptionStyleButton);
         addRenderableWidget(generationFrequencyButton);
         this.yieldButton = Button.builder(Component.translatable(snapshot.yieldToggleKey()), button -> onToggleYield())
-                .bounds(center - 100, y + 96, 200, 20)
+                .bounds(buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.YIELD_BUTTON_INDEX),
+                        buttonWidth, buttonHeight)
                 .build();
         addRenderableWidget(yieldButton);
         addRenderableWidget(Button.builder(Component.translatable("aimbientmusic.config.openFolder"),
                 button -> onOpenFolder())
-                .bounds(center - 100, y + 120, 200, 20)
+                .bounds(buttonX, StatusScreenLayout.buttonY(messages, 5), buttonWidth, buttonHeight)
                 .build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
-                .bounds(center - 100, y + 144, 200, 20)
+                .bounds(buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.DONE_BUTTON_INDEX),
+                        buttonWidth, buttonHeight)
                 .build());
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, 20, 0xFFFFFF);
-        int y = 40;
+        graphics.drawCenteredString(this.font, this.title, this.width / 2, StatusScreenLayout.TITLE_Y, 0xFFFFFF);
+        int y = StatusScreenLayout.MESSAGE_START_Y;
         for (String key : snapshot.messageKeys()) {
             graphics.drawCenteredString(this.font, Component.translatable(key), this.width / 2, y, 0xE0E0E0);
-            y += 12;
+            y += StatusScreenLayout.MESSAGE_LINE_HEIGHT;
         }
         super.render(graphics, mouseX, mouseY, partialTick);
     }
@@ -85,9 +93,9 @@ public class AimbientStatusScreen extends Screen {
         }
     }
 
-    private Button cycleButton(int center, int y, Component label, Button.OnPress onPress) {
+    private Button cycleButton(int x, int y, int width, Component label, Button.OnPress onPress) {
         return Button.builder(label, onPress)
-                .bounds(center - 100, y, 200, 20)
+                .bounds(x, y, width, StatusScreenLayout.BUTTON_HEIGHT)
                 .build();
     }
 

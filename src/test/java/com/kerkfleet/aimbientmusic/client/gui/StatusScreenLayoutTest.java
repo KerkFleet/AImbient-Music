@@ -1,0 +1,96 @@
+package com.kerkfleet.aimbientmusic.client.gui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class StatusScreenLayoutTest {
+
+    private static final Path LANG = Path.of(
+            "src/main/resources/assets/aimbientmusic/lang/en_us.json");
+
+    @Test
+    @DisplayName("QA 240-unit viewport keeps every control on screen with unclipped yield text")
+    void compactViewportFitsControlsAndYieldLabel() throws Exception {
+        int messages = StatusScreenLayout.MAX_STATUS_MESSAGES;
+        int height = StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT;
+
+        assertEquals(4, messages);
+        for (int index = 0; index < StatusScreenLayout.BUTTON_COUNT; index++) {
+            int top = StatusScreenLayout.buttonY(messages, index);
+            int bottom = top + StatusScreenLayout.BUTTON_HEIGHT;
+            assertTrue(top >= 0, "button " + index + " starts above the viewport");
+            assertTrue(bottom <= height,
+                    "button " + index + " bottom " + bottom + " exceeds height " + height);
+        }
+        assertTrue(StatusScreenLayout.doneBottom(messages) <= height,
+                "Done must fit inside a 240-unit viewport");
+        assertTrue(StatusScreenLayout.doneBottom(3) <= height,
+                "Done must also fit when config is missing and only three status lines show");
+
+        int lastMessageBottom = StatusScreenLayout.MESSAGE_START_Y
+                + (messages - 1) * StatusScreenLayout.MESSAGE_LINE_HEIGHT
+                + 9;
+        assertTrue(StatusScreenLayout.buttonStartY(messages) >= lastMessageBottom,
+                "buttons must not overlap status lines");
+        assertTrue(StatusScreenLayout.buttonWidth() <= 320,
+                "buttons must fit the minimum 320-unit GUI width");
+
+        String yieldOn = langValue("aimbientmusic.status.yield.toggleOn");
+        String yieldOff = langValue("aimbientmusic.status.yield.toggleOff");
+        int inner = StatusScreenLayout.buttonInnerWidth();
+        assertTrue(minecraftAsciiWidth(yieldOn) <= inner,
+                "yield on label width " + minecraftAsciiWidth(yieldOn) + " clips inner " + inner);
+        assertTrue(minecraftAsciiWidth(yieldOff) <= inner,
+                "yield off label width " + minecraftAsciiWidth(yieldOff) + " clips inner " + inner);
+    }
+
+    @Test
+    @DisplayName("Status screen uses the shared layout bounds")
+    void screenUsesSharedLayout() throws Exception {
+        String screen = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/gui/AimbientStatusScreen.java"));
+        assertTrue(screen.contains("StatusScreenLayout"),
+                "AimbientStatusScreen must place widgets through StatusScreenLayout");
+    }
+
+    private static String langValue(String key) throws Exception {
+        String json = Files.readString(LANG);
+        Matcher matcher = Pattern.compile("\"" + Pattern.quote(key) + "\": \"([^\"]+)\"").matcher(json);
+        assertTrue(matcher.find(), "missing lang key " + key);
+        return matcher.group(1);
+    }
+
+    /**
+     * Minecraft 1.20.1 default ASCII advances: space is 4, other glyphs are
+     * bitmap width plus 1px spacing. Measured from {@code ascii.png}.
+     */
+    static int minecraftAsciiWidth(String text) {
+        int width = 0;
+        for (int i = 0; i < text.length(); i++) {
+            width += asciiAdvance(text.charAt(i));
+        }
+        return width;
+    }
+
+    private static int asciiAdvance(char ch) {
+        if (ch == ' ') {
+            return 4;
+        }
+        return switch (ch) {
+            case '!', '\'', ',', '.', ':', ';', 'i', '|' -> 2;
+            case '`', 'l' -> 3;
+            case '"', '(', ')', '*', 'I', '[', ']', 't', '{', '}' -> 4;
+            case '<', '>', 'f', 'k' -> 5;
+            case '@', '~' -> 7;
+            default -> 6;
+        };
+    }
+}
