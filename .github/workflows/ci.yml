@@ -80,7 +80,12 @@ jobs:
           echo "Missing bundled jarJar SnakeYAML in ${MAIN_JAR}"
           exit 1
         fi
-        echo "Main mod jar contains META-INF/mods.toml, packaged com/kerkfleet/aimbientmusic/ classes, and bundled jarJar SnakeYAML"
+        MODS_TOML="$(unzip -p "${MAIN_JAR}" META-INF/mods.toml)"
+        if ! grep -q 'displayTest="IGNORE_ALL_VERSION"' <<< "${MODS_TOML}"; then
+          echo "Missing displayTest=\"IGNORE_ALL_VERSION\" in ${MAIN_JAR} META-INF/mods.toml"
+          exit 1
+        fi
+        echo "Main mod jar contains META-INF/mods.toml with displayTest=IGNORE_ALL_VERSION, packaged com/kerkfleet/aimbientmusic/ classes, and bundled jarJar SnakeYAML"
 
     - name: Dry-run release jar locate
       env:

@@ -1,12 +1,19 @@
 package com.kerkfleet.aimbientmusic.client.events;
 
+import java.util.Optional;
+
 import com.kerkfleet.aimbientmusic.AImbientMusic;
 import com.kerkfleet.aimbientmusic.MusicSystemManager;
+import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
 import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSilencer;
 import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
+import com.kerkfleet.aimbientmusic.client.trigger.ClientContextAdapter;
+import com.kerkfleet.aimbientmusic.client.trigger.MinecraftClientContextSource;
+import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
+import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
@@ -23,15 +30,16 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
  * Client-side event handlers for AImbient Music.
  *
  * Registered from client setup only, so a dedicated server does not load this class.
- * Vanilla music is stopped on the client tick. Logout and world leave stop
- * this mod's clip and cancel generation through
- * {@link MusicSystemManager#onClientSessionEnded()}, not only inside
- * {@link MusicSystemManager#onGameTick()}.
+ * Vanilla music is stopped on the client tick. The 1 Hz gate captures a
+ * client-safe snapshot and feeds {@code director.onTick}. Logout and world
+ * leave end the director session through
+ * {@link MusicSystemManager#onClientSessionEnded()}.
  */
 public class ClientEvents {
 
     private static long lastTickTime;
     private static int tickCount;
+    private static ClientContextAdapter contextAdapter;
 
     private ClientEvents() {
     }
@@ -39,7 +47,7 @@ public class ClientEvents {
     /**
      * Handles client tick events to manage music playback.
      *
-     * Music-channel policy runs every tick. The algorithm pipeline runs once per second.
+     * Music-channel policy runs every tick. The director runs once per second.
      *
      * @param event The client tick event
      */
@@ -58,6 +66,9 @@ public class ClientEvents {
             boolean levelPresent = minecraft.level != null;
             long gameTime = levelPresent ? minecraft.level.getGameTime() : 0L;
             MusicSystemManager systemManager = AImbientMusic.getSystemManager();
+            if (!playerPresent || !levelPresent) {
+                endDirectorSession(systemManager);
+            }
             ClientMusicShell.get().acceptClientTick(
                     playerPresent,
                     levelPresent,
@@ -65,7 +76,7 @@ public class ClientEvents {
                     readDisableVanilla(systemManager),
                     systemManager != null && systemManager.isInitialized(),
                     VanillaMusicSilencer.INSTANCE,
-                    () -> runPipelineTick(systemManager));
+                    () -> runDirectorTick(systemManager, minecraft));
         } catch (Exception failure) {
             AImbientMusic.LOGGER.error("Error during client tick processing", failure);
         }
@@ -94,10 +105,7 @@ public class ClientEvents {
             AImbientMusic.LOGGER.error("Error stopping audio on {}", reason, failure);
         }
         try {
-            MusicSystemManager systemManager = AImbientMusic.getSystemManager();
-            if (systemManager != null) {
-                systemManager.onClientSessionEnded();
-            }
+            endDirectorSession(AImbientMusic.getSystemManager());
         } catch (Exception failure) {
             AImbientMusic.LOGGER.error("Error stopping playback on {}", reason, failure);
         }
@@ -159,7 +167,7 @@ public class ClientEvents {
         }
     }
 
-    private static void runPipelineTick(MusicSystemManager systemManager) {
+    private static void runDirectorTick(MusicSystemManager systemManager, Minecraft minecraft) {
         if (systemManager == null || !systemManager.isInitialized()) {
             return;
         }
@@ -175,7 +183,49 @@ public class ClientEvents {
             }
         }
         lastTickTime = currentTime;
-        systemManager.onGameTick();
+        applyDirectorTick(systemManager, adapterFor(systemManager, minecraft));
+    }
+
+    /**
+     * Captures a client-safe snapshot and feeds the director. Tests call this
+     * with a fake adapter so the wired path stays off Minecraft.
+     *
+     * @param systemManager director owner
+     * @param adapter       client-safe snapshot adapter
+     */
+    static void applyDirectorTick(MusicSystemManager systemManager, ClientContextAdapter adapter) {
+        if (systemManager == null || adapter == null) {
+            return;
+        }
+        Optional<ContextSnapshot> snapshot = adapter.capture();
+        if (snapshot.isEmpty()) {
+            endDirectorSession(systemManager);
+            adapter.resetSession();
+            return;
+        }
+        systemManager.onTick(snapshot.get());
+    }
+
+    private static synchronized ClientContextAdapter adapterFor(
+            MusicSystemManager systemManager, Minecraft minecraft) {
+        if (contextAdapter != null) {
+            return contextAdapter;
+        }
+        IConfigurationManager configManager = systemManager.getConfigManager();
+        MinecraftGameStateGatherer gatherer = new MinecraftGameStateGatherer(minecraft, configManager);
+        contextAdapter = new ClientContextAdapter(
+                new MinecraftClientContextSource(gatherer, configManager),
+                systemManager.clock());
+        return contextAdapter;
+    }
+
+    private static void endDirectorSession(MusicSystemManager systemManager) {
+        if (systemManager != null) {
+            systemManager.onClientSessionEnded();
+        }
+        if (contextAdapter != null) {
+            contextAdapter.resetSession();
+        }
     }
 
     private static boolean readDisableVanilla(MusicSystemManager systemManager) {

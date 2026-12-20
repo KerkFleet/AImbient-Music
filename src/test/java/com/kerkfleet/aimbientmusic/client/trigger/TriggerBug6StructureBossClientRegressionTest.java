@@ -118,4 +118,21 @@ class TriggerBug6StructureBossClientRegressionTest {
         assertFalse(collector.contains("clientChunkExposedStart"));
         assertTrue(gatherer.contains("LiveCombatTargeting.targetingCount"));
     }
+
+    @Test
+    @DisplayName("Wired client tick uses the client-safe adapter")
+    void wiredClientPathUsesClientSafeAdapter() throws Exception {
+        String events = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/events/ClientEvents.java"));
+        String adapter = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/trigger/ClientContextAdapter.java"));
+
+        assertTrue(events.contains("ClientContextAdapter"));
+        assertTrue(events.contains("MinecraftClientContextSource"));
+        assertTrue(events.contains("systemManager.onTick"));
+        assertFalse(events.contains(".getTarget("));
+        assertFalse(events.contains("getAllStarts("));
+        assertFalse(adapter.contains(".getTarget("));
+        assertTrue(adapter.contains("@OnlyIn(Dist.CLIENT)"));
+    }
 }

@@ -57,6 +57,16 @@
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
 
+    <!-- Director pacing uses gameplay randomness. Tests inject a fixed seed. -->
+    <Match>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.MusicSystemManager"/>
+            <Class name="com.kerkfleet.aimbientmusic.MusicSystemManagerWiringTest$WiringHarness"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.events.ClientEventsDirectorWiringTest"/>
+        </Or>
+        <Bug pattern="PREDICTABLE_RANDOM"/>
+    </Match>
+
     <!-- Stabilizer tests inject a fixed seed so dwell draws stay deterministic. -->
     <Match>
         <Class name="com.kerkfleet.aimbientmusic.core.trigger.StabilizerHarness"/>
