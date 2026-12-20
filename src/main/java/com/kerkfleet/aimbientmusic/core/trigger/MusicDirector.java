@@ -603,8 +603,9 @@ public final class MusicDirector implements PlaybackListener {
         PendingStart start = pendingStart;
         pendingStart = null;
         library.recordPlayed(start.track.id());
-        audio.play(start.track, start.options);
-        audio.setLooping(start.options.loop());
+        PlaybackOptions committed = withoutEntryDelay(start.options);
+        audio.play(start.track, committed);
+        audio.setLooping(committed.loop());
         currentTrack = start.track;
         state = MusicDirectorState.PLAYING;
         failedAlternateAttempted = false;
@@ -895,6 +896,17 @@ public final class MusicDirector implements PlaybackListener {
     private long drawInclusive(long minMillis, long maxMillis) {
         int span = (int) (maxMillis - minMillis);
         return minMillis + random.nextInt(span + 1);
+    }
+
+    private static PlaybackOptions withoutEntryDelay(PlaybackOptions options) {
+        if (options.entryDelayMillis() == 0L) {
+            return options;
+        }
+        return new PlaybackOptions(
+                options.transition(),
+                options.fadeInMillis(),
+                0L,
+                options.loop());
     }
 
     private String nextRequestId() {
