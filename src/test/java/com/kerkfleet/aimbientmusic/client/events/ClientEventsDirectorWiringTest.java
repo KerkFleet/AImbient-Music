@@ -53,9 +53,23 @@ class ClientEventsDirectorWiringTest {
         assertTrue(events.contains("adapter.capture()"));
         assertTrue(events.contains("systemManager.onTick"));
         assertTrue(events.contains("MinecraftClientContextSource"));
+        assertTrue(events.contains("systemManager.clock()"));
         assertFalse(events.contains("onGameTick"));
         assertFalse(events.contains(".getTarget("));
         assertFalse(events.contains("getAllStarts("));
+    }
+
+    @Test
+    @DisplayName("ClientEvents adapter uses the manager clock")
+    void clientEventsSharesManagerClockWithAdapter() throws Exception {
+        String events = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/events/ClientEvents.java"));
+        int adapterAt = events.indexOf("new ClientContextAdapter(");
+        int clockAt = events.indexOf("systemManager.clock()", adapterAt);
+        assertTrue(adapterAt >= 0);
+        assertTrue(clockAt > adapterAt);
+        assertTrue(events.substring(adapterAt, clockAt + "systemManager.clock()".length())
+                .contains("systemManager.clock()"));
     }
 
     @Test

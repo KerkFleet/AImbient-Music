@@ -61,6 +61,7 @@
     <Match>
         <Or>
             <Class name="com.kerkfleet.aimbientmusic.MusicSystemManager"/>
+            <Class name="com.kerkfleet.aimbientmusic.MusicSystemManagerWiringTest"/>
             <Class name="com.kerkfleet.aimbientmusic.MusicSystemManagerWiringTest$WiringHarness"/>
             <Class name="com.kerkfleet.aimbientmusic.client.events.ClientEventsDirectorWiringTest"/>
         </Or>

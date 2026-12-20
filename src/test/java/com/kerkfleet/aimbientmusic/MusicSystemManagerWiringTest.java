@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,17 +23,23 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
+import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
+import com.kerkfleet.aimbientmusic.core.trigger.DirectorSettings;
 import com.kerkfleet.aimbientmusic.core.trigger.MusicDirectorState;
 import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
 import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
+import com.kerkfleet.aimbientmusic.domain.models.InterruptionStyle;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
+import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
 import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackListener;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackOptions;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackSnapshot;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
 import com.kerkfleet.aimbientmusic.domain.models.TransitionMode;
@@ -63,11 +72,45 @@ class MusicSystemManagerWiringTest {
     }
 
     @Test
-    @DisplayName("Production wiring uses NoGeneration and never opens a generation socket")
+    @DisplayName("Production constructor wires NoGeneration and a MonotonicClock")
     void productionGenerationIsNoGeneration() {
-        WiringHarness harness = new WiringHarness(SEED, new NoGeneration());
-        assertTrue(harness.manager.generation() instanceof NoGeneration);
-        assertEquals(GenerationAvailability.UNAVAILABLE, harness.manager.generation().availability());
+        MusicSystemManager manager = MusicSystemManager.getInstance();
+        try {
+            assertTrue(manager.generation() instanceof NoGeneration);
+            assertEquals(GenerationAvailability.UNAVAILABLE, manager.generation().availability());
+            assertTrue(manager.clock() instanceof MonotonicClock);
+        } finally {
+            manager.shutdown();
+        }
+    }
+
+    @Test
+    @DisplayName("Non-default YAML player settings reach the live director")
+    void yamlSettingsReachDirector() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.hasConfig(any())).thenReturn(false);
+        when(config.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY)).thenReturn("sparse");
+        when(config.getConfig(MusicConfigDefaults.Player.TRACK_LENGTH)).thenReturn("long");
+        when(config.getConfig(MusicConfigDefaults.Player.INTERRUPTION_STYLE)).thenReturn("responsive");
+        when(config.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY)).thenReturn(25);
+
+        DirectorSettings mapped = MusicSystemManager.directorSettings(config);
+        assertEquals(MusicFrequency.SPARSE, mapped.musicFrequency());
+        assertEquals(TrackLengthPreference.LONG, mapped.trackLength());
+        assertEquals(InterruptionStyle.RESPONSIVE, mapped.interruptionStyle());
+        assertEquals(25, mapped.generationFrequency());
+
+        MutableClock clock = new MutableClock(0L);
+        MusicSystemManager manager = new MusicSystemManager(
+                config, clock, new Random(SEED), new FakeLibrary(), new FakeAudio(), new NoGeneration());
+        assertEquals(MusicFrequency.SPARSE, manager.getDirector().settings().musicFrequency());
+        assertEquals(TrackLengthPreference.LONG, manager.getDirector().settings().trackLength());
+        assertEquals(InterruptionStyle.RESPONSIVE, manager.getDirector().settings().interruptionStyle());
+        assertEquals(25, manager.getDirector().settings().generationFrequency());
+
+        when(config.getConfig(MusicConfigDefaults.Player.INTERRUPTION_STYLE)).thenReturn("gentle");
+        manager.onTick(plains());
+        assertEquals(InterruptionStyle.GENTLE, manager.getDirector().settings().interruptionStyle());
     }
 
     @Test
