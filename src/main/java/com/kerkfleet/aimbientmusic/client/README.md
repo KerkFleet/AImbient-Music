@@ -1,0 +1,23 @@
+# Client integration
+
+Minecraft-specific code for the modpack shell. This is not a sixth architecture layer.
+
+## What lives here
+
+- `events/ClientEvents` — client tick, logout, and the pause-screen status button
+- `modpack/` — known music-mod ids and the yield / stop decision for `SoundSource.MUSIC`
+- `shell/` — tick plan and client-only startup (`DistExecutor` is the only caller)
+- `audio/VanillaMusicSilencer` — stops `SoundSource.MUSIC` on the live client
+- `audio/BundledSoundCatalog` — does not register `SoundEvent`s when the ogg is missing
+- `gui/` — status screen that reads config and opens the config folder
+- `MinecraftGameStateGatherer` — raw client state for the pipeline
+
+The music pipeline still starts through `MusicSystemManager`. This package calls `getConfigManager`, `onGameTick`, `isInitialized`, and `shutdown`.
+
+## Modpack rules
+
+Known music mods (`musictriggers`, `musichud`, `dynamicmusic`, `ambientmusic`, `musicplayer`) are detected with `ModList.isLoaded` only. There is no dependency on them. When one is loaded, the client yields `SoundSource.MUSIC` unless the player opts out in the status screen. That choice is stored in `config/aimbient-music-client.properties`, not in the music yaml.
+
+A dedicated server loads the mod and does not start the client pipeline. `ClientEvents` is registered once, from client setup. Logout and client-level unload stop claimed audio.
+
+Hurt timestamps from the player are entity tick counts. They are converted to milliseconds so a hit within five seconds stays inside the combat window. Nearby structures use the structure registry id, not the shared structure type, and only already-loaded chunks within two chunks of the player are read.

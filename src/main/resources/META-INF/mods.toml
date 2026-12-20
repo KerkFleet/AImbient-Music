@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+description="${mod_description}"
+logoFile="logo.png"
+credits="Created with Minecraft Forge"
+authors="${mod_authors}"
+displayURL="https://github.com/yourusername/aimbient-music"
+updateJSONURL="https://github.com/yourusername/aimbient-music/releases/latest/download/update.json"
+
+[[dependencies.${mod_id}]]
+modId="forge"
+mandatory=true
+versionRange="${forge_version_range}"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="minecraft"
+mandatory=true
+versionRange="${minecraft_version_range}"
+ordering="NONE"
+side="BOTH"
+
+# Other music mods are not dependencies. If musictriggers, musichud, dynamicmusic,
+# ambientmusic, or musicplayer is loaded, the client yields SoundSource.MUSIC
+# unless the player opts out. A dedicated server can still include this jar.

@@ -1,0 +1,38 @@
+{
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "java.compile.nullAnalysis.mode": "automatic",
+    "java.format.settings.url": "config/checkstyle/checkstyle.xml",
+    "java.checkstyle.configuration": "config/checkstyle/checkstyle.xml",
+    "files.exclude": {
+        "**/.gradle": true,
+        "**/build/classes": true,
+        "**/build/tmp": true,
+        "**/build/reports": true,
+        "**/build/generated": true,
+        "**/build/resources": true,
+        "**/out": true,
+        "**/run": true,
+        "**/run-data": true,
+        "**/.idea": true,
+        "**/*.iml": true,
+        "**/logs": true,
+        "**/crash-reports": true
+    },
+    "java.test.config": {
+        "workingDirectory": "${workspaceFolder}"
+    },
+    "gradle.nestedProjects": true,
+    "files.associations": {
+        "*.mcmeta": "json",
+        "*.json5": "json",
+        "*.toml": "toml"
+    },
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+        "source.organizeImports": "explicit"
+    },
+    "java.saveActions.organizeImports": true,
+    "java.format.enabled": true,
+    "java.import.gradle.enabled": true,
+    "java.debug.logLevel": "warn"
+}

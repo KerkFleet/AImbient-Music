@@ -1,0 +1,53 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Debug Minecraft Client",
+            "request": "launch",
+            "mainClass": "net.minecraftforge.userdev.LaunchTesting",
+            "projectName": "aimbientmusic",
+            "args": [
+                "--gameDir",
+                "${workspaceFolder}/run",
+                "--mod",
+                "aimbientmusic",
+                "--all",
+                "--output",
+                "${workspaceFolder}/src/generated/resources/",
+                "--existing",
+                "${workspaceFolder}/src/main/resources/"
+            ],
+            "vmArgs": [
+                "-Dforge.logging.console.level=debug",
+                "-Dforge.logging.markers=REGISTRIES"
+            ],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "MOD_CLASSES": "aimbientmusic%%${workspaceFolder}/build/classes/java/main"
+            },
+            "console": "internalConsole"
+        },
+        {
+            "type": "java",
+            "name": "Debug Minecraft Server",
+            "request": "launch",
+            "mainClass": "net.minecraftforge.userdev.LaunchTesting",
+            "projectName": "aimbientmusic",
+            "args": [
+                "--gameDir",
+                "${workspaceFolder}/run",
+                "--mod",
+                "aimbientmusic",
+                "--nogui"
+            ],
+            "vmArgs": [
+                "-Dforge.logging.console.level=debug"
+            ],
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "MOD_CLASSES": "aimbientmusic%%${workspaceFolder}/build/classes/java/main"
+            }
+        }
+    ]
+}

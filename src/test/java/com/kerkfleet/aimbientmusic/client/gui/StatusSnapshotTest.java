@@ -1,0 +1,59 @@
+package com.kerkfleet.aimbientmusic.client.gui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.kerkfleet.aimbientmusic.client.modpack.MusicChannelAction;
+import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
+import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
+
+class StatusSnapshotTest {
+
+    @Test
+    @DisplayName("Missing config does not throw and does not claim vanilla music")
+    void missingConfig() {
+        StatusSnapshot snapshot = StatusSnapshot.read(null, false, false, false);
+
+        assertFalse(snapshot.configAvailable());
+        assertFalse(snapshot.systemReady());
+        assertEquals(MusicChannelAction.STOP, snapshot.channelAction());
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.configMissing"));
+    }
+
+    @Test
+    @DisplayName("A config read failure is shown as missing config")
+    void configReadFailure() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC))
+                .thenThrow(new IllegalStateException("defaults missing"));
+
+        StatusSnapshot snapshot = StatusSnapshot.read(config, true, true, false);
+
+        assertFalse(snapshot.configAvailable());
+        assertTrue(snapshot.systemReady());
+        assertEquals(MusicChannelAction.STOP, snapshot.channelAction());
+    }
+
+    @Test
+    @DisplayName("Readable config reports vanilla, debug, and yield state")
+    void readableConfig() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
+        when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
+
+        StatusSnapshot snapshot = StatusSnapshot.read(config, true, false, false);
+
+        assertTrue(snapshot.configAvailable());
+        assertTrue(snapshot.disableVanillaMusic());
+        assertFalse(snapshot.debugLogging());
+        assertEquals(MusicChannelAction.STOP, snapshot.channelAction());
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.systemReady"));
+        assertEquals("aimbientmusic.status.yield.toggleOn", snapshot.yieldToggleKey());
+    }
+}

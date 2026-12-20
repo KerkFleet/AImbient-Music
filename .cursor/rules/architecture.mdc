@@ -1,0 +1,189 @@
+---
+alwaysApply: true
+---
+
+# AImbient Music Architecture Rules for AI Agents
+
+## 🚨 CRITICAL: Architecture Enforcement Rules
+
+### MANDATORY READING ORDER
+1. **FIRST**: Read `docs/ARCHITECTURE.md` - Contains complete architecture specification
+2. **SECOND**: Read `docs/AI_IMPLEMENTATION_GUIDE.md` - Contains step-by-step implementation guide  
+3. **THIRD**: Read `docs/Algorithm.md` - Contains the algorithm that must be implemented
+4. **FOURTH**: Read `docs/CODE_TEMPLATES.md` - Contains implementation templates for each layer
+5. **THEN**: Follow the implementation checklist
+
+### ABSOLUTE PROHIBITIONS (NEVER DO THESE)
+- ❌ **NEVER** create direct dependencies between layers (except Foundation)
+- ❌ **NEVER** bypass the event system for layer communication
+- ❌ **NEVER** put classes in wrong packages/layers
+- ❌ **NEVER** hardcode values that should be configurable
+- ❌ **NEVER** implement algorithm logic outside the pipeline stages
+- ❌ **NEVER** create monolithic classes with multiple responsibilities
+
+### MANDATORY ARCHITECTURE PATTERNS
+
+#### 1. 5-Layer Structure (NON-NEGOTIABLE)
+```
+Configuration Layer    ← Data-driven behavior, YAML configs
+Strategy Layer        ← Pluggable algorithms (debouncing, probability, etc.)
+State Layer           ← Hierarchical state machine
+Processing Layer      ← Algorithm pipeline (8 mandatory stages)
+Foundation Layer      ← Events, infrastructure, Minecraft integration
+```
+
+#### 2. Event-Driven Communication (REQUIRED)
+- ALL layer communication MUST use events
+- NO direct method calls between layers
+- Events MUST extend `MusicEvent`
+- Event handlers MUST implement `EventHandler<T>`
+
+#### 3. Pipeline Implementation (EXACT ORDER REQUIRED)
+The algorithm from `Algorithm.md` MUST be implemented as these pipeline stages:
+1. `ContextValidationStage` - Validate gathered context
+2. `DebounceFilterStage` - Apply debouncing rules  
+3. `TriggerDetectionStage` - Detect triggering changes
+4. `StateValidationStage` - Check state machine allows processing
+5. `CooldownCheckStage` - Check cooldown/preemption rules
+6. `ProbabilityRollStage` - Roll for music playback
+7. `TrackSelectionStage` - Choose new vs existing track
+8. `AudioProcessingStage` - Generate/load and play
+
+#### 4. State Machine (HIERARCHICAL REQUIRED)
+```java
+IDLE {
+    MONITORING,           // Watching for context changes
+    COOLDOWN_WAITING     // In cooldown period
+},
+ACTIVE {
+    EVALUATING {
+        CHECKING_COOLDOWN,
+        ROLLING_PROBABILITY,
+        SELECTING_TRACK
+    },
+    PROCESSING {
+        GENERATING_TRACK,    // Calling external API
+        LOADING_TRACK,       // Loading from disk
+        PREPARING_PLAYBACK   // Setting up audio
+    },
+    PLAYING {
+        AUDIO_ACTIVE,        // Music currently playing
+        TRANSITIONING        // Fading in/out
+    }
+}
+```
+
+### IMPLEMENTATION VALIDATION COMMANDS
+Before ANY commit, run:
+```bash
+./gradlew checkArchitecture          # Validates overall architecture
+./gradlew checkFoundationLayer       # Validates Foundation Layer
+./gradlew checkProcessingLayer       # Validates Processing Layer  
+./gradlew checkStateLayer           # Validates State Layer
+./gradlew checkStrategyLayer        # Validates Strategy Layer
+./gradlew checkConfigurationLayer   # Validates Configuration Layer
+./gradlew validateEventFlow         # Validates event publishing/consumption
+```
+
+### PACKAGE STRUCTURE (MANDATORY)
+```
+com.kerkfleet.aimbientmusic/
+├── foundation/              # Foundation Layer ONLY
+│   ├── events/             # All MusicEvent subclasses
+│   ├── eventbus/           # Event system interfaces
+│   └── infrastructure/     # External integrations
+├── processing/             # Processing Layer ONLY
+│   ├── pipeline/           # Pipeline infrastructure
+│   ├── stages/             # 8 mandatory pipeline stages
+│   └── context/            # Context gathering/comparison
+├── state/                  # State Layer ONLY
+├── strategy/               # Strategy Layer ONLY
+│   ├── debouncing/         # Debouncing strategies
+│   ├── probability/        # Probability strategies  
+│   ├── selection/          # Track selection strategies
+│   ├── cooldown/           # Cooldown strategies
+│   └── triggers/           # Trigger detection strategies
+├── configuration/          # Configuration Layer ONLY
+├── domain/                 # Shared models (interfaces/enums/exceptions)
+└── client/                # Minecraft-specific implementations
+```
+
+### REQUIRED INTERFACES (IMPLEMENT THESE FIRST)
+```java
+// Foundation Layer
+IMusicEventBus, EventHandler<T>, MusicEvent
+
+// Processing Layer  
+IPipelineStage<TInput, TOutput>, IGameContext, IContextGatherer
+
+// State Layer
+(Use enum-based hierarchical state machine)
+
+// Strategy Layer
+IDebounceStrategy, IProbabilityStrategy, ITrackSelectionStrategy, 
+ICooldownStrategy, ITriggerDetector
+
+// Configuration Layer
+IConfigurationManager, ConfigPath<T>
+```
+
+### ALGORITHM MAPPING (CRITICAL)
+Every line in `Algorithm.md` maps to specific code:
+
+| Algorithm Step | Implementation Location | Purpose |
+|---------------|------------------------|---------|
+| Line 1: "Gather Context" | `ContextValidationStage` | Validates context |
+| Lines 2-3: "Check Triggering Change" | `TriggerDetectionStage` | Detects triggers |
+| Lines 4-19: "Check Cooldown" | `CooldownCheckStage` | Handles cooldown |
+| Lines 20,22: "Probability Roll" | `ProbabilityRollStage` | Rolls for playback |
+| Lines 8-31: "Track Selection" | `TrackSelectionStage` | New vs existing |
+| "Play Track" | `AudioProcessingStage` | Plays and resets |
+
+### EVENT FLOW REQUIREMENTS
+```
+ContextTickEvent → Pipeline → TriggerDetectedEvent → StateTransitionEvent → 
+TrackPlaybackEvent → StateTransitionEvent (to playing)
+```
+
+### TESTING REQUIREMENTS (NON-NEGOTIABLE)
+- Every interface MUST have contract tests
+- Every implementation MUST have unit tests  
+- Every pipeline stage MUST have isolated tests
+- Every event handler MUST have event tests
+- Architecture tests MUST pass before any commit
+
+### SESSION CONTINUITY REQUIREMENTS
+Every AI agent MUST:
+1. Read `docs/IMPLEMENTATION_LOG.md` to understand current progress
+2. Check TODOs to see what needs to be done
+3. Run `git log --oneline -10` to see recent changes
+4. Run `./gradlew checkArchitecture` before making changes
+5. Update TODOs as work progresses
+6. Update `docs/IMPLEMENTATION_LOG.md` with session progress
+
+### ERROR RECOVERY PATTERN (MANDATORY)
+```java
+try {
+    // Main processing logic
+} catch (Exception e) {
+    LOGGER.error("Error in {}: {}", getStageName(), e.getMessage(), e);
+    context.getEventBus().publish(new PipelineErrorEvent(getStageName(), e));
+    return PipelineResult.error("Processing failed: " + e.getMessage());
+}
+```
+
+### CONFIGURATION PATTERN (MANDATORY)
+All behavior MUST be configurable via YAML:
+- Strategy selection
+- Probability values  
+- Debounce settings
+- Cooldown timers
+- Pipeline stage enabling/disabling
+
+### DEBUGGING REQUIREMENTS
+- All major decisions MUST log at DEBUG level
+- All errors MUST log at ERROR level with full context
+- All state transitions MUST be logged if debug enabled
+- All events MUST be traceable through logs
+
+Remember: This architecture ensures the complex algorithm remains maintainable, testable, and extensible. NEVER compromise on these principles.# AImbient Music Architecture Rules for AI Agents

@@ -1,0 +1,306 @@
+---
+description: Minecraft best practices
+alwaysApply: false
+---
+# Minecraft Mod Development Rules for 1.20.1
+# AI Assistant Guidelines for AImbient Music Mod
+
+## Project Overview
+This is a Minecraft 1.20.1 Forge mod that replaces vanilla music with AI-generated ambient tracks. The mod should seamlessly integrate with Minecraft's existing audio system while providing a superior musical experience.
+
+## Core Development Principles
+
+### 1. Minecraft Forge 1.20.1 Standards
+- Use Minecraft Forge 47.2.0+ for 1.20.1 compatibility
+- Follow Forge's event-driven architecture patterns
+- Use proper capability systems for data storage
+- Implement client-side only features appropriately (music is client-side)
+- Use proper sided annotations (@OnlyIn(Dist.CLIENT) for client-only code)
+
+### 2. Code Structure & Organization
+```
+src/main/java/com/kerkfleet/aimbientmusic/
+├── AImbientMusic.java (Main mod class)
+├── client/ (Client-side only code)
+│   ├── audio/ (Audio handling)
+│   ├── gui/ (UI components)
+│   └── events/ (Client event handlers)
+├── common/ (Shared code)
+│   ├── config/ (Configuration)
+│   └── network/ (Networking if needed)
+└── data/ (Data generators)
+```
+
+### 3. Naming Conventions
+- Mod ID: `aimbientmusic` (lowercase, no spaces)
+- Package: `com.kerkfleet.aimbientmusic`
+- Classes: PascalCase (e.g., `MusicManager`)
+- Methods/Variables: camelCase (e.g., `playAmbientTrack`)
+- Constants: UPPER_SNAKE_CASE (e.g., `MAX_VOLUME_LEVEL`)
+- Resource locations: lowercase with underscores (e.g., `ambient_forest`)
+
+### 4. Audio System Best Practices
+- Use Minecraft's SoundManager for audio playback
+- Implement proper audio threading (don't block main thread)
+- Handle audio resource loading asynchronously
+- Support standard audio formats: OGG Vorbis preferred, MP3/WAV acceptable
+- Implement smooth fade-in/fade-out transitions
+- Respect Minecraft's master volume and music volume settings
+- **CRITICAL**: Disable vanilla music when mod is active (no overlapping playback)
+
+### 5. Configuration System
+- Use Forge's configuration system (ForgeConfigSpec)
+- Provide both client and common configs as needed
+- Include options for:
+  - Enable/disable mod functionality
+  - Volume levels and audio settings
+  - Track selection preferences
+  - Transition timing settings
+  - Debug modes for development
+
+### 6. Resource Management
+- Place audio files in `src/main/resources/assets/aimbientmusic/sounds/`
+- Create proper `sounds.json` file for sound registration
+- Use resource packs for easy audio replacement
+- Implement efficient memory management for audio files
+- Support dynamic loading/unloading of tracks
+
+### 7. Event Handling Patterns
+```java
+@Mod.EventBusSubscriber(modid = AImbientMusic.MODID, value = Dist.CLIENT)
+public class ClientEvents {
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        // Handle music updates on client tick
+    }
+}
+```
+
+### 8. Error Handling & Logging
+- Use proper logging levels (DEBUG, INFO, WARN, ERROR)
+- Provide meaningful error messages for users
+- Handle missing audio files gracefully
+- Implement fallback behaviors for audio failures
+- Never crash the game due to audio issues
+
+### 9. Performance Considerations
+- Use weak references for temporary audio objects
+- Implement audio streaming for large files
+- Cache frequently used audio data
+- Profile memory usage during development
+- Optimize for minimal CPU impact during gameplay
+
+### 10. Compatibility & Integration
+- Check for other music mods and handle conflicts gracefully
+- Respect other mods' audio modifications
+- Provide API hooks for other mods to interact with
+- Test with popular modpacks and shader mods
+- Ensure compatibility with OptiFine/Sodium
+
+## Architecture & Design Principles
+
+**CRITICAL**: The architecture has been updated to a 5-layer hybrid approach. See `docs/ARCHITECTURE.md` for the complete specification.
+
+### 1. SOLID Principles Implementation
+- **Single Responsibility**: Each class should have one reason to change
+  - Separate audio playback, configuration, and user interface concerns
+  - Example: `AudioManager` handles playback, `ConfigManager` handles settings
+- **Open/Closed**: Open for extension, closed for modification
+  - Use interfaces for extensible components (e.g., `IAudioProvider`, `IMusicSelector`)
+  - Allow new audio sources without modifying core logic
+- **Liskov Substitution**: Subtypes must be substitutable for base types
+  - Ensure all `IAudioProvider` implementations work interchangeably
+- **Interface Segregation**: Clients shouldn't depend on unused interfaces
+  - Split large interfaces into focused, cohesive contracts
+- **Dependency Inversion**: Depend on abstractions, not concretions
+  - Use dependency injection patterns where possible
+
+### 2. Layered Architecture
+```
+┌─────────────────────────────────────┐
+│         Presentation Layer          │ ← GUI, Commands, Events
+├─────────────────────────────────────┤
+│          Service Layer             │ ← Business Logic, Orchestration
+├─────────────────────────────────────┤
+│         Domain Layer               │ ← Core Models, Interfaces
+├─────────────────────────────────────┤
+│      Infrastructure Layer          │ ← File I/O, Audio APIs, Config
+└─────────────────────────────────────┘
+```
+
+### 3. Design Pattern Applications
+- **Strategy Pattern**: For different music selection algorithms
+- **Observer Pattern**: For configuration changes and audio events
+- **Factory Pattern**: For creating audio providers and sound instances
+- **Singleton Pattern**: For core managers (use sparingly, prefer dependency injection)
+- **State Pattern**: For managing audio playback states (playing, paused, transitioning)
+- **Command Pattern**: For undoable configuration changes
+
+### 4. Modular Component Design
+- Create self-contained, loosely coupled modules
+- Each module should have clear interfaces and responsibilities
+- Example modules:
+  ```java
+  // Core audio management
+  public interface IAudioManager {
+      void playTrack(IAudioTrack track, AudioTransition transition);
+      void stopCurrentTrack(AudioTransition transition);
+      AudioState getCurrentState();
+  }
+  
+  // Music selection logic
+  public interface IMusicSelector {
+      IAudioTrack selectTrack(GameContext context, MusicPreferences prefs);
+      List<IAudioTrack> getAvailableTracks(BiomeType biome);
+  }
+  
+  // Configuration management
+  public interface IConfigurationManager {
+      <T> T getConfigValue(ConfigKey<T> key);
+      void updateConfigValue(ConfigKey<?> key, Object value);
+      void addConfigChangeListener(ConfigChangeListener listener);
+  }
+  ```
+
+### 5. Data Flow Architecture
+- Implement unidirectional data flow where possible
+- Clear separation between data models and presentation
+- Use immutable data structures for configuration and state
+- Example flow: `Event → Service → State Change → UI Update`
+
+### 6. Error Handling Strategy
+- **Fail Fast**: Validate inputs early and provide clear error messages
+- **Graceful Degradation**: Continue operation with reduced functionality when possible
+- **Error Boundaries**: Isolate failures to prevent cascading errors
+- **Recovery Mechanisms**: Implement automatic retry and fallback strategies
+```java
+public class AudioPlaybackService {
+    public void playTrack(IAudioTrack track) {
+        try {
+            validateTrack(track); // Fail fast
+            audioEngine.play(track);
+        } catch (AudioException e) {
+            LOGGER.warn("Failed to play track: {}", track.getName(), e);
+            fallbackToSilence(); // Graceful degradation
+        }
+    }
+}
+```
+
+### 7. Async & Threading Architecture
+- Use CompletableFuture for asynchronous operations
+- Implement proper thread-safe patterns for shared state
+- Separate I/O operations from game logic threads
+- Use thread pools appropriately for audio processing
+```java
+public CompletableFuture<Void> loadAudioTrackAsync(String trackPath) {
+    return CompletableFuture
+        .supplyAsync(() -> loadTrackFromDisk(trackPath), audioIOExecutor)
+        .thenAcceptAsync(this::cacheTrack, Minecraft.getInstance()::execute);
+}
+```
+
+## Code Quality Standards
+
+### Systematic Implementation Guidelines
+- **Code Organization**: Group related functionality into cohesive packages
+- **Naming Standards**: Use domain-specific, intention-revealing names
+- **Method Size**: Keep methods under 20 lines when possible; extract complex logic
+- **Class Size**: Limit classes to single responsibilities (typically <300 lines)
+- **Cyclomatic Complexity**: Keep methods under complexity of 10
+- **Code Duplication**: Follow DRY principle; extract common logic
+
+### Maintainability Practices
+- **Consistent Coding Style**: Use automated formatting (Checkstyle/SpotBugs)
+- **Defensive Programming**: Validate inputs, handle null cases explicitly
+- **Immutability**: Prefer immutable objects for data transfer and configuration
+- **Clear Contracts**: Define preconditions, postconditions, and invariants
+- **Progressive Enhancement**: Build core functionality first, add features incrementally
+
+### Upgradability & Extensibility
+- **Version Compatibility**: Design APIs with backward compatibility in mind
+- **Migration Strategies**: Plan for configuration and data migration between versions
+- **Plugin Architecture**: Allow third-party extensions through well-defined APIs
+- **Feature Flags**: Use configuration-driven feature enablement for testing
+- **Deprecation Strategy**: Provide clear deprecation paths for API changes
+
+### Documentation Standards
+- **Architecture Decision Records (ADRs)**: Document significant design decisions
+- **API Documentation**: Comprehensive JavaDoc with examples and usage patterns
+- **Code Comments**: Explain "why" not "what"; focus on business logic and complex algorithms
+- **README Documentation**: Include setup, usage, troubleshooting, and contribution guidelines
+- **Changelog**: Maintain semantic versioning with detailed change descriptions
+
+### Testing Strategy
+- **Unit Tests**: Test individual components in isolation with mocks
+- **Integration Tests**: Test component interactions and external dependencies
+- **End-to-End Tests**: Test complete user scenarios in Minecraft environment
+- **Performance Tests**: Validate audio latency and memory usage under load
+- **Compatibility Tests**: Verify functionality across different Minecraft versions and mod combinations
+
+### Refactoring Guidelines
+- **Boy Scout Rule**: Leave code cleaner than you found it
+- **Small, Incremental Changes**: Prefer many small refactorings over large rewrites
+- **Tests First**: Ensure comprehensive test coverage before refactoring
+- **Extract, Don't Rewrite**: Extract methods/classes rather than rewriting from scratch
+- **Measure Impact**: Profile performance before and after significant changes
+
+### Version Control & Release Management
+- **Semantic Versioning**: MAJOR.MINOR.PATCH with clear version semantics
+- **Feature Branches**: Use Git flow or similar branching strategy
+- **Atomic Commits**: Each commit should represent a single logical change
+- **Conventional Commits**: Use standardized commit message format
+- **Release Notes**: Provide detailed release notes with migration guides
+- **Hotfix Strategy**: Maintain ability to quickly patch critical issues
+
+## Specific Implementation Guidelines
+
+### Audio File Management
+```java
+// Preferred pattern for audio registration
+public static final SoundEvent AMBIENT_FOREST = SoundEvent.createVariableRangeEvent(
+    new ResourceLocation(MODID, "ambient_forest")
+);
+```
+
+### Configuration Pattern
+```java
+public static final ForgeConfigSpec.BooleanValue ENABLED = BUILDER
+    .comment("Enable AImbient Music mod")
+    .define("enabled", true);
+```
+
+### Resource Location Pattern
+```java
+public static ResourceLocation modLoc(String path) {
+    return new ResourceLocation(MODID, path);
+}
+```
+
+## Build Configuration
+- Use Gradle with ForgeGradle plugin
+- Target Java 17 for 1.20.1 compatibility
+- Include proper mappings (official recommended)
+- Configure proper mod metadata in mods.toml
+
+## Distribution
+- Build universal JARs (client + server compatible)
+- Test on both dedicated servers and single-player
+- Provide clear installation instructions
+- Include mod compatibility information
+
+## Development Workflow
+1. Always test changes in development environment
+2. Use proper IDE setup (IntelliJ IDEA or Eclipse with Forge MDK)
+3. Run `./gradlew build` before commits
+4. Test with clean Minecraft instances
+5. Validate mod.toml metadata accuracy
+
+## Debugging Guidelines
+- Use Minecraft's built-in debug features
+- Implement debug configuration options
+- Log important state changes
+- Provide tools for diagnosing audio issues
+- Include performance profiling hooks
+
+Remember: This mod should enhance the Minecraft experience, not interfere with it. Prioritize stability, performance, and user experience in all development decisions.

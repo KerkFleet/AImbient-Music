@@ -1,0 +1,326 @@
+---
+description: Build & Test Procedures
+alwaysApply: false
+---
+# 🛠️ Development Guide
+
+This guide covers the development workflow, architecture, and best practices for contributing to AImbient Music.
+
+## 🏗️ Project Structure
+
+```
+AImbient-music/
+├── .github/                    # GitHub Actions workflows
+├── .vscode/                    # VS Code configuration
+├── config/                     # Code quality configurations
+│   ├── checkstyle/            # Checkstyle rules
+│   └── spotbugs/              # SpotBugs configuration
+├── docs/                      # Documentation
+├── scripts/                   # Development scripts
+├── src/
+│   ├── main/
+│   │   ├── java/com/kerkfleet/aimbientmusic/
+│   │   │   ├── foundation/    # Foundation Layer - Events, infrastructure
+│   │   │   ├── processing/    # Processing Layer - Algorithm pipeline
+│   │   │   ├── state/         # State Layer - State management
+│   │   │   ├── strategy/      # Strategy Layer - Pluggable algorithms
+│   │   │   ├── configuration/ # Configuration Layer - YAML configs
+│   │   │   ├── domain/        # Shared models and interfaces
+│   │   │   └── client/        # Minecraft integration
+│   │   └── resources/
+│   │       ├── assets/        # Client assets
+│   │       ├── data/          # Data files
+│   │       └── META-INF/      # Mod metadata
+│   └── test/                  # Test code
+├── build.gradle               # Build configuration
+├── gradle.properties          # Project properties
+└── settings.gradle            # Gradle settings
+```
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- **Java 17** (JDK 17 or higher)
+- **Git**
+- **IDE** with Java support (VS Code/Cursor, IntelliJ IDEA, or Eclipse)
+
+### Setup Development Environment
+
+1. **Clone the repository**:
+   ```bash
+   git clone https://github.com/yourusername/aimbient-music.git
+   cd aimbient-music
+   ```
+
+2. **Run setup script**:
+   ```bash
+   ./scripts/setup-dev.sh
+   ```
+
+3. **Import into IDE**:
+   - **VS Code/Cursor**: Open the folder directly
+   - **IntelliJ IDEA**: Import as Gradle project
+   - **Eclipse**: Use `./gradlew genEclipseRuns` then import
+
+### Development Workflow
+
+1. **Create feature branch**:
+   ```bash
+   git checkout -b feature/your-feature-name
+   ```
+
+2. **Make changes** following the coding standards
+
+3. **Run tests**:
+   ```bash
+   ./gradlew test
+   ```
+
+4. **Check code quality**:
+   ```bash
+   ./gradlew check
+   ```
+
+5. **Build and test**:
+   ```bash
+   ./gradlew build
+   ./gradlew runClient  # Test in Minecraft
+   ```
+
+6. **Commit and push**:
+   ```bash
+   git add .
+   git commit -m "feat: add amazing feature"
+   git push origin feature/your-feature-name
+   ```
+
+## 🏛️ Architecture Overview
+
+**IMPORTANT**: This section is superseded by the new hybrid architecture. See `docs/ARCHITECTURE.md` for the authoritative specification.
+
+### NEW: 5-Layer Hybrid Architecture
+
+```
+┌─────────────────────────────────────┐
+│        Configuration Layer          │ ← YAML-driven behavior
+├─────────────────────────────────────┤
+│          Strategy Layer            │ ← Pluggable algorithms
+├─────────────────────────────────────┤
+│           State Layer              │ ← Hierarchical state machine
+├─────────────────────────────────────┤
+│        Processing Layer            │ ← Algorithm pipeline
+├─────────────────────────────────────┤
+│        Foundation Layer            │ ← Events, infrastructure
+└─────────────────────────────────────┘
+```
+
+
+## 📝 Coding Standards
+
+### Java Style Guide
+
+- **Indentation**: 4 spaces (no tabs)
+- **Line Length**: Maximum 120 characters
+- **Naming**: 
+  - Classes: PascalCase
+  - Methods/Variables: camelCase
+  - Constants: UPPER_SNAKE_CASE
+  - Packages: lowercase
+
+### Documentation Requirements
+
+```java
+/**
+ * Manages ambient music playback and selection.
+ * 
+ * This class coordinates between the audio system and music
+ * selection algorithms to provide context-aware background music.
+ * 
+ * @author KerkFleet
+ * @since 1.0.0
+ */
+public class AudioManager {
+    /**
+     * Plays the specified track with fade-in effect.
+     * 
+     * @param track The audio track to play
+     * @param fadeInDuration Duration of fade-in in seconds
+     * @throws AudioException if playback fails
+     */
+    public void playTrack(AudioTrack track, double fadeInDuration) {
+        // Implementation
+    }
+}
+```
+
+### Testing Requirements
+
+- **Unit Tests**: All public methods must have tests
+- **Coverage**: Minimum 80% line coverage
+- **Naming**: Test methods should be descriptive
+- **Structure**: Arrange-Act-Assert pattern
+
+```java
+@Test
+@DisplayName("Should play track with fade-in effect")
+void shouldPlayTrackWithFadeIn() {
+    // Arrange
+    AudioTrack track = createTestTrack();
+    double fadeInDuration = 2.0;
+    
+    // Act
+    audioManager.playTrack(track, fadeInDuration);
+    
+    // Assert
+    assertTrue(audioManager.isPlaying());
+    assertEquals(track, audioManager.getCurrentTrack());
+}
+```
+
+## 🛠️ Development Tools
+
+### Gradle Tasks
+
+| Task | Description |
+|------|-------------|
+| `clean` | Clean build artifacts |
+| `build` | Compile and package |
+| `test` | Run unit tests |
+| `check` | Run code quality checks |
+| `checkArchitecture` | **NEW**: Validate architectural compliance |
+| `checkFoundationLayer` | **NEW**: Validate Foundation Layer |
+| `checkProcessingLayer` | **NEW**: Validate Processing Layer |
+| `checkStateLayer` | **NEW**: Validate State Layer |
+| `checkStrategyLayer` | **NEW**: Validate Strategy Layer |
+| `checkConfigurationLayer` | **NEW**: Validate Configuration Layer |
+| `validateEventFlow` | **NEW**: Validate event flow compliance |
+| `runClient` | Launch Minecraft client |
+| `runServer` | Launch Minecraft server |
+| `runData` | Generate data files |
+| `genEclipseRuns` | Generate Eclipse run configs |
+| `genIntellijRuns` | Generate IntelliJ run configs |
+
+### Code Quality Tools
+
+- **Checkstyle**: Code style enforcement
+- **SpotBugs**: Static analysis for bugs
+- **JaCoCo**: Test coverage reporting
+
+### IDE Integration
+
+#### VS Code/Cursor Extensions
+- Java Extension Pack
+- Gradle for Java
+- Checkstyle for Java
+- Test Runner for Java
+
+#### Settings
+Configure your IDE using the provided `.vscode/settings.json` file.
+
+## 🧪 Testing Strategy
+
+### Test Categories
+
+1. **Unit Tests**: Test individual components
+2. **Integration Tests**: Test component interactions
+3. **End-to-End Tests**: Test complete workflows
+4. **Performance Tests**: Test under load
+
+### Test Organization
+
+```
+src/test/java/
+├── unit/                 # Unit tests
+├── integration/          # Integration tests
+└── performance/          # Performance tests
+```
+
+### Mocking Strategy
+
+Use Mockito for mocking dependencies:
+
+```java
+@Mock
+private AudioProvider audioProvider;
+
+@Mock
+private ConfigurationManager configManager;
+
+@InjectMocks
+private AudioManager audioManager;
+```
+
+## 🔄 Release Process
+
+### Version Numbering
+
+Follow [Semantic Versioning](https://semver.org/):
+- **MAJOR**: Breaking changes
+- **MINOR**: New features (backward compatible)
+- **PATCH**: Bug fixes (backward compatible)
+
+### Release Checklist
+
+1. ✅ All tests pass
+2. ✅ Code quality checks pass
+3. ✅ Documentation updated
+4. ✅ Changelog updated
+5. ✅ Version bumped in `gradle.properties`
+6. ✅ Git tag created
+7. ✅ GitHub release created
+8. ✅ Artifacts uploaded
+
+### Automated Release
+
+Push a tag to trigger automated release:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+## 🐛 Debugging
+
+### Debug Configuration
+
+Use the provided launch configurations:
+- **Debug Minecraft Client**: Debug client-side code
+- **Debug Minecraft Server**: Debug server-side code
+
+### Logging
+
+Use the mod's logger for debugging:
+
+```java
+AImbientMusic.LOGGER.debug("Audio track selected: {}", track.getName());
+AImbientMusic.LOGGER.info("Music playback started");
+AImbientMusic.LOGGER.warn("Configuration validation failed: {}", error);
+AImbientMusic.LOGGER.error("Audio playback failed", exception);
+```
+
+### Common Issues
+
+| Issue | Solution |
+|-------|----------|
+| Build fails | Clean and rebuild: `./gradlew clean build` |
+| Tests fail | Check test logs in `build/reports/tests/` |
+| IDE issues | Regenerate IDE files: `./gradlew genIntellijRuns` |
+| Runtime errors | Check `logs/debug.log` in Minecraft directory |
+
+## 📚 Resources
+
+- [Minecraft Forge Documentation](https://docs.minecraftforge.net/)
+- [Java 17 Documentation](https://docs.oracle.com/en/java/javase/17/)
+- [Gradle User Manual](https://docs.gradle.org/current/userguide/userguide.html)
+- [JUnit 5 User Guide](https://junit.org/junit5/docs/current/user-guide/)
+- [Mockito Documentation](https://javadoc.io/doc/org.mockito/mockito-core/latest/org/mockito/Mockito.html)
+
+## 🤝 Getting Help
+
+- **GitHub Issues**: Report bugs and request features
+- **GitHub Discussions**: Ask questions and share ideas
+- **Code Review**: Submit PRs for code review
+- **Documentation**: Improve and expand documentation
+
+Remember: Good code is not just working code, but code that is readable, maintainable, and well-tested!
