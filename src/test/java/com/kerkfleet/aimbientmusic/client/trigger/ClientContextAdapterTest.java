@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
 import com.kerkfleet.aimbientmusic.client.gather.SnapshotLabels;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
-import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
 import com.kerkfleet.aimbientmusic.foundation.gamestate.IGameState;
@@ -194,6 +193,9 @@ class ClientContextAdapterTest {
         assertTrue(source.contains("SnapshotLabels.activity("));
         assertTrue(source.contains("@OnlyIn(Dist.CLIENT)"));
         assertFalse(source.contains("Mixin"));
+        assertFalse(Files.exists(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/strategy/context/"
+                        + "ActivityDetectionStrategy.java")));
     }
 
     @Test
@@ -216,7 +218,7 @@ class ClientContextAdapterTest {
         when(gatherer.gatherState()).thenReturn(state);
         when(gatherer.getLastStructureSightings()).thenReturn(List.of());
         MinecraftClientContextSource source = new MinecraftClientContextSource(
-                gatherer, undergroundConfig());
+                gatherer, mock(IConfigurationManager.class));
         ClientContextAdapter adapter = new ClientContextAdapter(
                 source, Clock.fixed(NOW, ZoneOffset.UTC));
         return adapter.capture().orElseThrow();
@@ -260,27 +262,6 @@ class ClientContextAdapterTest {
         when(state.getMainHandItem()).thenReturn(null);
         when(state.getOffHandItem()).thenReturn(null);
         return state;
-    }
-
-    private static IConfigurationManager undergroundConfig() {
-        IConfigurationManager configManager = mock(IConfigurationManager.class);
-        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.SKY_VISIBILITY_WEIGHT))
-                .thenReturn(0.5);
-        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.Y_LEVEL_WEIGHT))
-                .thenReturn(0.25);
-        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.LIGHT_LEVEL_WEIGHT))
-                .thenReturn(0.15);
-        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.BIOME_WEIGHT))
-                .thenReturn(0.1);
-        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.DIMENSION_WEIGHT))
-                .thenReturn(0.1);
-        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.CONFIDENCE_THRESHOLD))
-                .thenReturn(0.6);
-        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.DARK_LIGHT_THRESHOLD))
-                .thenReturn(7);
-        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.AMBIENT_LIGHT_THRESHOLD))
-                .thenReturn(11);
-        return configManager;
     }
 
     private static RawClientObservation observation(
