@@ -38,6 +38,15 @@ class AudioPlaybackPortContractTest {
     }
 
     @Test
+    @DisplayName("Client audio factory settings stay on the OpenAL port without decoding on the caller")
+    void clientFactoryBuildsOpenAlPort() {
+        assertTrue(AudioPlaybackPort.class.isAssignableFrom(OpenAlStreamingPlayback.class));
+        StreamingSettings settings = ClientAudioPlaybackFactory.settingsFrom(null);
+        assertEquals(StreamingSettings.defaults().duckLevel(), settings.duckLevel());
+        assertEquals(StreamingSettings.defaults().duckDurationMillis(), settings.duckDurationMillis());
+    }
+
+    @Test
     @DisplayName("play returns before decode runs on the streaming pump")
     void playIsNonBlockingAndDecodeStaysOffCaller() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);

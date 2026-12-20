@@ -2,6 +2,7 @@ package com.kerkfleet.aimbientmusic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.concurrent.TimeUnit;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -21,6 +23,7 @@ import java.util.Random;
 import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
@@ -43,6 +46,7 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
 import com.kerkfleet.aimbientmusic.domain.models.TransitionMode;
+import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
 
 /**
  * Wiring rules for the director path. Fakes keep generation and disk off CI.
@@ -72,15 +76,20 @@ class MusicSystemManagerWiringTest {
     }
 
     @Test
-    @DisplayName("Production constructor wires NoGeneration and a MonotonicClock")
+    @DisplayName("Production constructor wires NoGeneration, LocalTrackLibrary, and the client audio factory")
     void productionGenerationIsNoGeneration() {
+        FakeAudio installed = new FakeAudio();
+        ClientAudioPorts.install(config -> installed);
         MusicSystemManager manager = MusicSystemManager.getInstance();
         try {
             assertTrue(manager.generation() instanceof NoGeneration);
             assertEquals(GenerationAvailability.UNAVAILABLE, manager.generation().availability());
             assertTrue(manager.clock() instanceof MonotonicClock);
+            assertInstanceOf(LocalTrackLibrary.class, manager.library());
+            assertEquals(installed, manager.audio());
         } finally {
             manager.shutdown();
+            ClientAudioPorts.reset();
         }
     }
 
@@ -151,6 +160,169 @@ class MusicSystemManagerWiringTest {
         assertFalse(manager.contains("ProbabilityRollStage"));
         assertTrue(manager.contains("MusicDirector"));
         assertTrue(manager.contains("NoGeneration"));
+    }
+
+    @Test
+    @DisplayName("Production wiring uses LocalTrackLibrary and OpenAL, and drops the old engine")
+    void productionPortsAreOpenAlAndLocalLibrary() throws Exception {
+        String manager = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/MusicSystemManager.java"));
+        String lifecycle = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/shell/ClientModLifecycle.java"));
+        String director = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/core/trigger/MusicDirector.java"));
+        String events = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/events/ClientEvents.java"));
+
+        assertTrue(manager.contains("LocalTrackLibrary"));
+        assertTrue(manager.contains("ClientAudioPorts.create"));
+        assertFalse(manager.contains("UnwiredTrackLibrary"));
+        assertFalse(manager.contains("UnwiredAudioPlayback"));
+        assertFalse(manager.contains("MinecraftAudioEngine"));
+        assertFalse(manager.contains("LocalTrackFileManager"));
+        assertFalse(manager.contains("loadAllTracks"));
+        assertFalse(manager.contains(".properties"));
+        assertFalse(manager.contains("library.select"));
+        assertFalse(manager.contains("audio.play"));
+        assertFalse(manager.contains("scanNow"));
+        assertTrue(manager.contains("localLibrary.start()"));
+        assertTrue(manager.contains("aimbient-library-session"));
+        assertTrue(manager.contains("persistLibrarySessionOnce"));
+
+        assertTrue(lifecycle.contains("ClientAudioPlaybackFactory::create"));
+        assertTrue(lifecycle.contains("ClientAudioPorts.install"));
+        assertFalse(lifecycle.contains("MinecraftAudioEngine"));
+
+        assertTrue(director.contains("library.select"));
+        assertTrue(director.contains("audio.play"));
+        assertTrue(director.contains("audio.stopAll(FadeReason.SESSION_END)"));
+
+        assertTrue(events.contains("onLoggingOut"));
+        assertTrue(events.contains("onLevelUnload"));
+        assertTrue(events.contains("systemManager.onClientSessionEnded()"));
+        assertTrue(events.contains("PlaySoundEvent"));
+
+        assertFalse(Files.exists(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/foundation/infrastructure/MinecraftAudioEngine.java")));
+        assertFalse(Files.exists(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/foundation/infrastructure/AudioEngine.java")));
+        assertFalse(Files.exists(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/UnwiredAudioPlayback.java")));
+        assertFalse(Files.exists(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/UnwiredTrackLibrary.java")));
+    }
+
+    @Test
+    @DisplayName("Empty LocalTrackLibrary select returns empty and director ticks stay off disk scans")
+    void emptyLibrarySelectMissesWithoutTickThreadScan() throws Exception {
+        Path tracks = Files.createTempDirectory("aimbient-empty-library");
+        LocalTrackLibrary library = new LocalTrackLibrary(tracks, 500);
+        library.start().get(5L, TimeUnit.SECONDS);
+        FakeAudio audio = new FakeAudio();
+        MutableClock clock = new MutableClock(0L);
+        MusicSystemManager manager = new MusicSystemManager(
+                null, clock, new Random(SEED), library, audio, new NoGeneration());
+
+        TrackRequest request = new TrackRequest(
+                new com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint(
+                        "overworld",
+                        "minecraft:plains",
+                        Set.of("minecraft:is_overworld"),
+                        false,
+                        "day",
+                        "clear",
+                        "exploring",
+                        false,
+                        false,
+                        null),
+                TrackLengthBucket.MEDIUM,
+                com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority.AMBIENT,
+                false);
+        assertTrue(library.select(request).isEmpty());
+
+        int writesBeforeTick = library.indexWriteCount();
+        String diskThreadBeforeTick = library.lastDiskIoThread();
+        String caller = Thread.currentThread().getName();
+
+        manager.onTick(plains());
+        clock.advance(12_000L);
+        manager.onTick(plains());
+        manager.awaitLibraryDiskWork();
+
+        assertEquals(writesBeforeTick, library.indexWriteCount());
+        assertEquals(diskThreadBeforeTick, library.lastDiskIoThread());
+        assertFalse(caller.equals(library.lastDiskIoThread()));
+        assertTrue(library.scannersRunning());
+        assertTrue(audio.plays.isEmpty());
+        library.close();
+    }
+
+    @RepeatedTest(20)
+    @DisplayName("Session end persists the library once off the caller thread and later ticks do not save again")
+    void sessionEndPersistsLibraryOnceOffCallerThread() throws Exception {
+        Path tracks = Files.createTempDirectory("aimbient-session-library");
+        LocalTrackLibrary library = new LocalTrackLibrary(tracks, 500);
+        library.start().get(5L, TimeUnit.SECONDS);
+        FakeAudio audio = new FakeAudio();
+        MusicSystemManager manager = new MusicSystemManager(
+                null, new MutableClock(0L), new Random(SEED), library, audio, new NoGeneration());
+        String caller = Thread.currentThread().getName();
+        int writesBeforeEnd = library.indexWriteCount();
+
+        manager.onClientSessionEnded();
+        assertFalse(caller.equals(library.lastDiskIoThread()));
+        manager.awaitLibraryDiskWork();
+
+        assertEquals(writesBeforeEnd + 1, library.indexWriteCount());
+        assertEquals("aimbient-library-session", library.lastDiskIoThread());
+        assertFalse(caller.equals(library.lastDiskIoThread()));
+        assertFalse(library.scannersRunning());
+        assertFalse(library.isClosed());
+        assertTrue(audio.stopReasons.contains(FadeReason.SESSION_END));
+
+        manager.onClientSessionEnded();
+        manager.awaitLibraryDiskWork();
+        assertEquals(writesBeforeEnd + 1, library.indexWriteCount());
+        assertFalse(library.scannersRunning());
+
+        manager.onTick(plains());
+        manager.awaitLibraryDiskWork();
+        assertTrue(library.scannersRunning());
+        library.close();
+    }
+
+    @Test
+    @DisplayName("Shutdown closes playback and stops library scanners")
+    void shutdownClosesPlaybackAndLibrary() throws Exception {
+        Path tracks = Files.createTempDirectory("aimbient-shutdown-library");
+        LocalTrackLibrary library = new LocalTrackLibrary(tracks, 500);
+        library.start().get(5L, TimeUnit.SECONDS);
+        FakeAudio audio = new FakeAudio();
+        MusicSystemManager manager = new MusicSystemManager(
+                null, new MutableClock(0L), new Random(SEED), library, audio, new NoGeneration());
+
+        manager.shutdown();
+
+        assertTrue(manager.isShutdown());
+        assertTrue(audio.closed);
+        assertTrue(library.isClosed());
+        assertFalse(library.scannersRunning());
+    }
+
+    @Test
+    @DisplayName("YAML library.max_cache_mb reaches the production LocalTrackLibrary")
+    void yamlMaxCacheMbReachesLibrary() throws Exception {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Library.MAX_CACHE_MB)).thenReturn(123);
+        Path tracks = Files.createTempDirectory("aimbient-cache-library");
+
+        LocalTrackLibrary library = MusicSystemManager.startProductionLibrary(config, tracks);
+        try {
+            library.start().get(5L, TimeUnit.SECONDS);
+            assertEquals(123, library.maxCacheMb());
+        } finally {
+            library.close();
+        }
     }
 
     private static WiringHarness playingAmbient() {
@@ -285,11 +457,12 @@ class MusicSystemManagerWiringTest {
         }
     }
 
-    private static final class FakeAudio implements AudioPlaybackPort {
+    private static final class FakeAudio implements AudioPlaybackPort, AutoCloseable {
         final List<PlayCall> plays = new ArrayList<>();
         final List<FadeReason> stopReasons = new ArrayList<>();
         PlaybackListener listener;
         String currentTrackId = null;
+        boolean closed;
 
         @Override
         public void play(LibraryTrack track, PlaybackOptions options) {
@@ -338,6 +511,11 @@ class MusicSystemManagerWiringTest {
 
         PlaybackOptions lastOptions() {
             return plays.get(plays.size() - 1).options;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
         }
 
         record PlayCall(LibraryTrack track, PlaybackOptions options) {

@@ -115,6 +115,23 @@ class TrackLibraryPortContractTest {
     }
 
     @Test
+    @DisplayName("LocalTrackLibrary select uses TrackSelector against the in-memory index")
+    void selectUsesTrackSelector() throws Exception {
+        Path tracks = tempDir.resolve("selector");
+        Files.createDirectories(tracks);
+        writeTagged(tracks, "forest.ogg", "minecraft:forest", "forest");
+        LocalTrackLibrary library = newLibrary(tracks);
+        library.scanNow();
+
+        assertEquals(
+                com.kerkfleet.aimbientmusic.library.select.TrackSelector.DEFAULT_TOP_K,
+                library.selector().topK());
+        LibraryTrack selected = library.select(ambientRequest()).orElseThrow();
+        assertEquals("forest", selected.id());
+        library.close();
+    }
+
+    @Test
     @DisplayName("library select path stays free of Minecraft, Forge, Mojang, and LWJGL")
     void libraryStaysPureJava() {
         JavaClasses classes = new ClassFileImporter()
