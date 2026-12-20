@@ -859,6 +859,24 @@ public final class MusicConfigDefaults {
                                 1.5,
                                 "Fade out duration in seconds");
 
+                public static final ConfigPath<String> PLAYBACK_CROSSFADE_CURVE = ConfigPath.of(
+                                "music_system.audio.playback.crossfade_curve",
+                                String.class,
+                                "equal_power",
+                                "Crossfade curve: equal_power or linear");
+
+                public static final ConfigPath<Double> PLAYBACK_DUCK_LEVEL = ConfigPath.of(
+                                "music_system.audio.playback.duck_level",
+                                Double.class,
+                                0.25,
+                                "Ducked gain multiplier (0.0-1.0)");
+
+                public static final ConfigPath<Integer> PLAYBACK_DUCK_DURATION_MS = ConfigPath.of(
+                                "music_system.audio.playback.duck_duration_ms",
+                                Integer.class,
+                                500,
+                                "Duck ramp duration in milliseconds");
+
                 public static final ConfigPath<Boolean> PLAYBACK_DISABLE_VANILLA_MUSIC = ConfigPath.of(
                                 "music_system.audio.playback.disable_vanilla_music",
                                 Boolean.class,
