@@ -7,11 +7,9 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 description="${mod_description}"
-logoFile="logo.png"
 credits="Created with Minecraft Forge"
 authors="${mod_authors}"
-displayURL="https://github.com/yourusername/aimbient-music"
-updateJSONURL="https://github.com/yourusername/aimbient-music/releases/latest/download/update.json"
+displayURL="https://github.com/KerkFleet/AImbient-Music"
 
 [[dependencies.${mod_id}]]
 modId="forge"
