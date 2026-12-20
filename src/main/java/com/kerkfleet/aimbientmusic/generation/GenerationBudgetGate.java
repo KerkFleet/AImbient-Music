@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic.generation;
 
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Random;
 import java.util.function.IntSupplier;
 
@@ -13,11 +14,13 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
  * the request budget allows it.
  *
  * Background requests (last library select was a playable match) are sent only
- * when {@code random.nextInt(100) < effectiveGenerationFrequency}, nothing is
- * in flight, and at least one track start separates two generations. A no-match
- * {@code LOADING_OR_GENERATING} request is always sent unless a generation is
- * already in flight or the effective frequency is {@code 0%}. This class never
- * calls {@code TrackLibraryPort.select}.
+ * when {@code random.nextInt(100) < rollFrequency}, nothing is in flight, and
+ * at least one track start separates two generations. Rungs 1-2 roll against
+ * the effective generation frequency. Rungs 3-4 roll against
+ * {@code min(100, 2 x effective)} when the effective frequency is greater than
+ * {@code 0}. A no-match {@code LOADING_OR_GENERATING} request is always sent
+ * unless a generation is already in flight or the effective frequency is
+ * {@code 0%}. This class never calls {@code TrackLibraryPort.select}.
  */
 public final class GenerationBudgetGate implements GenerationPort {
 
@@ -106,7 +109,7 @@ public final class GenerationBudgetGate implements GenerationPort {
         if (generationSent && !trackStartedSinceLastGeneration) {
             return;
         }
-        if (random.nextInt(100) >= frequency) {
+        if (random.nextInt(100) >= backgroundRollFrequency(frequency)) {
             return;
         }
         send(request, requestId);
@@ -125,6 +128,19 @@ public final class GenerationBudgetGate implements GenerationPort {
         inFlightRequestId = requestId;
         generationSent = true;
         trackStartedSinceLastGeneration = false;
+    }
+
+    /**
+     * Rungs 3-4 double the already-clamped effective frequency, capped at 100.
+     * Missing or stronger rungs keep the normal roll. The boost never runs when
+     * {@code frequency} is {@code 0}, because that case returns earlier.
+     */
+    private int backgroundRollFrequency(int frequency) {
+        OptionalInt rung = playableMatch.lastSelectionRung();
+        if (rung.isPresent() && rung.getAsInt() >= 3 && rung.getAsInt() <= 4) {
+            return Math.min(100, frequency * 2);
+        }
+        return frequency;
     }
 
     private static int clampFrequency(int frequency) {
