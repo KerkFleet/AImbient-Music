@@ -18,17 +18,16 @@ This is a Minecraft 1.20.1 Forge mod that replaces vanilla music with AI-generat
 - Use proper sided annotations (@OnlyIn(Dist.CLIENT) for client-only code)
 
 ### 2. Code Structure & Organization
+Use the 5-layer package layout in `.cursor/rules/architecture.mdc` and `docs/ARCHITECTURE.md`:
 ```
-src/main/java/com/kerkfleet/aimbientmusic/
-├── AImbientMusic.java (Main mod class)
-├── client/ (Client-side only code)
-│   ├── audio/ (Audio handling)
-│   ├── gui/ (UI components)
-│   └── events/ (Client event handlers)
-├── common/ (Shared code)
-│   ├── config/ (Configuration)
-│   └── network/ (Networking if needed)
-└── data/ (Data generators)
+com.kerkfleet.aimbientmusic/
+├── foundation/     # Events, infrastructure, Minecraft integration
+├── processing/     # Algorithm pipeline
+├── state/          # Hierarchical state machine
+├── strategy/       # Pluggable algorithms
+├── configuration/  # YAML configuration
+├── domain/         # Shared models
+└── client/         # Minecraft client implementations
 ```
 
 ### 3. Naming Conventions
@@ -49,8 +48,8 @@ src/main/java/com/kerkfleet/aimbientmusic/
 - **CRITICAL**: Disable vanilla music when mod is active (no overlapping playback)
 
 ### 5. Configuration System
-- Use Forge's configuration system (ForgeConfigSpec)
-- Provide both client and common configs as needed
+- Use the YAML configuration layer (`config/aimbient-music.yml`, defaults in `music-config-defaults.yml`)
+- Do not introduce `ForgeConfigSpec` for music-system behavior
 - Include options for:
   - Enable/disable mod functionality
   - Volume levels and audio settings
@@ -91,8 +90,8 @@ public class ClientEvents {
 - Optimize for minimal CPU impact during gameplay
 
 ### 10. Compatibility & Integration
-- Check for other music mods and handle conflicts gracefully
-- Respect other mods' audio modifications
+- Vanilla music stays stopped while this mod is active, including when another music mod is loaded
+- Do not yield `SoundSource.MUSIC`
 - Provide API hooks for other mods to interact with
 - Test with popular modpacks and shader mods
 - Ensure compatibility with OptiFine/Sodium
@@ -118,13 +117,15 @@ public class ClientEvents {
 ### 2. Layered Architecture
 ```
 ┌─────────────────────────────────────┐
-│         Presentation Layer          │ ← GUI, Commands, Events
+│        Configuration Layer          │ ← YAML-driven behavior
 ├─────────────────────────────────────┤
-│          Service Layer             │ ← Business Logic, Orchestration
+│          Strategy Layer            │ ← Pluggable algorithms
 ├─────────────────────────────────────┤
-│         Domain Layer               │ ← Core Models, Interfaces
+│           State Layer              │ ← Hierarchical state machine
 ├─────────────────────────────────────┤
-│      Infrastructure Layer          │ ← File I/O, Audio APIs, Config
+│        Processing Layer            │ ← Algorithm pipeline
+├─────────────────────────────────────┤
+│        Foundation Layer            │ ← Events, infrastructure
 └─────────────────────────────────────┘
 ```
 
@@ -247,7 +248,7 @@ public CompletableFuture<Void> loadAudioTrackAsync(String trackPath) {
 
 ### Version Control & Release Management
 - **Semantic Versioning**: MAJOR.MINOR.PATCH with clear version semantics
-- **Feature Branches**: Use Git flow or similar branching strategy
+- **Branches**: PRs target `master`. There is no staging branch. Use the Linear issue branch name
 - **Atomic Commits**: Each commit should represent a single logical change
 - **Conventional Commits**: Use standardized commit message format
 - **Release Notes**: Provide detailed release notes with migration guides
@@ -264,11 +265,7 @@ public static final SoundEvent AMBIENT_FOREST = SoundEvent.createVariableRangeEv
 ```
 
 ### Configuration Pattern
-```java
-public static final ForgeConfigSpec.BooleanValue ENABLED = BUILDER
-    .comment("Enable AImbient Music mod")
-    .define("enabled", true);
-```
+Music-system settings live in YAML (`config/aimbient-music.yml`). Read them through the configuration layer (`IConfigurationManager` / `ConfigPath<T>`), not `ForgeConfigSpec`.
 
 ### Resource Location Pattern
 ```java

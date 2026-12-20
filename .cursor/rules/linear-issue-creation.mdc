@@ -1,0 +1,39 @@
+---
+description: Create AIM Linear issues from Dev Lead specs
+alwaysApply: false
+---
+# Linear issue creation (team AIM)
+
+The coordinator creates issues on Linear team `AIM` from AImbient Dev Lead specs. Do not create issues on any other Linear team.
+
+## Required fields
+
+- Title: short, imperative, specific
+- Team: `AIM`
+- Status: `Backlog` until the plan passes Dev Lead review
+- Base branch for the eventual PR: `master`
+- Description must include: problem, scope, out of scope, done-when, and edge cases
+- Do not assign the issue to a release during creation
+
+## Done-when format
+
+Use a checklist. Each item is observable and merge-gated:
+
+```
+## Done when
+
+* <file, check, or behavior that must exist>
+* CI is green on the final commit
+```
+
+## Workflow rules to put on the issue
+
+- PR targets `master` (no staging branch)
+- Merge only when CI is green on the final commit
+- `v*` tags require Shelby's explicit OK
+- Never spend real AI music generation credits in CI or development
+- This repository is public: keep secrets, hostnames, webhook URLs, and personal emails out of issue text that will be copied into PRs or commits
+
+## After creation
+
+Leave the issue in `Backlog` until AImbient Dev Lead approves the plan. Do not start code from an unapproved issue.

@@ -154,12 +154,10 @@ TrackPlaybackEvent → StateTransitionEvent (to playing)
 
 ### SESSION CONTINUITY REQUIREMENTS
 Every AI agent MUST:
-1. Read `docs/IMPLEMENTATION_LOG.md` to understand current progress
-2. Check TODOs to see what needs to be done
-3. Run `git log --oneline -10` to see recent changes
-4. Run `./gradlew checkArchitecture` before making changes
-5. Update TODOs as work progresses
-6. Update `docs/IMPLEMENTATION_LOG.md` with session progress
+1. Read the assigned Linear issue on team `AIM` for current scope and done-when
+2. Run `git log --oneline -10` to see recent changes
+3. Run `./gradlew checkArchitecture` before making architecture changes
+4. Track progress on the Linear issue. Do not append every session or PR to `docs/IMPLEMENTATION_LOG.md`
 
 ### ERROR RECOVERY PATTERN (MANDATORY)
 ```java
@@ -186,4 +184,4 @@ All behavior MUST be configurable via YAML:
 - All state transitions MUST be logged if debug enabled
 - All events MUST be traceable through logs
 
-Remember: This architecture ensures the complex algorithm remains maintainable, testable, and extensible. NEVER compromise on these principles.# AImbient Music Architecture Rules for AI Agents
+Remember: This architecture ensures the complex algorithm remains maintainable, testable, and extensible. NEVER compromise on these principles.

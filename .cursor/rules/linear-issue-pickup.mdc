@@ -1,0 +1,29 @@
+---
+description: Pick up an AIM Linear issue and open a ready PR
+alwaysApply: false
+---
+# Linear issue pickup (team AIM)
+
+Work one `AIM` issue at a time. Read the full issue, including done-when and out of scope, before changing files.
+
+## Branch and PR
+
+- Base branch: `master`
+- Branch name: the issue `gitBranchName` (Linear branch name)
+- PR title: `[AIM-n] <issue title>`
+- PR body: include `Fixes AIM-n`
+- Open the PR ready for review, not draft
+- Report the PR URL and head SHA, then exit
+- Never wait on CI and never merge. The coordinator merges.
+
+## Scope
+
+- Change only what the issue asks
+- Do not spend real AI music generation credits
+- Build and test with Java 17: `./gradlew test check`
+- If rules conflict, stop and ask
+- Keep secrets, hostnames, webhook URLs, and personal emails out of the PR body and commits
+
+## Stuck rule
+
+After 3 failed attempts: stop, open no partial PR, comment what was tried, and mark the issue Blocked.
