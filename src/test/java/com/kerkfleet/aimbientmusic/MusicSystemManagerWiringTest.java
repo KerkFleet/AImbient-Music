@@ -3,70 +3,127 @@ package com.kerkfleet.aimbientmusic;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.doNothing;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.CompletableFuture;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.kerkfleet.aimbientmusic.foundation.infrastructure.AudioEngine;
-import com.kerkfleet.aimbientmusic.foundation.infrastructure.HttpServerConnector;
-import com.kerkfleet.aimbientmusic.foundation.infrastructure.LocalFixtureServerConnector;
-import com.kerkfleet.aimbientmusic.foundation.infrastructure.ServerConnector;
-import com.kerkfleet.aimbientmusic.state.MusicState;
+import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
+import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
+import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
+import com.kerkfleet.aimbientmusic.core.trigger.DirectorSettings;
+import com.kerkfleet.aimbientmusic.core.trigger.MusicDirectorState;
+import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
+import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
+import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
+import com.kerkfleet.aimbientmusic.domain.models.InterruptionStyle;
+import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
+import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
+import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
+import com.kerkfleet.aimbientmusic.domain.models.PlaybackListener;
+import com.kerkfleet.aimbientmusic.domain.models.PlaybackOptions;
+import com.kerkfleet.aimbientmusic.domain.models.PlaybackSnapshot;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
+import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
+import com.kerkfleet.aimbientmusic.domain.models.TransitionMode;
 
 /**
- * Wiring rules that do not need a Minecraft client.
- *
- * @author KerkFleet
+ * Wiring rules for the director path. Fakes keep generation and disk off CI.
  */
 class MusicSystemManagerWiringTest {
 
+    private static final long SEED = 4L;
+
     @Test
-    @DisplayName("Only monitoring and cooldown waiting accept a tick")
-    void acceptsTickOnlyWhileIdle() {
-        assertTrue(MusicSystemManager.acceptsTick(MusicState.IDLE_MONITORING));
-        assertTrue(MusicSystemManager.acceptsTick(MusicState.IDLE_COOLDOWN_WAITING));
-        assertFalse(MusicSystemManager.acceptsTick(MusicState.ACTIVE_PLAYING_AUDIO_ACTIVE));
-        assertFalse(MusicSystemManager.acceptsTick(MusicState.ACTIVE_PLAYING_TRANSITIONING));
-        assertFalse(MusicSystemManager.acceptsTick(MusicState.ACTIVE_EVALUATING_CHECKING_COOLDOWN));
-        assertFalse(MusicSystemManager.acceptsTick(MusicState.ACTIVE_PROCESSING_GENERATING_TRACK));
+    @DisplayName("PLAYING ticks are accepted and evaluated on the wired director path")
+    void playingTicksAreAccepted() {
+        assertTrue(MusicSystemManager.acceptsTick(MusicDirectorState.IDLE));
+        assertTrue(MusicSystemManager.acceptsTick(MusicDirectorState.PLAYING));
+        assertTrue(MusicSystemManager.acceptsTick(MusicDirectorState.COOLDOWN));
+        assertTrue(MusicSystemManager.acceptsTick(MusicDirectorState.LOADING_OR_GENERATING));
         assertFalse(MusicSystemManager.acceptsTick(null));
+
+        WiringHarness harness = playingAmbient();
+        String first = harness.audio.currentTrackId;
+        harness.manager.onTick(combatSnapshot(harness.clock.millis()));
+
+        assertEquals(MusicDirectorState.PLAYING, harness.manager.getDirector().state());
+        assertTrue(harness.audio.plays.size() >= 2);
+        assertFalse(first.equals(harness.audio.currentTrackId));
+        assertEquals(TransitionMode.CROSSFADE, harness.audio.lastOptions().transition());
+        assertTrue(harness.audio.lastOptions().loop());
     }
 
     @Test
-    @DisplayName("Playback end leaves playing for the idle state that matches the cooldown clock")
-    void playbackEndLeavesPlaying() {
-        assertNull(MusicSystemManager.stateAfterPlayback(
-                MusicState.ACTIVE_PLAYING_AUDIO_ACTIVE, true, true));
-        assertEquals(MusicState.IDLE_MONITORING, MusicSystemManager.stateAfterPlayback(
-                MusicState.ACTIVE_PLAYING_AUDIO_ACTIVE, false, true));
-        assertEquals(MusicState.IDLE_COOLDOWN_WAITING, MusicSystemManager.stateAfterPlayback(
-                MusicState.ACTIVE_PLAYING_TRANSITIONING, false, false));
-        assertNull(MusicSystemManager.stateAfterPlayback(
-                MusicState.IDLE_COOLDOWN_WAITING, false, true));
-        assertNull(MusicSystemManager.stateAfterPlayback(null, false, true));
+    @DisplayName("Production constructor wires NoGeneration and a MonotonicClock")
+    void productionGenerationIsNoGeneration() {
+        MusicSystemManager manager = MusicSystemManager.getInstance();
+        try {
+            assertTrue(manager.generation() instanceof NoGeneration);
+            assertEquals(GenerationAvailability.UNAVAILABLE, manager.generation().availability());
+            assertTrue(manager.clock() instanceof MonotonicClock);
+        } finally {
+            manager.shutdown();
+        }
     }
 
     @Test
-    @DisplayName("A passed cooldown deadline returns cooldown waiting to monitoring")
-    void cooldownDeadlineReturnsToMonitoring() {
-        assertEquals(MusicState.IDLE_MONITORING, MusicSystemManager.stateAfterCooldownDeadline(
-                MusicState.IDLE_COOLDOWN_WAITING, true));
-        assertNull(MusicSystemManager.stateAfterCooldownDeadline(
-                MusicState.IDLE_COOLDOWN_WAITING, false));
-        assertNull(MusicSystemManager.stateAfterCooldownDeadline(
-                MusicState.IDLE_MONITORING, true));
-        assertNull(MusicSystemManager.stateAfterCooldownDeadline(
-                MusicState.ACTIVE_PLAYING_AUDIO_ACTIVE, true));
+    @DisplayName("Non-default YAML player settings reach the live director")
+    void yamlSettingsReachDirector() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.hasConfig(any())).thenReturn(false);
+        when(config.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY)).thenReturn("sparse");
+        when(config.getConfig(MusicConfigDefaults.Player.TRACK_LENGTH)).thenReturn("long");
+        when(config.getConfig(MusicConfigDefaults.Player.INTERRUPTION_STYLE)).thenReturn("responsive");
+        when(config.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY)).thenReturn(25);
+
+        DirectorSettings mapped = MusicSystemManager.directorSettings(config);
+        assertEquals(MusicFrequency.SPARSE, mapped.musicFrequency());
+        assertEquals(TrackLengthPreference.LONG, mapped.trackLength());
+        assertEquals(InterruptionStyle.RESPONSIVE, mapped.interruptionStyle());
+        assertEquals(25, mapped.generationFrequency());
+
+        MutableClock clock = new MutableClock(0L);
+        MusicSystemManager manager = new MusicSystemManager(
+                config, clock, new Random(SEED), new FakeLibrary(), new FakeAudio(), new NoGeneration());
+        assertEquals(MusicFrequency.SPARSE, manager.getDirector().settings().musicFrequency());
+        assertEquals(TrackLengthPreference.LONG, manager.getDirector().settings().trackLength());
+        assertEquals(InterruptionStyle.RESPONSIVE, manager.getDirector().settings().interruptionStyle());
+        assertEquals(25, manager.getDirector().settings().generationFrequency());
+
+        when(config.getConfig(MusicConfigDefaults.Player.INTERRUPTION_STYLE)).thenReturn("gentle");
+        manager.onTick(plains());
+        assertEquals(InterruptionStyle.GENTLE, manager.getDirector().settings().interruptionStyle());
+    }
+
+    @Test
+    @DisplayName("Session end stops playback, returns to IDLE, and clears session state")
+    void sessionEndResetsDirector() {
+        WiringHarness harness = playingAmbient();
+        assertEquals(MusicDirectorState.PLAYING, harness.manager.getDirector().state());
+
+        harness.manager.onClientSessionEnded();
+
+        assertEquals(MusicDirectorState.IDLE, harness.manager.getDirector().state());
+        assertEquals(null, harness.manager.getDirector().settled());
+        assertTrue(harness.audio.stopReasons.contains(FadeReason.SESSION_END));
     }
 
     @Test
@@ -80,48 +137,210 @@ class MusicSystemManagerWiringTest {
         String yaml = Files.readString(defaults);
         assertTrue(yaml.contains("music_system"), "classpath defaults should contain music_system");
         assertTrue(yaml.contains("disable_vanilla_music"));
-        assertTrue(yaml.contains("failure_cooldown_seconds: 60"));
-        int dimensionChange = yaml.indexOf("dimension_change:");
-        assertTrue(dimensionChange >= 0);
-        String dimensionTrigger = yaml.substring(dimensionChange, yaml.indexOf("critical_health:", dimensionChange));
-        assertTrue(dimensionTrigger.contains("debounce_enabled: true"), dimensionTrigger);
-        int debouncing = yaml.indexOf("debouncing:");
-        int dimensionWindow = yaml.indexOf("dimension:", debouncing);
-        String dimensionDebounce = yaml.substring(dimensionWindow, yaml.indexOf("time_of_day:", dimensionWindow));
-        assertTrue(dimensionDebounce.contains("window_seconds: 30.0"), dimensionDebounce);
     }
 
     @Test
-    @DisplayName("Session end stops the clip and cancels in-flight generation")
-    void sessionEndStopsClipAndCancelsGeneration() {
-        AudioEngine engine = mock(AudioEngine.class);
-        ServerConnector connector = mock(ServerConnector.class);
-        doNothing().when(engine).suppressPlayback();
-        when(engine.stop()).thenReturn(CompletableFuture.completedFuture(null));
-        when(connector.cancelGeneration("session-end"))
-                .thenReturn(CompletableFuture.completedFuture(Boolean.TRUE));
-
-        MusicSystemManager.stopClipAndCancelGeneration(engine, connector);
-
-        verify(engine).suppressPlayback();
-        verify(engine).stop();
-        verify(connector).cancelGeneration("session-end");
+    @DisplayName("ProbabilityRollStage and strategy/probability sources are gone")
+    void probabilityRollStageIsRemoved() throws Exception {
+        assertFalse(Files.exists(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/processing/stages/ProbabilityRollStage.java")));
+        assertFalse(Files.isDirectory(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/strategy/probability")));
+        String manager = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/MusicSystemManager.java"));
+        assertFalse(manager.contains("ProbabilityRollStage"));
+        assertTrue(manager.contains("MusicDirector"));
+        assertTrue(manager.contains("NoGeneration"));
     }
 
-    @Test
-    @DisplayName("A URL and API key select the remote connector")
-    void remoteConnectorRequiresUrlAndKey() {
-        assertFalse(MusicSystemManager.isRemoteGenerationConfigured(null, null));
-        assertFalse(MusicSystemManager.isRemoteGenerationConfigured("http://127.0.0.1:9", " "));
-        assertFalse(MusicSystemManager.isRemoteGenerationConfigured("  ", "test-key"));
-        assertTrue(MusicSystemManager.isRemoteGenerationConfigured("http://127.0.0.1:9", "test-key"));
+    private static WiringHarness playingAmbient() {
+        WiringHarness harness = new WiringHarness(SEED, new NoGeneration());
+        harness.observe(plains());
+        harness.hold(plains(), 12_000L);
+        if (harness.manager.getDirector().waitingForEntryDelay()) {
+            harness.hold(plains(), harness.manager.getDirector().entryDelayDurationMillis());
+        }
+        assertEquals(MusicDirectorState.PLAYING, harness.manager.getDirector().state());
+        return harness;
+    }
 
-        ServerConnector local = MusicSystemManager.connectorFor("http://127.0.0.1:9", "", 1);
-        assertTrue(local instanceof LocalFixtureServerConnector);
-        local.close();
+    private static ContextSnapshot plains() {
+        return snapshot(false, -1L, 0, Double.POSITIVE_INFINITY);
+    }
 
-        ServerConnector remote = MusicSystemManager.connectorFor("http://127.0.0.1:9/generate", "test-key", 1);
-        assertTrue(remote instanceof HttpServerConnector);
-        remote.close();
+    private static ContextSnapshot combatSnapshot(long now) {
+        return snapshot(false, now, 1, 8.0);
+    }
+
+    private static ContextSnapshot snapshot(
+            boolean paused, long lastDamageTaken, int hostileCount, double nearestHostile) {
+        return new ContextSnapshot(
+                "session-1",
+                "overworld",
+                "minecraft:plains",
+                Set.of("minecraft:is_overworld"),
+                64,
+                15,
+                true,
+                false,
+                "day",
+                "clear",
+                "exploring",
+                false,
+                false,
+                20.0f,
+                lastDamageTaken,
+                -1L,
+                hostileCount,
+                nearestHostile,
+                false,
+                false,
+                List.of(),
+                true,
+                paused);
+    }
+
+    private static final class WiringHarness {
+        final MutableClock clock = new MutableClock(0L);
+        final FakeLibrary library = new FakeLibrary();
+        final FakeAudio audio = new FakeAudio();
+        final MusicSystemManager manager;
+
+        WiringHarness(long seed, NoGeneration generation) {
+            this.manager = new MusicSystemManager(
+                    null, clock, new Random(seed), library, audio, generation);
+        }
+
+        void observe(ContextSnapshot snapshot) {
+            manager.onTick(snapshot);
+        }
+
+        void hold(ContextSnapshot snapshot, long durationMillis) {
+            long remaining = durationMillis;
+            while (remaining > 0L) {
+                long step = Math.min(1_000L, remaining);
+                clock.advance(step);
+                observe(snapshot);
+                remaining -= step;
+            }
+        }
+    }
+
+    private static final class MutableClock extends Clock {
+        private long millis;
+
+        MutableClock(long startMillis) {
+            this.millis = startMillis;
+        }
+
+        void advance(long deltaMillis) {
+            millis += deltaMillis;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.ofEpochMilli(millis);
+        }
+
+        @Override
+        public long millis() {
+            return millis;
+        }
+    }
+
+    private static final class FakeLibrary implements TrackLibraryPort {
+        private int nextId = 1;
+
+        @Override
+        public Optional<LibraryTrack> select(TrackRequest request) {
+            TrackLengthBucket bucket = request.lengthBucket();
+            long duration = switch (bucket) {
+                case SHORT -> 52_000L;
+                case MEDIUM -> 105_000L;
+                case LONG -> 165_000L;
+            };
+            String id = "track-" + nextId++;
+            return Optional.of(new LibraryTrack(
+                    id, Path.of("fake", id + ".ogg"), duration, bucket, null, false, true));
+        }
+
+        @Override
+        public void recordPlayed(String trackId) {
+            // Test fake records nothing beyond selection.
+        }
+
+        @Override
+        public void markUnplayable(String trackId) {
+            // Test fake keeps every track playable.
+        }
+    }
+
+    private static final class FakeAudio implements AudioPlaybackPort {
+        final List<PlayCall> plays = new ArrayList<>();
+        final List<FadeReason> stopReasons = new ArrayList<>();
+        PlaybackListener listener;
+        String currentTrackId = null;
+
+        @Override
+        public void play(LibraryTrack track, PlaybackOptions options) {
+            plays.add(new PlayCall(track, options));
+            currentTrackId = track.id();
+            if (listener != null) {
+                listener.onPlaybackStarted(track.id());
+            }
+        }
+
+        @Override
+        public void setLooping(boolean loop) {
+            // Recorded through play options.
+        }
+
+        @Override
+        public void fadeOutAndStop(long fadeMillis, FadeReason reason) {
+            currentTrackId = null;
+        }
+
+        @Override
+        public void setPaused(boolean paused) {
+            // Pause is observed by the director.
+        }
+
+        @Override
+        public void setDucked(boolean ducked) {
+            // Ducking is observed by the director.
+        }
+
+        @Override
+        public void stopAll(FadeReason reason) {
+            stopReasons.add(reason);
+            currentTrackId = null;
+        }
+
+        @Override
+        public PlaybackSnapshot snapshot() {
+            return new PlaybackSnapshot(currentTrackId != null, false, currentTrackId, 0L);
+        }
+
+        @Override
+        public void setListener(PlaybackListener listener) {
+            this.listener = listener;
+        }
+
+        PlaybackOptions lastOptions() {
+            return plays.get(plays.size() - 1).options;
+        }
+
+        record PlayCall(LibraryTrack track, PlaybackOptions options) {
+        }
     }
 }

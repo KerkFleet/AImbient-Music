@@ -18,8 +18,9 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 /**
  * Builds an immutable {@link ContextSnapshot} from client-safe signals.
  *
- * This adapter does not read disk, make HTTP calls, or decode audio. Wiring
- * {@code director.onTick(snapshot)} belongs to the later ClientEvents issue.
+ * This adapter does not read disk, make HTTP calls, or decode audio.
+ * {@code ClientEvents} captures a snapshot here, then calls
+ * {@code director.onTick(snapshot)}.
  */
 @OnlyIn(Dist.CLIENT)
 public final class ClientContextAdapter {

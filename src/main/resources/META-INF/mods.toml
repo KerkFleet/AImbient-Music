@@ -10,6 +10,7 @@ description="${mod_description}"
 credits="Created with Minecraft Forge"
 authors="${mod_authors}"
 displayURL="https://github.com/KerkFleet/AImbient-Music"
+displayTest="IGNORE_ALL_VERSION"
 
 [[dependencies.${mod_id}]]
 modId="forge"

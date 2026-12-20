@@ -11,7 +11,7 @@ import com.kerkfleet.aimbientmusic.client.modpack.YieldPreference;
 
 /**
  * Client-side music channel and tick decisions.
- * The pipeline still runs through {@code MusicSystemManager.onGameTick}.
+ * The director still runs through the 1 Hz client tick.
  * While a player and level are present, {@code SoundSource.MUSIC} is stopped
  * even if another music mod is installed.
  */

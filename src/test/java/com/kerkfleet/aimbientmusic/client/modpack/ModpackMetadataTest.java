@@ -18,6 +18,7 @@ class ModpackMetadataTest {
 
         assertTrue(toml.contains("side=\"BOTH\""));
         assertTrue(toml.contains("ordering=\"NONE\""));
+        assertTrue(toml.contains("displayTest=\"IGNORE_ALL_VERSION\""));
         assertFalse(toml.contains("modId=\"musictriggers\""));
         assertFalse(toml.contains("modId=\"musichud\""));
         assertFalse(toml.contains("modId=\"dynamicmusic\""));

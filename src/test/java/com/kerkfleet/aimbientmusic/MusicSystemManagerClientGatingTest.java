@@ -21,22 +21,23 @@ class MusicSystemManagerClientGatingTest {
                 "src/main/java/com/kerkfleet/aimbientmusic/MusicSystemManager.java"));
         assertFalse(source.contains("import net.minecraft.client"));
         assertFalse(source.contains("import com.kerkfleet.aimbientmusic.client"));
-        assertTrue(source.contains("installGameStateGathererFactory"));
-        assertTrue(source.contains("IGameStateGathererFactory"));
-        assertTrue(Files.isRegularFile(Path.of(
-                "src/main/java/com/kerkfleet/aimbientmusic/IGameStateGathererFactory.java")));
+        assertTrue(source.contains("MusicDirector"));
+        assertTrue(source.contains("NoGeneration"));
+        assertTrue(source.contains("onTick(ContextSnapshot"));
     }
 
     @Test
-    @DisplayName("Client setup installs the Minecraft gatherer factory before starting the manager")
-    void clientSetupInstallsGathererFactory() throws Exception {
+    @DisplayName("Client setup starts the manager on the client path only")
+    void clientSetupStartsManagerOnClientPath() throws Exception {
         String lifecycle = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/shell/ClientModLifecycle.java"));
-        assertTrue(lifecycle.contains("installGameStateGathererFactory"));
-        assertTrue(lifecycle.contains("MinecraftGameStateGatherer"));
-        assertTrue(lifecycle.contains("Minecraft.getInstance()"));
-        int installAt = lifecycle.indexOf("installGameStateGathererFactory");
-        int startAt = lifecycle.indexOf("MusicSystemManager.getInstance()");
-        assertTrue(installAt >= 0 && startAt > installAt);
+        String events = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/events/ClientEvents.java"));
+        assertTrue(lifecycle.contains("MusicSystemManager.getInstance()"));
+        assertTrue(lifecycle.contains("EVENT_BUS.register(ClientEvents.class)"));
+        assertTrue(events.contains("ClientContextAdapter"));
+        assertTrue(events.contains("applyDirectorTick"));
+        assertFalse(events.contains("onGameTick"));
+        assertFalse(events.contains("MusicAlgorithmPipeline"));
     }
 }
