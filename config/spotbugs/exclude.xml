@@ -44,6 +44,12 @@
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
 
+    <!-- Stabilizer tests inject a fixed seed so dwell draws stay deterministic. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.core.trigger.StabilizerHarness"/>
+        <Bug pattern="PREDICTABLE_RANDOM"/>
+    </Match>
+
     <!-- Tests assert event field identity with assertSame; == is the intended check. -->
     <Match>
         <Or>

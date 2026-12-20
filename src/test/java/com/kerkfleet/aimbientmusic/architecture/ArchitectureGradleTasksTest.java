@@ -62,5 +62,8 @@ class ArchitectureGradleTasksTest {
         assertTrue(source.contains("..state.."));
         assertTrue(source.contains("..strategy.."));
         assertTrue(source.contains("..configuration.."));
+        assertTrue(source.contains("..core.."));
+        assertTrue(source.contains("com.mojang.."));
+        assertTrue(source.contains("org.lwjgl.."));
     }
 }
