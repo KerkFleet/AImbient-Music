@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
@@ -389,10 +388,9 @@ class YamlConfigurationSourceTest {
         ConfigPath<String> path = ConfigPath.of("custom.setting", String.class);
         configSource.setValue(path, "café");
 
-        String saved = Files.readString(configFile, StandardCharsets.UTF_8);
-        assertTrue(saved.contains("café"));
         byte[] bytes = Files.readAllBytes(configFile);
-        assertTrue(new String(bytes, StandardCharsets.UTF_8).contains("café"));
+        assertTrue(containsUtf8EAcute(bytes),
+                "Saved YAML must contain the UTF-8 bytes C3 A9 for é");
     }
 
     @Test
@@ -400,5 +398,14 @@ class YamlConfigurationSourceTest {
     void shouldRejectConfigPathWithoutParent() {
         Path bare = Path.of("bare-config.yml");
         assertThrows(ConfigurationException.class, () -> new YamlConfigurationSource(bare, defaultsFile));
+    }
+
+    private static boolean containsUtf8EAcute(byte[] bytes) {
+        for (int i = 0; i < bytes.length - 1; i++) {
+            if (bytes[i] == (byte) 0xC3 && bytes[i + 1] == (byte) 0xA9) {
+                return true;
+            }
+        }
+        return false;
     }
 }
