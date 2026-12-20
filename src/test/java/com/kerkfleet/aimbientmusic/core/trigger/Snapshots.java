@@ -45,6 +45,13 @@ final class Snapshots {
         private List<StructureSighting> structures = List.of();
         private boolean structureDataAvailable = true;
         private boolean paused = false;
+        private String environment;
+        private String bossEntityId = "";
+        private float biomeTemperature = 0.8f;
+        private String biomePrecipitation = "";
+        private boolean highAltitude = false;
+        private boolean sheltered = false;
+        private boolean deepUnderground = false;
 
         Builder sessionId(String sessionId) {
             this.sessionId = sessionId;
@@ -116,6 +123,51 @@ final class Snapshots {
             return this;
         }
 
+        Builder nearbyBossEntity(boolean nearbyBossEntity) {
+            this.nearbyBossEntity = nearbyBossEntity;
+            return this;
+        }
+
+        Builder bossEntityId(String bossEntityId) {
+            this.bossEntityId = bossEntityId;
+            return this;
+        }
+
+        Builder environment(String environment) {
+            this.environment = environment;
+            return this;
+        }
+
+        Builder biomeTemperature(float biomeTemperature) {
+            this.biomeTemperature = biomeTemperature;
+            return this;
+        }
+
+        Builder biomePrecipitation(String biomePrecipitation) {
+            this.biomePrecipitation = biomePrecipitation;
+            return this;
+        }
+
+        Builder highAltitude(boolean highAltitude) {
+            this.highAltitude = highAltitude;
+            return this;
+        }
+
+        Builder sheltered(boolean sheltered) {
+            this.sheltered = sheltered;
+            return this;
+        }
+
+        Builder deepUnderground(boolean deepUnderground) {
+            this.deepUnderground = deepUnderground;
+            return this;
+        }
+
+        Builder y(int y) {
+            this.y = y;
+            return this;
+        }
+
         Builder structures(StructureSighting... sightings) {
             this.structures = List.of(sightings);
             return this;
@@ -132,6 +184,12 @@ final class Snapshots {
         }
 
         ContextSnapshot build() {
+            String resolvedEnvironment = environment;
+            if (resolvedEnvironment == null) {
+                resolvedEnvironment = underground
+                        ? "CAVE"
+                        : ("swimming".equals(activity) ? "UNDERWATER" : "SURFACE");
+            }
             return new ContextSnapshot(
                     sessionId,
                     dimension,
@@ -155,7 +213,14 @@ final class Snapshots {
                     nearbyBossEntity,
                     structures,
                     structureDataAvailable,
-                    paused);
+                    paused,
+                    resolvedEnvironment,
+                    bossEntityId,
+                    biomeTemperature,
+                    biomePrecipitation,
+                    highAltitude,
+                    sheltered,
+                    deepUnderground);
         }
     }
 }

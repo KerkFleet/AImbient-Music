@@ -1,5 +1,7 @@
 package com.kerkfleet.aimbientmusic.client.gather;
 
+import java.util.List;
+
 /**
  * Client-safe boss signals: a visible boss bar, or a nearby dragon, wither,
  * or warden. Targeting AI is not used.
@@ -52,5 +54,24 @@ public final class BossPresence {
      */
     public static boolean signalPresent(boolean bossBarVisible, boolean nearbyBossEntity) {
         return bossBarVisible || nearbyBossEntity;
+    }
+
+    /**
+     * Nearest recognized boss entity type id. The gatherer lists nearby
+     * bosses nearest-first.
+     *
+     * @param nearbyBossEntities nearby boss type ids, nearest first
+     * @return namespaced id, or empty when none is present
+     */
+    public static String nearestBossEntityId(List<String> nearbyBossEntities) {
+        if (nearbyBossEntities == null || nearbyBossEntities.isEmpty()) {
+            return "";
+        }
+        for (String entityTypeId : nearbyBossEntities) {
+            if (isBossEntityType(entityTypeId)) {
+                return entityTypeId;
+            }
+        }
+        return "";
     }
 }

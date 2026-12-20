@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
+import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 
 /**
  * Client-safe values used to build a {@code ContextSnapshot}. Tests supply
@@ -35,6 +36,12 @@ import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
  * @param structureDataAvailable true when structure data could be read
  * @param paused                client paused, including lost-focus pause
  * @param windowFocused         window focus
+ * @param environment           {@code SURFACE}, {@code CAVE}, or {@code UNDERWATER}
+ * @param bossEntityId          nearest boss entity type id, or empty
+ * @param biomePrecipitation    {@code none}, {@code rain}, {@code snow}, or empty
+ * @param highAltitude          high-altitude flag
+ * @param sheltered             sheltered flag
+ * @param deepUnderground       deep-underground flag
  */
 public record RawClientObservation(
         boolean playerAndLevelPresent,
@@ -62,7 +69,13 @@ public record RawClientObservation(
         List<StructureSighting> structures,
         boolean structureDataAvailable,
         boolean paused,
-        boolean windowFocused) {
+        boolean windowFocused,
+        String environment,
+        String bossEntityId,
+        String biomePrecipitation,
+        boolean highAltitude,
+        boolean sheltered,
+        boolean deepUnderground) {
 
     /**
      * Copies collections and fills safe defaults for missing identity fields.
@@ -79,6 +92,78 @@ public record RawClientObservation(
         if (Double.isNaN(nearestHostileDistance) || nearestHostileDistance < 0.0) {
             nearestHostileDistance = Double.POSITIVE_INFINITY;
         }
+        environment = ContextFingerprint.normalizeEnvironment(environment, underground, activity);
+        underground = ContextFingerprint.ENVIRONMENT_CAVE.equals(environment);
+        bossEntityId = bossEntityId == null ? "" : bossEntityId;
+        biomePrecipitation = ContextFingerprint.normalizePrecipitation(biomePrecipitation);
+        if (ContextFingerprint.ENVIRONMENT_CAVE.equals(environment)) {
+            sheltered = false;
+        }
+    }
+
+    /**
+     * Builds an observation with Phase 1c location fields at their defaults.
+     */
+    public RawClientObservation(
+            boolean playerAndLevelPresent,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            long gameTime,
+            boolean raining,
+            boolean thundering,
+            float biomeTemperature,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            long timeSinceLastDamage,
+            long timeSinceLastAttack,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused,
+            boolean windowFocused) {
+        this(
+                playerAndLevelPresent,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                gameTime,
+                raining,
+                thundering,
+                biomeTemperature,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                timeSinceLastDamage,
+                timeSinceLastAttack,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                windowFocused,
+                ContextFingerprint.defaultEnvironment(underground, activity),
+                "",
+                "",
+                false,
+                false,
+                false);
     }
 
     /**
