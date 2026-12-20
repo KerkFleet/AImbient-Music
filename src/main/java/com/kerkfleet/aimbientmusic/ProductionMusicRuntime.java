@@ -281,12 +281,12 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                 FreePackTrackCache.cacheDirectory(configDirectory),
                 connection.freePackCacheMb(),
                 clock,
-                nanoTime);
+                System::nanoTime);
         sessionCache = new SessionTrackCache(
                 SessionTrackCache.cacheDirectory(configDirectory),
                 connection.sessionCacheMb(),
                 clock,
-                nanoTime);
+                System::nanoTime);
         ensureRemote();
         compositeLibrary = new CompositeTrackLibrary(
                 localLibrary, freePackCache, sessionCache, transport, libraryRandom);

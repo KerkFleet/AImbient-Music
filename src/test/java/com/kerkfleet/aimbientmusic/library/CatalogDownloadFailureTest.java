@@ -33,6 +33,11 @@ class CatalogDownloadFailureTest {
                 new IllegalStateException("Remote download returned HTTP 503")));
         assertFalse(CatalogDownloadFailure.quarantines(
                 new IllegalStateException("Remote download returned HTTP 429")));
+        assertFalse(CatalogDownloadFailure.quarantines(
+                new IllegalStateException(
+                        "Remote request failed: java.net.UnknownHostException: catalog.invalid")));
+        assertFalse(CatalogDownloadFailure.quarantines(
+                new java.util.concurrent.CancellationException("Remote request cancelled")));
         assertFalse(CatalogDownloadFailure.quarantines(null));
     }
 }
