@@ -3,6 +3,8 @@ package com.kerkfleet.aimbientmusic.client.trigger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,8 +18,13 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
+import com.kerkfleet.aimbientmusic.client.gather.SnapshotLabels;
+import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
+import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
+import com.kerkfleet.aimbientmusic.foundation.gamestate.IGameState;
 
 /**
  * Snapshot construction from fake client-safe observations.
@@ -134,6 +141,62 @@ class ClientContextAdapterTest {
     }
 
     @Test
+    @DisplayName("Snapshot activity equals the ordered helper output")
+    void snapshotActivityEqualsOrderedHelperOutput() {
+        IGameState state = idleSurfaceState();
+        when(state.isSailing()).thenReturn(true);
+        when(state.isRiding()).thenReturn(true);
+        when(state.getMainHandItem()).thenReturn("minecraft:iron_pickaxe");
+        when(state.getOffHandItem()).thenReturn("minecraft:oak_planks");
+
+        String helper = SnapshotLabels.activity(
+                state.isElytraFlying(),
+                state.isFlying(),
+                state.isSailing(),
+                state.isRiding(),
+                state.isSwimming(),
+                state.isFishing(),
+                state.isSleeping(),
+                state.isSprinting(),
+                state.getMovementSpeed());
+        ContextSnapshot snapshot = snapshotFrom(state);
+
+        assertEquals("sailing", helper);
+        assertEquals(helper, snapshot.activity());
+    }
+
+    @Test
+    @DisplayName("Held pickaxe, blocks, or fishing rod without a bobber do not change snapshot activity")
+    void heldItemsDoNotChangeSnapshotActivity() {
+        IGameState pickaxe = idleSurfaceState();
+        when(pickaxe.getMainHandItem()).thenReturn("minecraft:iron_pickaxe");
+        IGameState blocks = idleSurfaceState();
+        when(blocks.getMainHandItem()).thenReturn("minecraft:oak_planks");
+        IGameState rod = idleSurfaceState();
+        when(rod.getMainHandItem()).thenReturn("minecraft:fishing_rod");
+        when(rod.isFishing()).thenReturn(false);
+
+        assertEquals("idle", snapshotFrom(pickaxe).activity());
+        assertEquals("idle", snapshotFrom(blocks).activity());
+        assertEquals("idle", snapshotFrom(rod).activity());
+        assertEquals(
+                SnapshotLabels.activity(false, false, false, false, false, false, false, false, 0.0),
+                snapshotFrom(rod).activity());
+    }
+
+    @Test
+    @DisplayName("Minecraft client context source no longer calls ActivityDetectionStrategy")
+    void minecraftSourceDoesNotCallActivityDetectionStrategy() throws Exception {
+        String source = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/trigger/MinecraftClientContextSource.java"));
+
+        assertFalse(source.contains("ActivityDetectionStrategy"));
+        assertTrue(source.contains("SnapshotLabels.activity("));
+        assertTrue(source.contains("@OnlyIn(Dist.CLIENT)"));
+        assertFalse(source.contains("Mixin"));
+    }
+
+    @Test
     @DisplayName("Adapter source does not perform disk, HTTP, or decoding")
     void adapterDoesNotTouchDiskHttpOrDecoding() throws Exception {
         String source = Files.readString(Path.of(
@@ -145,6 +208,79 @@ class ClientContextAdapterTest {
         assertFalse(source.contains("HttpClient"));
         assertFalse(source.contains("AudioSystem"));
         assertTrue(source.contains("@OnlyIn(Dist.CLIENT)"));
+    }
+
+    private static ContextSnapshot snapshotFrom(IGameState state) {
+        MinecraftGameStateGatherer gatherer = mock(MinecraftGameStateGatherer.class);
+        when(gatherer.isStateAvailable()).thenReturn(true);
+        when(gatherer.gatherState()).thenReturn(state);
+        when(gatherer.getLastStructureSightings()).thenReturn(List.of());
+        MinecraftClientContextSource source = new MinecraftClientContextSource(
+                gatherer, undergroundConfig());
+        ClientContextAdapter adapter = new ClientContextAdapter(
+                source, Clock.fixed(NOW, ZoneOffset.UTC));
+        return adapter.capture().orElseThrow();
+    }
+
+    private static IGameState idleSurfaceState() {
+        IGameState state = mock(IGameState.class);
+        when(state.isValid()).thenReturn(true);
+        when(state.getDimensionId()).thenReturn("minecraft:overworld");
+        when(state.getBiomeId()).thenReturn("minecraft:plains");
+        when(state.getBiomeTags()).thenReturn(Set.of("minecraft:is_overworld"));
+        when(state.getYLevel()).thenReturn(64);
+        when(state.getSeaLevel()).thenReturn(63);
+        when(state.getSkyLight()).thenReturn(15);
+        when(state.getLightLevel()).thenReturn(15);
+        when(state.canSeeSky()).thenReturn(true);
+        when(state.hasCeiling()).thenReturn(false);
+        when(state.getGameTime()).thenReturn(6000L);
+        when(state.isRaining()).thenReturn(false);
+        when(state.isThundering()).thenReturn(false);
+        when(state.getBiomeTemperature()).thenReturn(0.8f);
+        when(state.isElytraFlying()).thenReturn(false);
+        when(state.isFlying()).thenReturn(false);
+        when(state.isSailing()).thenReturn(false);
+        when(state.isRiding()).thenReturn(false);
+        when(state.isSwimming()).thenReturn(false);
+        when(state.isFishing()).thenReturn(false);
+        when(state.isSleeping()).thenReturn(false);
+        when(state.isSprinting()).thenReturn(false);
+        when(state.getMovementSpeed()).thenReturn(0.0);
+        when(state.getHealth()).thenReturn(20.0f);
+        when(state.getTimeSinceLastDamage()).thenReturn(-1L);
+        when(state.getTimeSinceLastAttack()).thenReturn(-1L);
+        when(state.getNearbyHostileMobCount()).thenReturn(0);
+        when(state.getDistanceToNearestHostile()).thenReturn(-1.0);
+        when(state.isBossBarVisible()).thenReturn(false);
+        when(state.getNearbyBossEntities()).thenReturn(List.of());
+        when(state.isStructureDataAvailable()).thenReturn(false);
+        when(state.isPaused()).thenReturn(false);
+        when(state.isWindowFocused()).thenReturn(true);
+        when(state.getMainHandItem()).thenReturn(null);
+        when(state.getOffHandItem()).thenReturn(null);
+        return state;
+    }
+
+    private static IConfigurationManager undergroundConfig() {
+        IConfigurationManager configManager = mock(IConfigurationManager.class);
+        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.SKY_VISIBILITY_WEIGHT))
+                .thenReturn(0.5);
+        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.Y_LEVEL_WEIGHT))
+                .thenReturn(0.25);
+        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.LIGHT_LEVEL_WEIGHT))
+                .thenReturn(0.15);
+        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.BIOME_WEIGHT))
+                .thenReturn(0.1);
+        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.DIMENSION_WEIGHT))
+                .thenReturn(0.1);
+        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.CONFIDENCE_THRESHOLD))
+                .thenReturn(0.6);
+        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.DARK_LIGHT_THRESHOLD))
+                .thenReturn(7);
+        when(configManager.getConfig(MusicConfigDefaults.UndergroundDetection.AMBIENT_LIGHT_THRESHOLD))
+                .thenReturn(11);
+        return configManager;
     }
 
     private static RawClientObservation observation(

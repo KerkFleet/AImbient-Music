@@ -247,6 +247,33 @@ public interface IGameState {
     boolean isRiding();
 
     /**
+     * Checks if the player is a passenger in a boat.
+     *
+     * @return true when mounted in a {@code Boat}, including chest boats
+     */
+    default boolean isSailing() {
+        return false;
+    }
+
+    /**
+     * Checks if a fishing bobber is currently cast.
+     *
+     * @return true when the player has a live bobber
+     */
+    default boolean isFishing() {
+        return false;
+    }
+
+    /**
+     * Checks if the player is sleeping.
+     *
+     * @return true if sleeping
+     */
+    default boolean isSleeping() {
+        return false;
+    }
+
+    /**
      * Gets the player's movement speed.
      * 
      * @return movement speed (blocks per tick)
