@@ -38,17 +38,28 @@ final class TagParser {
         if (nested instanceof Map<?, ?>) {
             tags = IndexJson.asObject(nested);
         }
+        boolean underground = IndexJson.asBoolean(tags.get("underground"), false);
+        String activity = IndexJson.asString(first(tags, "activity", "currentActivity"), "");
         return new ContextFingerprint(
                 IndexJson.asString(tags.get("dimension"), ""),
                 IndexJson.asString(first(tags, "biomeId", "biome"), ""),
                 biomeTags(tags.get("biomeTags")),
-                IndexJson.asBoolean(tags.get("underground"), false),
+                underground,
                 IndexJson.asString(tags.get("timeOfDay"), ""),
                 IndexJson.asString(tags.get("weather"), ""),
-                IndexJson.asString(first(tags, "activity", "currentActivity"), ""),
+                activity,
                 IndexJson.asBoolean(tags.get("inCombat"), false),
                 IndexJson.asBoolean(tags.get("nearBoss"), false),
-                nullable(IndexJson.asString(first(tags, "structureId", "nearbyStructure"), null)));
+                nullable(IndexJson.asString(first(tags, "structureId", "nearbyStructure"), null)),
+                IndexJson.asString(first(tags, "bossEntityId", "boss_entity_id"), ""),
+                environment(tags.get("environment"), underground, activity),
+                IndexJson.asDouble(first(tags, "biomeTemperature", "biome_temperature")),
+                ContextFingerprint.normalizePrecipitation(
+                        IndexJson.asString(first(tags, "biomePrecipitation", "biome_precipitation"), "")),
+                IndexJson.asBoolean(first(tags, "bossBarActive", "boss_bar_active"), false),
+                IndexJson.asBoolean(first(tags, "highAltitude", "high_altitude"), false),
+                IndexJson.asBoolean(tags.get("sheltered"), false),
+                IndexJson.asBoolean(first(tags, "deepUnderground", "deep_underground"), false));
     }
 
     static ContextFingerprint fromProperties(Path propertiesFile) throws IOException {
@@ -61,17 +72,28 @@ final class TagParser {
             biome = text(meta, "biomeId");
         }
         Set<String> biomeTags = biome == null ? Set.of() : Set.of(biome);
+        boolean underground = Boolean.parseBoolean(meta.getProperty("underground", "false"));
+        String activity = emptyIfNull(text(meta, "currentActivity"));
         return new ContextFingerprint(
                 emptyIfNull(text(meta, "dimension")),
                 emptyIfNull(biome),
                 biomeTags,
-                Boolean.parseBoolean(meta.getProperty("underground", "false")),
+                underground,
                 emptyIfNull(text(meta, "timeOfDay")),
                 emptyIfNull(text(meta, "weather")),
-                emptyIfNull(text(meta, "currentActivity")),
+                activity,
                 Boolean.parseBoolean(meta.getProperty("inCombat", "false")),
                 Boolean.parseBoolean(meta.getProperty("nearBoss", "false")),
-                text(meta, "nearbyStructure"));
+                text(meta, "nearbyStructure"),
+                emptyIfNull(firstText(meta, "bossEntityId", "boss_entity_id")),
+                environment(text(meta, "environment"), underground, activity),
+                parseTemperature(firstText(meta, "biomeTemperature", "biome_temperature")),
+                ContextFingerprint.normalizePrecipitation(
+                        emptyIfNull(firstText(meta, "biomePrecipitation", "biome_precipitation"))),
+                Boolean.parseBoolean(firstProperty(meta, "bossBarActive", "boss_bar_active", "false")),
+                Boolean.parseBoolean(firstProperty(meta, "highAltitude", "high_altitude", "false")),
+                Boolean.parseBoolean(meta.getProperty("sheltered", "false")),
+                Boolean.parseBoolean(firstProperty(meta, "deepUnderground", "deep_underground", "false")));
     }
 
     static FilenameTags fromFileName(String fileName) {
@@ -143,6 +165,41 @@ final class TagParser {
             return map.get(primary);
         }
         return map.get(secondary);
+    }
+
+    private static String environment(Object value, boolean underground, String activity) {
+        if (value == null) {
+            return ContextFingerprint.defaultEnvironment(underground, activity);
+        }
+        return ContextFingerprint.normalizeEnvironment(String.valueOf(value), underground, activity);
+    }
+
+    private static String firstText(Properties meta, String primary, String secondary) {
+        String value = text(meta, primary);
+        if (value != null) {
+            return value;
+        }
+        return text(meta, secondary);
+    }
+
+    private static String firstProperty(Properties meta, String primary, String secondary, String fallback) {
+        String value = meta.getProperty(primary);
+        if (value != null) {
+            return value;
+        }
+        value = meta.getProperty(secondary);
+        return value == null ? fallback : value;
+    }
+
+    private static Double parseTemperature(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Double.valueOf(value);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private static Set<String> biomeTags(Object value) {

@@ -279,6 +279,14 @@ final class CachedTrackSupport {
         json.put("inCombat", Boolean.valueOf(value.inCombat()));
         json.put("nearBoss", Boolean.valueOf(value.nearBoss()));
         json.put("structureId", value.structureId());
+        json.put("bossEntityId", value.bossEntityId());
+        json.put("environment", value.environment());
+        json.put("biomeTemperature", value.biomeTemperature());
+        json.put("biomePrecipitation", value.biomePrecipitation());
+        json.put("bossBarActive", Boolean.valueOf(value.bossBarActive()));
+        json.put("highAltitude", Boolean.valueOf(value.highAltitude()));
+        json.put("sheltered", Boolean.valueOf(value.sheltered()));
+        json.put("deepUnderground", Boolean.valueOf(value.deepUnderground()));
         return json;
     }
 

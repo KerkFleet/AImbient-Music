@@ -82,5 +82,51 @@ class ContextFingerprintTest {
         assertTrue(fingerprint.underground());
         assertTrue(fingerprint.inCombat());
         assertTrue(fingerprint.nearBoss());
+        assertEquals("", fingerprint.bossEntityId());
+        assertEquals(ContextFingerprint.ENVIRONMENT_CAVE, fingerprint.environment());
+        assertEquals(null, fingerprint.biomeTemperature());
+        assertEquals("", fingerprint.biomePrecipitation());
+        assertEquals(false, fingerprint.bossBarActive());
+        assertEquals(false, fingerprint.highAltitude());
+        assertEquals(false, fingerprint.sheltered());
+        assertEquals(false, fingerprint.deepUnderground());
+    }
+
+    @Test
+    @DisplayName("legacy constructor derives underwater environment from swimming")
+    void swimmingDerivesUnderwaterEnvironment() {
+        ContextFingerprint fingerprint = new ContextFingerprint(
+                "overworld",
+                "minecraft:ocean",
+                Set.of(),
+                false,
+                "day",
+                "clear",
+                "swimming",
+                false,
+                false,
+                null);
+
+        assertEquals("swimming", fingerprint.activity());
+        assertEquals(ContextFingerprint.ENVIRONMENT_UNDERWATER, fingerprint.environment());
+    }
+
+    @Test
+    @DisplayName("legacy constructor derives surface environment by default")
+    void surfaceIsDefaultEnvironment() {
+        ContextFingerprint fingerprint = new ContextFingerprint(
+                "overworld",
+                "minecraft:plains",
+                Set.of(),
+                false,
+                "day",
+                "clear",
+                "sailing",
+                false,
+                false,
+                null);
+
+        assertEquals("sailing", fingerprint.activity());
+        assertEquals(ContextFingerprint.ENVIRONMENT_SURFACE, fingerprint.environment());
     }
 }

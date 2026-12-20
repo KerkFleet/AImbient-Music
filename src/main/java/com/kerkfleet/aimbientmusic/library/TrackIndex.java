@@ -200,6 +200,14 @@ public final class TrackIndex {
         json.put("inCombat", tags.inCombat());
         json.put("nearBoss", tags.nearBoss());
         json.put("structureId", tags.structureId());
+        json.put("bossEntityId", tags.bossEntityId());
+        json.put("environment", tags.environment());
+        json.put("biomeTemperature", tags.biomeTemperature());
+        json.put("biomePrecipitation", tags.biomePrecipitation());
+        json.put("bossBarActive", tags.bossBarActive());
+        json.put("highAltitude", tags.highAltitude());
+        json.put("sheltered", tags.sheltered());
+        json.put("deepUnderground", tags.deepUnderground());
         return json;
     }
 

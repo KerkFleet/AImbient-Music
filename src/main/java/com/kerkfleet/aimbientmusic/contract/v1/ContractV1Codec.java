@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 
 /**
@@ -250,18 +251,29 @@ public final class ContractV1Codec {
 
     static ContextFingerprintV1 readFingerprint(Map<String, Object> object) {
         requireSchemaVersion(object);
+        boolean underground = ContractJson.asBoolean(object.get("underground"), false);
+        String activity = ContractJson.asString(object.get("activity"), "");
         return new ContextFingerprintV1(
                 ContextFingerprintV1.SCHEMA_VERSION,
                 ContractJson.asString(object.get("dimension"), ""),
                 ContractJson.asString(object.get("biome"), ""),
                 readStringList(object.get("biome_tags")),
-                ContractJson.asBoolean(object.get("underground"), false),
+                underground,
                 neutralize(ContractJson.asString(object.get("time_of_day"), ""), TIME_OF_DAY),
                 neutralize(ContractJson.asString(object.get("weather"), ""), WEATHER),
-                ContractJson.asString(object.get("activity"), ""),
+                activity,
                 ContractJson.asBoolean(object.get("in_combat"), false),
                 ContractJson.asBoolean(object.get("boss"), false),
-                readNullableString(object.get("structure_id")));
+                readNullableString(object.get("structure_id")),
+                ContractJson.asString(object.get("boss_entity_id"), ""),
+                readEnvironment(object.get("environment"), underground, activity),
+                readNullableDouble(object.get("biome_temperature")),
+                ContextFingerprint.normalizePrecipitation(
+                        ContractJson.asString(object.get("biome_precipitation"), "")),
+                ContractJson.asBoolean(object.get("boss_bar_active"), false),
+                ContractJson.asBoolean(object.get("high_altitude"), false),
+                ContractJson.asBoolean(object.get("sheltered"), false),
+                ContractJson.asBoolean(object.get("deep_underground"), false));
     }
 
     static Map<String, Object> fingerprintMap(ContextFingerprintV1 fingerprint) {
@@ -277,7 +289,53 @@ public final class ContractV1Codec {
         object.put("in_combat", fingerprint.inCombat());
         object.put("boss", fingerprint.boss());
         object.put("structure_id", fingerprint.structureId());
+        writeOptionalFingerprintFields(object, fingerprint);
         return object;
+    }
+
+    private static void writeOptionalFingerprintFields(
+            Map<String, Object> object, ContextFingerprintV1 fingerprint) {
+        if (!fingerprint.bossEntityId().isEmpty()) {
+            object.put("boss_entity_id", fingerprint.bossEntityId());
+        }
+        String derived = ContextFingerprint.defaultEnvironment(
+                fingerprint.underground(), fingerprint.activity());
+        if (!derived.equals(fingerprint.environment())) {
+            object.put("environment", fingerprint.environment());
+        }
+        if (fingerprint.biomeTemperature() != null) {
+            object.put("biome_temperature", fingerprint.biomeTemperature());
+        }
+        if (!fingerprint.biomePrecipitation().isEmpty()) {
+            object.put("biome_precipitation", fingerprint.biomePrecipitation());
+        }
+        if (fingerprint.bossBarActive()) {
+            object.put("boss_bar_active", Boolean.TRUE);
+        }
+        if (fingerprint.highAltitude()) {
+            object.put("high_altitude", Boolean.TRUE);
+        }
+        if (fingerprint.sheltered()) {
+            object.put("sheltered", Boolean.TRUE);
+        }
+        if (fingerprint.deepUnderground()) {
+            object.put("deep_underground", Boolean.TRUE);
+        }
+    }
+
+    private static String readEnvironment(Object value, boolean underground, String activity) {
+        if (value == null) {
+            return ContextFingerprint.defaultEnvironment(underground, activity);
+        }
+        return ContextFingerprint.normalizeEnvironment(
+                ContractJson.asString(value, ""), underground, activity);
+    }
+
+    private static Double readNullableDouble(Object value) {
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        return null;
     }
 
     private static CatalogTrackV1 readCatalogTrack(Object entry) {

@@ -44,6 +44,35 @@ class ContractFixtureTest {
             assertEquals("object", schema.get("type"));
             assertNotNull(schema.get("properties"));
         }
+        Map<String, Object> fingerprintSchema = ContractJson.asObject(
+                ContractJson.parse(Files.readString(
+                        CONTRACTS.resolve("context-fingerprint.schema.json"), StandardCharsets.UTF_8)));
+        assertEquals(
+                List.of(
+                        "schema_version",
+                        "dimension",
+                        "biome",
+                        "biome_tags",
+                        "underground",
+                        "time_of_day",
+                        "weather",
+                        "activity",
+                        "in_combat",
+                        "boss",
+                        "structure_id"),
+                ContractJson.asArray(fingerprintSchema.get("required")).stream()
+                        .map(String::valueOf)
+                        .toList());
+        Map<String, Object> properties = ContractJson.asObject(fingerprintSchema.get("properties"));
+        assertEquals(1L, ContractJson.asObject(properties.get("schema_version")).get("const"));
+        assertTrue(properties.containsKey("boss_entity_id"));
+        assertTrue(properties.containsKey("environment"));
+        assertTrue(properties.containsKey("biome_temperature"));
+        assertTrue(properties.containsKey("biome_precipitation"));
+        assertTrue(properties.containsKey("boss_bar_active"));
+        assertTrue(properties.containsKey("high_altitude"));
+        assertTrue(properties.containsKey("sheltered"));
+        assertTrue(properties.containsKey("deep_underground"));
     }
 
     @Test
