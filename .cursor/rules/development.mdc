@@ -41,7 +41,7 @@ AImbient-music/
 
 ### Prerequisites
 
-- **Java 17** (JDK 17 or higher)
+- **Java 17** (Minecraft 1.20.1 requires JDK 17)
 - **Git**
 - **IDE** with Java support (VS Code/Cursor, IntelliJ IDEA, or Eclipse)
 
@@ -49,8 +49,8 @@ AImbient-music/
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/yourusername/aimbient-music.git
-   cd aimbient-music
+   git clone https://github.com/KerkFleet/AImbient-Music.git
+   cd AImbient-Music
    ```
 
 2. **Run setup script**:
@@ -65,9 +65,10 @@ AImbient-music/
 
 ### Development Workflow
 
-1. **Create feature branch**:
+1. **Create the Linear branch** from `master` (use the issue `gitBranchName`):
    ```bash
-   git checkout -b feature/your-feature-name
+   git checkout master
+   git checkout -b shelby/aim-n-short-title
    ```
 
 2. **Make changes** following the coding standards
@@ -88,18 +89,19 @@ AImbient-music/
    ./gradlew runClient  # Test in Minecraft
    ```
 
-6. **Commit and push**:
+6. **Commit, push, and open a ready PR targeting `master`**:
    ```bash
    git add .
-   git commit -m "feat: add amazing feature"
-   git push origin feature/your-feature-name
+   git commit -m "Describe the change"
+   git push -u origin HEAD
    ```
+   Title the PR `[AIM-n] …` and include `Fixes AIM-n` in the body. Do not wait on CI or merge.
 
 ## 🏛️ Architecture Overview
 
-**IMPORTANT**: This section is superseded by the new hybrid architecture. See `docs/ARCHITECTURE.md` for the authoritative specification.
+See `docs/ARCHITECTURE.md` for the authoritative specification.
 
-### NEW: 5-Layer Hybrid Architecture
+### 5-Layer Hybrid Architecture
 
 ```
 ┌─────────────────────────────────────┐
@@ -188,13 +190,13 @@ void shouldPlayTrackWithFadeIn() {
 | `build` | Compile and package |
 | `test` | Run unit tests |
 | `check` | Run code quality checks |
-| `checkArchitecture` | **NEW**: Validate architectural compliance |
-| `checkFoundationLayer` | **NEW**: Validate Foundation Layer |
-| `checkProcessingLayer` | **NEW**: Validate Processing Layer |
-| `checkStateLayer` | **NEW**: Validate State Layer |
-| `checkStrategyLayer` | **NEW**: Validate Strategy Layer |
-| `checkConfigurationLayer` | **NEW**: Validate Configuration Layer |
-| `validateEventFlow` | **NEW**: Validate event flow compliance |
+| `checkArchitecture` | Validate architectural compliance |
+| `checkFoundationLayer` | Validate Foundation Layer |
+| `checkProcessingLayer` | Validate Processing Layer |
+| `checkStateLayer` | Validate State Layer |
+| `checkStrategyLayer` | Validate Strategy Layer |
+| `checkConfigurationLayer` | Validate Configuration Layer |
+| `validateEventFlow` | Validate event flow compliance |
 | `runClient` | Launch Minecraft client |
 | `runServer` | Launch Minecraft server |
 | `runData` | Generate data files |
@@ -267,18 +269,13 @@ Follow [Semantic Versioning](https://semver.org/):
 3. ✅ Documentation updated
 4. ✅ Changelog updated
 5. ✅ Version bumped in `gradle.properties`
-6. ✅ Git tag created
+6. ✅ `v*` tag created only after Shelby's explicit OK
 7. ✅ GitHub release created
 8. ✅ Artifacts uploaded
 
 ### Automated Release
 
-Push a tag to trigger automated release:
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+A `v*` tag publishes a GitHub Release. Push a `v*` tag only after Shelby's explicit OK. Do not create or push release tags during ordinary development.
 
 ## 🐛 Debugging
 
@@ -318,9 +315,8 @@ AImbientMusic.LOGGER.error("Audio playback failed", exception);
 
 ## 🤝 Getting Help
 
-- **GitHub Issues**: Report bugs and request features
-- **GitHub Discussions**: Ask questions and share ideas
-- **Code Review**: Submit PRs for code review
+- **Linear team `AIM`**: Live tracker for bugs, features, and plans
+- **PRs target `master`**: Merge only when CI is green on the final commit
 - **Documentation**: Improve and expand documentation
 
 Remember: Good code is not just working code, but code that is readable, maintainable, and well-tested!
