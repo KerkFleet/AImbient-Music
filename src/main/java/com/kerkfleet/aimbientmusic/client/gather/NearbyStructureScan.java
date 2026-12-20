@@ -1,8 +1,9 @@
 package com.kerkfleet.aimbientmusic.client.gather;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
+
+import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
 
 /**
  * How far the client looks for structure starts.
@@ -44,15 +45,29 @@ public final class NearbyStructureScan {
         if (sightings == null || sightings.isEmpty()) {
             return List.of();
         }
-        List<Sighting> ordered = new ArrayList<>(sightings);
-        ordered.sort(Comparator.comparingDouble(Sighting::distance).thenComparing(Sighting::id));
+        List<Sighting> ordered = new ArrayList<>();
+        for (Sighting sighting : sightings) {
+            if (sighting != null && sighting.id() != null && !sighting.id().isBlank()) {
+                ordered.add(sighting);
+            }
+        }
+        ordered.sort((left, right) -> StructureSighting.NEAREST_FIRST.compare(
+                toStructureSighting(left), toStructureSighting(right)));
         List<String> ids = new ArrayList<>();
         for (Sighting sighting : ordered) {
-            if (sighting.id() != null && !ids.contains(sighting.id())) {
+            if (!ids.contains(sighting.id())) {
                 ids.add(sighting.id());
             }
         }
         return List.copyOf(ids);
+    }
+
+    private static StructureSighting toStructureSighting(Sighting sighting) {
+        return new StructureSighting(
+                sighting.id(),
+                sighting.originChunkX(),
+                sighting.originChunkZ(),
+                sighting.distance());
     }
 
     /**

@@ -131,7 +131,10 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 continue;
             }
             mapped.add(new StructureSighting(
-                    sighting.id(), sighting.originChunkX(), sighting.originChunkZ()));
+                    sighting.id(),
+                    sighting.originChunkX(),
+                    sighting.originChunkZ(),
+                    sighting.distance()));
         }
         return List.copyOf(mapped);
     }

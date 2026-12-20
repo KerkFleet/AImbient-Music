@@ -39,6 +39,20 @@ class NearbyStructureScanTest {
     }
 
     @Test
+    @DisplayName("Equal distances break ties by structure id, then origin chunk")
+    void nearestFirstBreaksTiesByIdThenOriginChunk() {
+        List<String> byId = NearbyStructureScan.nearestFirst(List.of(
+                new NearbyStructureScan.Sighting("minecraft:village_plains", 20.0, 1, 1),
+                new NearbyStructureScan.Sighting("minecraft:ancient_city", 20.0, 9, 9)));
+        List<String> byOrigin = NearbyStructureScan.nearestFirst(List.of(
+                new NearbyStructureScan.Sighting("minecraft:shipwreck", 16.0, 8, 1),
+                new NearbyStructureScan.Sighting("minecraft:shipwreck", 16.0, 2, 4)));
+
+        assertEquals(List.of("minecraft:ancient_city", "minecraft:village_plains"), byId);
+        assertEquals(List.of("minecraft:shipwreck"), byOrigin);
+    }
+
+    @Test
     @DisplayName("Standing inside a structure counts even when the center is farther away")
     void insideCountsAsNearby() {
         assertTrue(NearbyStructureScan.countsAsNearby(true, 200.0));

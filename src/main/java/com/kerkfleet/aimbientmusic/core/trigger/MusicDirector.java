@@ -876,10 +876,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private static ContextFingerprint fingerprint(ContextSnapshot snapshot, boolean combat, boolean boss) {
-        String structureId = null;
-        if (!snapshot.structures().isEmpty()) {
-            structureId = snapshot.structures().get(0).structureId();
-        }
+        String structureId = nearestStructureId(snapshot);
         return new ContextFingerprint(
                 snapshot.dimension(),
                 snapshot.biomeId(),
@@ -899,6 +896,20 @@ public final class MusicDirector implements PlaybackListener {
                 snapshot.highAltitude(),
                 snapshot.sheltered(),
                 snapshot.deepUnderground());
+    }
+
+    /**
+     * Names the structure the player is inside, otherwise the nearest sighting.
+     * The snapshot list is ordered with {@link StructureSighting#NEAREST_FIRST}
+     * before the first id is read. Unavailable structure data stays {@code null}.
+     */
+    private static String nearestStructureId(ContextSnapshot snapshot) {
+        if (!snapshot.structureDataAvailable() || snapshot.structures().isEmpty()) {
+            return null;
+        }
+        List<StructureSighting> ordered = new ArrayList<>(snapshot.structures());
+        ordered.sort(StructureSighting.NEAREST_FIRST);
+        return ordered.get(0).structureId();
     }
 
     private long drawInclusive(long minMillis, long maxMillis) {
