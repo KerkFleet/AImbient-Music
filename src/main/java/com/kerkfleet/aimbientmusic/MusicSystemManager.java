@@ -13,7 +13,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.configuration.YamlConfigurationManager;
@@ -75,8 +74,6 @@ import com.kerkfleet.aimbientmusic.strategy.debouncing.DebounceStrategyManager;
 import com.kerkfleet.aimbientmusic.strategy.validation.BasicContextValidationStrategy;
 import com.kerkfleet.aimbientmusic.strategy.validation.IContextValidationStrategy;
 
-import net.minecraft.client.Minecraft;
-
 /**
  * Central manager for the AImbient Music system.
  * 
@@ -126,6 +123,9 @@ public class MusicSystemManager {
 
     // Singleton instance
     private static MusicSystemManager instance;
+
+    // Installed by client startup before getInstance(). Dedicated servers never set this.
+    private static volatile IGameStateGathererFactory gameStateGathererFactory;
 
     /**
      * Private constructor - use getInstance() to access.
@@ -209,6 +209,16 @@ public class MusicSystemManager {
     }
 
     /**
+     * Installs the client gatherer factory. Client setup calls this before
+     * {@link #getInstance()}. Dedicated servers never call it.
+     *
+     * @param factory factory that builds the client game-state gatherer
+     */
+    public static void installGameStateGathererFactory(IGameStateGathererFactory factory) {
+        gameStateGathererFactory = factory;
+    }
+
+    /**
      * Initializes the configuration system.
      * Creates config file from defaults if it doesn't exist.
      */
@@ -249,11 +259,14 @@ public class MusicSystemManager {
      */
     private IContextGatherer initializeContextGatherer() {
         try {
-            Minecraft minecraft = Minecraft.getInstance();
+            IGameStateGathererFactory factory = gameStateGathererFactory;
+            if (factory == null) {
+                throw new IllegalStateException("Client game-state gatherer factory is not installed");
+            }
 
-            // Create game state gatherer (Client Layer - raw Minecraft data)
-            IGameStateGatherer gameStateGatherer = new MinecraftGameStateGatherer(minecraft, configManager);
-            LOGGER.debug("✓ MinecraftGameStateGatherer created");
+            // Create game state gatherer (client package supplies the Minecraft implementation)
+            IGameStateGatherer gameStateGatherer = factory.create(configManager);
+            LOGGER.debug("✓ Game state gatherer created");
 
             // Create strategy implementations (Strategy Layer)
             HeightBandStrategy heightBandStrategy = new HeightBandStrategy(configManager);
