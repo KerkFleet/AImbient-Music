@@ -3,6 +3,9 @@ package com.kerkfleet.aimbientmusic.remote.stability;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.nio.file.Files;
@@ -33,6 +36,8 @@ import com.kerkfleet.aimbientmusic.library.SyntheticWav;
 import com.kerkfleet.aimbientmusic.prompt.ContextPromptBuilder;
 import com.kerkfleet.aimbientmusic.prompt.LlmPromptSanitizer;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
+import com.kerkfleet.aimbientmusic.remote.RemoteLimits;
+import com.kerkfleet.aimbientmusic.remote.RemoteRequest;
 import com.kerkfleet.aimbientmusic.remote.llm.LlmDirector;
 
 /**
@@ -209,6 +214,73 @@ class ByokLlmDirectorTest {
     }
 
     @Test
+    @DisplayName("Oversized LLM response falls back to the cleaned prompt and BYOK still succeeds")
+    void oversizedFallsBackAndGenerationSucceeds() throws Exception {
+        String oversized = "x".repeat(RemoteLimits.LLM_JSON_MAX_BYTES + 1);
+        try (LlmHttpFixture llm = LlmHttpFixture.start();
+                StabilityHttpFixture stability = StabilityHttpFixture.start();
+                LogCapture logs = LogCapture.attach(LlmDirector.class)) {
+            llm.raw(200, oversized);
+            stability.wav(200, SyntheticWav.bytes(200L));
+            Harness harness = open(stability, llm, LLM_KEY);
+            try {
+                TrackRequest request = request();
+                harness.port.requestAsync(request, "fallback-oversized");
+                await(harness.port, "fallback-oversized");
+                assertEquals(1, llm.requests.get());
+                assertEquals(1, stability.requests.get());
+                assertTrue(stability.lastBody.get().contains(ContextPromptBuilder.build(request)));
+                assertOnlyFallbackReason(logs, "oversized");
+                try (var files = Files.list(harness.tracks)) {
+                    assertTrue(files.anyMatch(ByokLlmDirectorTest::isWav));
+                }
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Unexpected LLM exception falls back to the cleaned prompt and BYOK still succeeds")
+    void exceptionFallsBackAndGenerationSucceeds() throws Exception {
+        try (LlmHttpFixture llm = LlmHttpFixture.start();
+                StabilityHttpFixture stability = StabilityHttpFixture.start();
+                LogCapture logs = LogCapture.attach(LlmDirector.class)) {
+            llm.chat(LLM_TEXT);
+            stability.wav(200, SyntheticWav.bytes(200L));
+            Path tracks = tempDir.resolve("tracks-exception");
+            Files.createDirectories(tracks);
+            LocalTrackLibrary library = new LocalTrackLibrary(tracks);
+            library.scanNow();
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            RemoteHttpTransport throwing = mock(RemoteHttpTransport.class);
+            when(throwing.send(any(RemoteRequest.class)))
+                    .thenThrow(new IllegalStateException("unexpected llm failure"));
+            LlmDirector director = new LlmDirector(
+                    throwing, URI.create(llm.baseUrl()), "gpt-6-luna", LLM_KEY, Duration.ofSeconds(2));
+            StabilityGenerationPort port = new StabilityGenerationPort(
+                    transport, URI.create(stability.baseUrl()), STABILITY_KEY, tracks, library, director);
+            try {
+                TrackRequest request = request();
+                port.requestAsync(request, "fallback-exception");
+                await(port, "fallback-exception");
+                assertEquals(0, llm.requests.get());
+                assertEquals(1, stability.requests.get());
+                assertTrue(stability.lastBody.get().contains(ContextPromptBuilder.build(request)));
+                assertOnlyFallbackReason(logs, "exception");
+                assertFalse(logs.joined().contains("unexpected llm failure"));
+                try (var files = Files.list(tracks)) {
+                    assertTrue(files.anyMatch(ByokLlmDirectorTest::isWav));
+                }
+            } finally {
+                port.close();
+                library.close();
+                transport.close();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Dummy llm_api_key never appears in captured logs")
     void dummyLlmKeyNeverAppearsInLogs() throws Exception {
         try (LlmHttpFixture llm = LlmHttpFixture.start();
@@ -247,7 +319,7 @@ class ByokLlmDirectorTest {
                 assertEquals(1, llm.requests.get());
                 assertEquals(1, stability.requests.get());
                 assertTrue(stability.lastBody.get().contains(ContextPromptBuilder.build(request)));
-                assertTrue(logs.joined().contains(reason), logs.joined());
+                assertOnlyFallbackReason(logs, reason);
                 assertFalse(logs.joined().contains(LLM_KEY));
                 try (var files = Files.list(harness.tracks)) {
                     assertTrue(files.anyMatch(ByokLlmDirectorTest::isWav));
@@ -305,6 +377,18 @@ class ByokLlmDirectorTest {
 
     private static void await(StabilityGenerationPort port, String requestId) {
         port.await(requestId, 10, TimeUnit.SECONDS);
+    }
+
+    private static void assertOnlyFallbackReason(LogCapture logs, String reason) {
+        String joined = logs.joined();
+        assertTrue(joined.contains("LLM director fallback: " + reason), joined);
+        for (String other : List.of(
+                "timeout", "http_error", "connection_error", "empty", "oversized", "invalid", "exception")) {
+            if (!other.equals(reason)) {
+                assertFalse(joined.contains("LLM director fallback: " + other), joined);
+            }
+        }
+        assertFalse(joined.contains(LLM_KEY), joined);
     }
 
     private static boolean isWav(Path path) {
