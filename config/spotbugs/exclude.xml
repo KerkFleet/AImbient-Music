@@ -53,6 +53,8 @@
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorMatchingTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorRecencyTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorTopKTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest$Harness"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
@@ -131,6 +133,8 @@
             <Class name="com.kerkfleet.aimbientmusic.library.FreePackTrackCacheTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.SessionTrackCacheTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CatalogTierRoutingTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest$DelayedHttpFixture"/>
         </Or>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>
