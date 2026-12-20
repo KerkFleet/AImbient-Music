@@ -1643,6 +1643,47 @@ public final class MusicConfigDefaults {
         }
 
         /**
+         * Connection mode, remote URLs, and cache caps. Secrets stay out of this file.
+         */
+        public static final class Connection {
+
+                /** hosted, byok_stability, or local_only. */
+                public static final ConfigPath<String> MODE = ConfigPath.of(
+                                "connection.mode",
+                                String.class,
+                                "hosted",
+                                "Connection mode (hosted/byok_stability/local_only)");
+
+                /** Hosted API base URL. Empty until a hosted endpoint is configured. */
+                public static final ConfigPath<String> SERVER_URL = ConfigPath.of(
+                                "connection.server_url",
+                                String.class,
+                                "",
+                                "Hosted API base URL");
+
+                /** Public Free Music Pack catalog URL. */
+                public static final ConfigPath<String> FREE_PACK_CATALOG_URL = ConfigPath.of(
+                                "connection.free_pack_catalog_url",
+                                String.class,
+                                "",
+                                "Free Music Pack catalog URL");
+
+                /** Persistent Free Music Pack cache cap in megabytes. */
+                public static final ConfigPath<Integer> FREE_PACK_CACHE_MB = ConfigPath.of(
+                                "connection.free_pack_cache_mb",
+                                Integer.class,
+                                250,
+                                "Persistent Free Music Pack cache cap in megabytes");
+
+                /** Session-only Library Pass cache cap in megabytes. */
+                public static final ConfigPath<Integer> SESSION_CACHE_MB = ConfigPath.of(
+                                "connection.session_cache_mb",
+                                Integer.class,
+                                200,
+                                "Session Library Pass cache cap in megabytes");
+        }
+
+        /**
          * Local track library configuration.
          */
         public static final class Library {

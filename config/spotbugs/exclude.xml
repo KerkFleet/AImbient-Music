@@ -101,6 +101,29 @@
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>
 
+    <!-- HttpClient requires the live executor instance. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.remote.RemoteExecutor"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+
+    <!-- Read-only directory fixture uses world-readable POSIX bits on purpose. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.configuration.CredentialsFileTest"/>
+        <Bug pattern="OVERLY_PERMISSIVE_FILE_PERMISSION"/>
+    </Match>
+
+    <!-- Localhost HttpServer mocks for remote transport tests. -->
+    <Match>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.remote.RemoteExecutorTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.RemoteLimitsTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.SecretRedactionTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.LocalHttpFixture"/>
+        </Or>
+        <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
+    </Match>
+
     <!-- Test reflection sets a private event id; no security manager is present. -->
     <Match>
         <Class name="com.kerkfleet.aimbientmusic.foundation.events.MusicEventTest$TestMusicEvent"/>
