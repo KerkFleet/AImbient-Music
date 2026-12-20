@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "dimension": "minecraft:overworld",
+  "biome": "minecraft:jagged_peaks",
+  "biome_tags": ["minecraft:is_mountain", "minecraft:is_overworld"],
+  "underground": false,
+  "time_of_day": "day",
+  "weather": "clear",
+  "activity": "sailing",
+  "in_combat": false,
+  "boss": true,
+  "structure_id": null,
+  "boss_entity_id": "minecraft:ender_dragon",
+  "environment": "SURFACE",
+  "biome_temperature": 0.0,
+  "biome_precipitation": "snow",
+  "boss_bar_active": true,
+  "high_altitude": true,
+  "sheltered": false,
+  "deep_underground": false
+}

@@ -13,6 +13,7 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * and {@code boss}.
  *
  * {@code structureId} stays nullable so {@code structure_id: null} round-trips.
+ * Optional Phase 1c fields use the same defaults as {@link ContextFingerprint}.
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -28,13 +29,22 @@ public record ContextFingerprintV1(
         String activity,
         boolean inCombat,
         boolean boss,
-        String structureId) {
+        String structureId,
+        String bossEntityId,
+        String environment,
+        Double biomeTemperature,
+        String biomePrecipitation,
+        boolean bossBarActive,
+        boolean highAltitude,
+        boolean sheltered,
+        boolean deepUnderground) {
 
     /** Current contract version. */
     public static final int SCHEMA_VERSION = 1;
 
     /**
      * Copies {@code biomeTags} and replaces null strings with empty values.
+     * Optional fields take spec defaults.
      */
     public ContextFingerprintV1 {
         dimension = dimension == null ? "" : dimension;
@@ -43,6 +53,58 @@ public record ContextFingerprintV1(
         timeOfDay = timeOfDay == null ? "" : timeOfDay;
         weather = weather == null ? "" : weather;
         activity = activity == null ? "" : activity;
+        bossEntityId = bossEntityId == null ? "" : bossEntityId;
+        environment = ContextFingerprint.normalizeEnvironment(environment, underground, activity);
+        biomePrecipitation = ContextFingerprint.normalizePrecipitation(biomePrecipitation);
+    }
+
+    /**
+     * Builds a {@code v1} fingerprint with Phase 1c fields at their defaults.
+     *
+     * @param schemaVersion contract version
+     * @param dimension dimension id
+     * @param biome biome id
+     * @param biomeTags biome tags
+     * @param underground legacy cave flag
+     * @param timeOfDay time of day
+     * @param weather weather
+     * @param activity activity label
+     * @param inCombat combat flag
+     * @param boss boss flag
+     * @param structureId structure id, or null
+     */
+    public ContextFingerprintV1(
+            int schemaVersion,
+            String dimension,
+            String biome,
+            List<String> biomeTags,
+            boolean underground,
+            String timeOfDay,
+            String weather,
+            String activity,
+            boolean inCombat,
+            boolean boss,
+            String structureId) {
+        this(
+                schemaVersion,
+                dimension,
+                biome,
+                biomeTags,
+                underground,
+                timeOfDay,
+                weather,
+                activity,
+                inCombat,
+                boss,
+                structureId,
+                "",
+                ContextFingerprint.defaultEnvironment(underground, activity),
+                null,
+                "",
+                false,
+                false,
+                false,
+                false);
     }
 
     /**
@@ -65,7 +127,15 @@ public record ContextFingerprintV1(
                 emptyIfNull(fingerprint.activity()),
                 fingerprint.inCombat(),
                 fingerprint.nearBoss(),
-                fingerprint.structureId());
+                fingerprint.structureId(),
+                emptyIfNull(fingerprint.bossEntityId()),
+                fingerprint.environment(),
+                fingerprint.biomeTemperature(),
+                emptyIfNull(fingerprint.biomePrecipitation()),
+                fingerprint.bossBarActive(),
+                fingerprint.highAltitude(),
+                fingerprint.sheltered(),
+                fingerprint.deepUnderground());
     }
 
     /**
@@ -85,7 +155,15 @@ public record ContextFingerprintV1(
                 activity,
                 inCombat,
                 boss,
-                structureId);
+                structureId,
+                bossEntityId,
+                environment,
+                biomeTemperature,
+                biomePrecipitation,
+                bossBarActive,
+                highAltitude,
+                sheltered,
+                deepUnderground);
     }
 
     private static String emptyIfNull(String value) {

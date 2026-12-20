@@ -108,6 +108,14 @@ public final class StabilityTrackStore {
         json.put("inCombat", Boolean.valueOf(domain.inCombat()));
         json.put("nearBoss", Boolean.valueOf(domain.nearBoss()));
         json.put("structureId", domain.structureId());
+        json.put("bossEntityId", domain.bossEntityId());
+        json.put("environment", domain.environment());
+        json.put("biomeTemperature", domain.biomeTemperature());
+        json.put("biomePrecipitation", domain.biomePrecipitation());
+        json.put("bossBarActive", Boolean.valueOf(domain.bossBarActive()));
+        json.put("highAltitude", Boolean.valueOf(domain.highAltitude()));
+        json.put("sheltered", Boolean.valueOf(domain.sheltered()));
+        json.put("deepUnderground", Boolean.valueOf(domain.deepUnderground()));
         return ContractJson.stringify(json);
     }
 

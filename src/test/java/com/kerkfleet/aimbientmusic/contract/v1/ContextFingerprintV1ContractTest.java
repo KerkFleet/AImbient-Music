@@ -157,6 +157,103 @@ class ContextFingerprintV1ContractTest {
         assertEquals("", parsed.weather());
         assertEquals("exploring", parsed.activity());
         assertEquals(List.of(), parsed.biomeTags());
+        assertEquals("", parsed.bossEntityId());
+        assertEquals("SURFACE", parsed.environment());
+        assertEquals(null, parsed.biomeTemperature());
+        assertEquals("", parsed.biomePrecipitation());
+        assertFalse(parsed.bossBarActive());
+        assertFalse(parsed.highAltitude());
+        assertFalse(parsed.sheltered());
+        assertFalse(parsed.deepUnderground());
+    }
+
+    @Test
+    @DisplayName("canonical fingerprint without optional fields takes spec defaults")
+    void canonicalFingerprintTakesOptionalDefaults() throws Exception {
+        ContextFingerprintV1 parsed = ContractV1Codec.parseContextFingerprint(
+                read("context-fingerprint.canonical.valid.json"));
+
+        assertEquals(1, parsed.schemaVersion());
+        assertEquals("", parsed.bossEntityId());
+        assertEquals("SURFACE", parsed.environment());
+        assertEquals(null, parsed.biomeTemperature());
+        assertEquals("", parsed.biomePrecipitation());
+        assertFalse(parsed.bossBarActive());
+        assertFalse(parsed.highAltitude());
+        assertFalse(parsed.sheltered());
+        assertFalse(parsed.deepUnderground());
+    }
+
+    @Test
+    @DisplayName("phase 1c optional fields serialize and deserialize with snake_case names")
+    void phase1cFieldsRoundTripWithSnakeCaseNames() throws Exception {
+        String fixture = read("context-fingerprint.phase1c-fields.valid.json");
+        ContextFingerprintV1 parsed = ContractV1Codec.parseContextFingerprint(fixture);
+        Map<String, Object> written = ContractJson.asObject(
+                ContractJson.parse(ContractV1Codec.writeContextFingerprint(parsed)));
+
+        assertEquals(1, parsed.schemaVersion());
+        assertEquals("sailing", parsed.activity());
+        assertEquals("minecraft:ender_dragon", parsed.bossEntityId());
+        assertEquals("SURFACE", parsed.environment());
+        assertEquals(0.0d, parsed.biomeTemperature());
+        assertEquals("snow", parsed.biomePrecipitation());
+        assertTrue(parsed.bossBarActive());
+        assertTrue(parsed.highAltitude());
+        assertFalse(parsed.sheltered());
+        assertFalse(parsed.deepUnderground());
+        assertEquals("minecraft:ender_dragon", written.get("boss_entity_id"));
+        assertEquals(0.0d, ((Number) written.get("biome_temperature")).doubleValue());
+        assertEquals("snow", written.get("biome_precipitation"));
+        assertEquals(Boolean.TRUE, written.get("boss_bar_active"));
+        assertEquals(Boolean.TRUE, written.get("high_altitude"));
+        assertFalse(written.containsKey("biomeId"));
+        assertFalse(written.containsKey("bossEntityId"));
+
+        ContextFingerprintV1 again = ContractV1Codec.parseContextFingerprint(
+                ContractV1Codec.writeContextFingerprint(parsed));
+        assertEquals(parsed.toDomain(), again.toDomain());
+    }
+
+    @Test
+    @DisplayName("absent environment is derived from underground and swimming")
+    void absentEnvironmentIsDerived() {
+        ContextFingerprintV1 cave = ContractV1Codec.parseContextFingerprint("""
+                {
+                  "schema_version": 1,
+                  "dimension": "minecraft:overworld",
+                  "biome": "minecraft:lush_caves",
+                  "biome_tags": [],
+                  "underground": true,
+                  "time_of_day": "day",
+                  "weather": "clear",
+                  "activity": "swimming",
+                  "in_combat": false,
+                  "boss": false,
+                  "structure_id": null
+                }
+                """);
+        ContextFingerprintV1 underwater = ContractV1Codec.parseContextFingerprint("""
+                {
+                  "schema_version": 1,
+                  "dimension": "minecraft:overworld",
+                  "biome": "minecraft:ocean",
+                  "biome_tags": [],
+                  "underground": false,
+                  "time_of_day": "day",
+                  "weather": "clear",
+                  "activity": "swimming",
+                  "in_combat": false,
+                  "boss": false,
+                  "structure_id": null
+                }
+                """);
+
+        assertEquals("CAVE", cave.environment());
+        assertEquals("UNDERWATER", underwater.environment());
+        ContextFingerprintV1 rewritten = ContractV1Codec.parseContextFingerprint(
+                ContractV1Codec.writeContextFingerprint(underwater));
+        assertEquals("UNDERWATER", rewritten.environment());
     }
 
     private static String read(String name) throws Exception {

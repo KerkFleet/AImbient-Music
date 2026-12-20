@@ -98,6 +98,20 @@ final class IndexJson {
         return fallback;
     }
 
+    static Double asDouble(Object value) {
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            try {
+                return Double.valueOf(text.trim());
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     private static void writeValue(StringBuilder out, Object value, int indent) {
         if (value == null) {
             out.append("null");

@@ -31,6 +31,14 @@
     "activity": { "type": "string" },
     "in_combat": { "type": "boolean" },
     "boss": { "type": "boolean" },
-    "structure_id": { "type": ["string", "null"] }
+    "structure_id": { "type": ["string", "null"] },
+    "boss_entity_id": { "type": "string" },
+    "environment": { "type": "string", "enum": ["SURFACE", "CAVE", "UNDERWATER"] },
+    "biome_temperature": { "type": ["number", "null"] },
+    "biome_precipitation": { "type": "string", "enum": ["none", "rain", "snow"] },
+    "boss_bar_active": { "type": "boolean" },
+    "high_altitude": { "type": "boolean" },
+    "sheltered": { "type": "boolean" },
+    "deep_underground": { "type": "boolean" }
   }
 }
