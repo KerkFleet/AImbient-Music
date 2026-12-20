@@ -54,6 +54,8 @@ class StatusSnapshotTest {
         assertFalse(snapshot.debugLogging());
         assertEquals(MusicChannelAction.STOP, snapshot.channelAction());
         assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.systemReady"));
+        assertTrue(snapshot.messageKeys().contains(StatusSnapshot.MODE_LINE_KEY));
+        assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.debugOff"));
         assertEquals("aimbientmusic.status.yield.toggleOn", snapshot.yieldToggleKey());
     }
 }

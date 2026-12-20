@@ -80,7 +80,10 @@ public class AimbientStatusScreen extends Screen {
         graphics.drawCenteredString(this.font, this.title, this.width / 2, StatusScreenLayout.TITLE_Y, 0xFFFFFF);
         int y = StatusScreenLayout.MESSAGE_START_Y;
         for (String key : snapshot.messageKeys()) {
-            graphics.drawCenteredString(this.font, Component.translatable(key), this.width / 2, y, 0xE0E0E0);
+            Component line = StatusSnapshot.MODE_LINE_KEY.equals(key)
+                    ? Component.literal(snapshot.modeLine())
+                    : Component.translatable(key);
+            graphics.drawCenteredString(this.font, line, this.width / 2, y, 0xE0E0E0);
             y += StatusScreenLayout.MESSAGE_LINE_HEIGHT;
         }
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -142,8 +145,11 @@ public class AimbientStatusScreen extends Screen {
                 config = manager.getConfigManager();
             }
             ClientMusicShell shell = ClientMusicShell.get();
+            String modeLine = manager == null
+                    ? "Mode: Hosted (Free Music Pack)"
+                    : manager.statusModeLine();
             snapshot = StatusSnapshot.read(config, ready, shell.knownMusicModLoaded(),
-                    shell.yieldPreference().hasOptedOut());
+                    shell.yieldPreference().hasOptedOut(), modeLine);
             playerSettings = PlayerSettings.load(config);
         } catch (Exception failure) {
             AImbientMusic.LOGGER.warn("Status screen refresh failed: {}", failure.getMessage());

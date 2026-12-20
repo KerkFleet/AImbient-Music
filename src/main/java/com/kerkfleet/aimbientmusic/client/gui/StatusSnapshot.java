@@ -22,10 +22,11 @@ public final class StatusSnapshot {
     private final boolean knownMusicModLoaded;
     private final boolean optedOutOfYielding;
     private final MusicChannelAction channelAction;
+    private final String modeLine;
 
     private StatusSnapshot(boolean systemReady, boolean configAvailable, boolean disableVanillaMusic,
             boolean debugLogging, boolean knownMusicModLoaded, boolean optedOutOfYielding,
-            MusicChannelAction channelAction) {
+            MusicChannelAction channelAction, String modeLine) {
         this.systemReady = systemReady;
         this.configAvailable = configAvailable;
         this.disableVanillaMusic = disableVanillaMusic;
@@ -33,10 +34,19 @@ public final class StatusSnapshot {
         this.knownMusicModLoaded = knownMusicModLoaded;
         this.optedOutOfYielding = optedOutOfYielding;
         this.channelAction = channelAction;
+        this.modeLine = modeLine == null || modeLine.isBlank()
+                ? "Mode: Hosted (Free Music Pack)"
+                : modeLine;
     }
 
     public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
             boolean knownMusicModLoaded, boolean optedOutOfYielding) {
+        return read(config, systemReady, knownMusicModLoaded, optedOutOfYielding,
+                "Mode: Hosted (Free Music Pack)");
+    }
+
+    public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
+            boolean knownMusicModLoaded, boolean optedOutOfYielding, String modeLine) {
         boolean disableVanilla = false;
         boolean debug = false;
         boolean configAvailable = false;
@@ -52,7 +62,7 @@ public final class StatusSnapshot {
         }
         MusicChannelAction action = MusicChannelPolicy.decide(disableVanilla, knownMusicModLoaded, optedOutOfYielding);
         return new StatusSnapshot(systemReady, configAvailable, disableVanilla, debug,
-                knownMusicModLoaded, optedOutOfYielding, action);
+                knownMusicModLoaded, optedOutOfYielding, action, modeLine);
     }
 
     public boolean systemReady() {
@@ -83,6 +93,10 @@ public final class StatusSnapshot {
         return channelAction;
     }
 
+    public String modeLine() {
+        return modeLine;
+    }
+
     public List<String> messageKeys() {
         List<String> keys = new ArrayList<>();
         keys.add(systemReady ? "aimbientmusic.status.systemReady" : "aimbientmusic.status.systemNotReady");
@@ -92,11 +106,13 @@ public final class StatusSnapshot {
             keys.add(disableVanillaMusic
                     ? "aimbientmusic.status.vanillaDisabled"
                     : "aimbientmusic.status.vanillaKept");
-            keys.add(debugLogging ? "aimbientmusic.status.debugOn" : "aimbientmusic.status.debugOff");
+            keys.add(MODE_LINE_KEY);
         }
         keys.add(yieldMessageKey());
         return List.copyOf(keys);
     }
+
+    static final String MODE_LINE_KEY = "aimbientmusic.status.modeLine";
 
     public String yieldToggleKey() {
         return optedOutOfYielding

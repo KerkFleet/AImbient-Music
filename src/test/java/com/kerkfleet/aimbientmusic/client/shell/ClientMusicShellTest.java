@@ -110,7 +110,7 @@ class ClientMusicShellTest {
     }
 
     @Test
-    @DisplayName("Pipeline does not run between seconds or before the system is ready")
+    @DisplayName("Pipeline does not run between seconds and still ticks when music is unclaimed")
     void pipelineCadence() {
         AtomicInteger ticks = new AtomicInteger();
         ClientMusicShell shell = shell(modId -> false, false);
@@ -129,7 +129,7 @@ class ClientMusicShellTest {
             unreadied.acceptClientTick(
                     true, true, 20L, false, false, control, unreadiedTicks::incrementAndGet);
         }
-        assertEquals(0, unreadiedTicks.get());
+        assertEquals(1, unreadiedTicks.get());
         assertFalse(unreadied.ownsMusic());
     }
 

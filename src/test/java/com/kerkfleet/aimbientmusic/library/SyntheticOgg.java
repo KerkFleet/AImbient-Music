@@ -9,21 +9,21 @@ import java.nio.file.Path;
  * Writes a tiny Ogg Vorbis container with stream info only. These fixtures are
  * a few hundred bytes and are created in temp directories, never committed.
  */
-final class SyntheticOgg {
+public final class SyntheticOgg {
 
     private SyntheticOgg() {
     }
 
-    static Path write(Path file, long durationMillis) throws IOException {
+    public static Path write(Path file, long durationMillis) throws IOException {
         return write(file, durationMillis, 0);
     }
 
-    static Path write(Path file, long durationMillis, int paddingBytes) throws IOException {
+    public static Path write(Path file, long durationMillis, int paddingBytes) throws IOException {
         Files.write(file, bytes(durationMillis, paddingBytes));
         return file;
     }
 
-    static byte[] bytes(long durationMillis, int paddingBytes) {
+    public static byte[] bytes(long durationMillis, int paddingBytes) {
         int sampleRate = 48_000;
         long granule = Math.max(0L, durationMillis) * sampleRate / 1000L;
         ByteArrayOutputStream out = new ByteArrayOutputStream();

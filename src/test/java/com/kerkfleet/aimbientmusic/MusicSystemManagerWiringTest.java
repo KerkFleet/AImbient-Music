@@ -76,20 +76,44 @@ class MusicSystemManagerWiringTest {
     }
 
     @Test
-    @DisplayName("Production constructor wires NoGeneration, LocalTrackLibrary, and the client audio factory")
-    void productionGenerationIsNoGeneration() {
+    @DisplayName("Production constructor wires default Hosted mode, not a permanent NoGeneration port")
+    void productionGenerationIsNoGeneration() throws Exception {
         FakeAudio installed = new FakeAudio();
         ClientAudioPorts.install(config -> installed);
+        Path configDir = Files.createTempDirectory("aimbient-hosted-wiring");
+        MusicSystemManager.resetInstanceForTests();
+        MusicSystemManager.overrideConfigDirectoryForTests(configDir);
         MusicSystemManager manager = MusicSystemManager.getInstance();
+        try {
+            assertFalse(manager.generation() instanceof NoGeneration);
+            assertTrue(manager.clock() instanceof MonotonicClock);
+            assertFalse(manager.library() instanceof LocalTrackLibrary);
+            assertEquals(installed, manager.audio());
+            assertTrue(manager.statusModeLine().contains("Hosted"));
+        } finally {
+            MusicSystemManager.resetInstanceForTests();
+            ClientAudioPorts.reset();
+        }
+    }
+
+    @Test
+    @DisplayName("LOCAL_ONLY production wiring still uses NoGeneration and LocalTrackLibrary")
+    void localOnlyProductionUsesNoGeneration() throws Exception {
+        Path configDir = Files.createTempDirectory("aimbient-local-only-wiring");
+        Files.createDirectories(configDir.resolve("aimbient-music").resolve("tracks"));
+        Files.writeString(configDir.resolve("aimbient-music.yml"), """
+                connection:
+                  mode: local_only
+                """);
+        FakeAudio audio = new FakeAudio();
+        MusicSystemManager manager = MusicSystemManager.startProduction(
+                configDir, new MutableClock(0L), new Random(SEED), audio);
         try {
             assertTrue(manager.generation() instanceof NoGeneration);
             assertEquals(GenerationAvailability.UNAVAILABLE, manager.generation().availability());
-            assertTrue(manager.clock() instanceof MonotonicClock);
-            assertInstanceOf(LocalTrackLibrary.class, manager.library());
-            assertEquals(installed, manager.audio());
+            assertTrue(manager.productionRuntime().transport() == null);
         } finally {
             manager.shutdown();
-            ClientAudioPorts.reset();
         }
     }
 
@@ -160,6 +184,7 @@ class MusicSystemManagerWiringTest {
         assertFalse(manager.contains("ProbabilityRollStage"));
         assertTrue(manager.contains("MusicDirector"));
         assertTrue(manager.contains("NoGeneration"));
+        assertTrue(manager.contains("ProductionMusicRuntime"));
     }
 
     @Test
@@ -174,6 +199,8 @@ class MusicSystemManagerWiringTest {
         String events = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/events/ClientEvents.java"));
 
+        String runtime = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/ProductionMusicRuntime.java"));
         assertTrue(manager.contains("LocalTrackLibrary"));
         assertTrue(manager.contains("ClientAudioPorts.create"));
         assertFalse(manager.contains("UnwiredTrackLibrary"));
@@ -185,7 +212,8 @@ class MusicSystemManagerWiringTest {
         assertFalse(manager.contains("library.select"));
         assertFalse(manager.contains("audio.play"));
         assertFalse(manager.contains("scanNow"));
-        assertTrue(manager.contains("localLibrary.start()"));
+        assertTrue(manager.contains("startProductionLibrary"));
+        assertTrue(runtime.contains("localLibrary.start()"));
         assertTrue(manager.contains("aimbient-library-session"));
         assertTrue(manager.contains("persistLibrarySessionOnce"));
 

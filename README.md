@@ -9,12 +9,12 @@
 
 ## Features
 
-- **AI-generated music**: Replaces vanilla music with context-aware ambient tracks
-- **Context-aware selection**: Uses biome, time, weather, combat, dimension, and related game state
-- **Smooth transitions**: Fade-in and fade-out between tracks
+- **Free Music Pack**: A complete free convenience music pack matched to biome, time, weather, combat, and dimension
+- **Optional convenience service**: Paid Hosted Library Pass and on-demand generation for players who want that without extra setup
+- **Local and BYOK playback**: Drop your own tracks, or use a Stability key in the credentials file
 - **YAML configuration**: Edit `config/aimbient-music.yml` after the first client launch
-- **Vanilla override**: Stops Minecraft's music channel while this mod is active
-- **Mod compatibility**: Detects known music mods; this mod still stops `SoundSource.MUSIC`
+- **Vanilla override**: Stops Minecraft's music channel while this mod has a playable track
+- **Mod compatibility**: Detects known music mods; this mod still stops `SoundSource.MUSIC` when it owns playback
 
 ## Installation
 
@@ -80,9 +80,17 @@ Settings that exist in the YAML file include:
 - **Playback frequency** — `music_system.strategies.cooldown.frequency_setting`: `rare`, `normal`, or `frequent`
 - **Debug logging** — `music_system.debug.enable_logging`
 
-Put local audio files in `config/aimbient-music/tracks`. Wav, ogg, and mp3 files in that folder are the saved library.
+`connection.mode` is `hosted` (default), `byok_stability`, or `local_only`. A mode change in YAML applies on the next world join or session start. Change the mode in the YAML file through **Open Config Folder**. There is no in-game mode cycle button.
 
-Remote generation runs only when the YAML file has both a server URL and an API key. This repository does not include a generation server.
+Hosted with an empty account token uses the Free Music Pack. Paid Hosted is an optional convenience service. `byok_stability` with an empty key plays local tracks and shows `BYOK key missing`. `local_only` never opens a network connection.
+
+Offline players can drop `.ogg` or `.wav` files into `config/aimbient-music/tracks` through **Open Config Folder**. To install the whole Free Music Pack before the first online launch, download `aimbient-free-music-pack.zip`, unzip it, and copy the `.ogg` files into that tracks folder. This mod has no in-game zip downloader.
+
+Keep `config/aimbient-music-credentials.yml` private. Modpack authors must exclude that file from exports.
+
+## Network disclosure
+
+The client may connect to the AImbient hosted service and Free Music Pack catalog, and optionally to Stability AI when BYOK is enabled. `local_only` makes no outbound requests. Only structured Minecraft context is sent. The mod does not send player free text.
 
 ## Architecture
 
@@ -141,7 +149,7 @@ Implemented in this repository:
 - Client audio playback, vanilla music silencing, and local track loading
 - Context gathering and trigger detection
 - Similarity-based track selection, cooldowns, and probability rolls
-- Optional remote generation when a server URL and API key are configured
+- Connection modes, Free Music Pack catalog selection, and offline local fallback
 - Pause-screen status UI and config-folder opener
 
 This repository does not ship a generation server or bundled music library.

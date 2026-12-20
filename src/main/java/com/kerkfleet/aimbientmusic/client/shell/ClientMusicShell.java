@@ -96,7 +96,7 @@ public final class ClientMusicShell {
             applyChannel(currentAction(disableVanillaMusic), systemReady, musicMuted, control);
             boolean due = clientTicks % CLIENT_TICKS_PER_SECOND == 0;
             clientTicks++;
-            if (!due || !systemReady) {
+            if (!due) {
                 return;
             }
             if (pipelineTick != null) {

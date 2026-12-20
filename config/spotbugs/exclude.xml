@@ -21,6 +21,7 @@
             <Class name="com.kerkfleet.aimbientmusic.foundation.events.PipelineErrorEvent"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerationPort"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort"/>
+            <Class name="com.kerkfleet.aimbientmusic.ProductionMusicRuntime"/>
         </Or>
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
@@ -68,6 +69,10 @@
             <Class name="com.kerkfleet.aimbientmusic.MusicSystemManagerWiringTest"/>
             <Class name="com.kerkfleet.aimbientmusic.MusicSystemManagerWiringTest$WiringHarness"/>
             <Class name="com.kerkfleet.aimbientmusic.client.events.ClientEventsDirectorWiringTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.ProductionMusicRuntime"/>
+            <Class name="com.kerkfleet.aimbientmusic.LocalOnlyNoNetworkTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.OfflineFallbackTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.VanillaHandBackWhenEmptyTest"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
@@ -154,6 +159,10 @@
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.GeneratedTrackPersistenceTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityHttpFixture"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPortTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.LocalOnlyNoNetworkTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.LocalOnlyNoNetworkTest$CountingServer"/>
+            <Class name="com.kerkfleet.aimbientmusic.OfflineFallbackTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.OfflineFallbackTest$FailingCatalogServer"/>
         </Or>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>

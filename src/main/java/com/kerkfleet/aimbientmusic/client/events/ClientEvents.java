@@ -75,12 +75,15 @@ public class ClientEvents {
             if (!playerPresent || !levelPresent) {
                 endDirectorSession(systemManager);
             }
+            boolean systemReady = systemManager != null
+                    && systemManager.isInitialized()
+                    && systemManager.hasPlayableMusic();
             ClientMusicShell.get().acceptClientTick(
                     playerPresent,
                     levelPresent,
                     gameTime,
                     readDisableVanilla(systemManager),
-                    systemManager != null && systemManager.isInitialized(),
+                    systemReady,
                     readMusicMuted(),
                     VanillaMusicSilencer.INSTANCE,
                     () -> runDirectorTick(systemManager, minecraft));
@@ -210,6 +213,7 @@ public class ClientEvents {
         if (systemManager == null || !systemManager.isInitialized()) {
             return;
         }
+        systemManager.onClientSessionStarted();
         tickCount++;
         long currentTime = System.currentTimeMillis();
         if (isDebugLoggingEnabled(systemManager)) {

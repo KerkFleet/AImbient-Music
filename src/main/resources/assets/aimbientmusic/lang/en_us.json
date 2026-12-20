@@ -38,6 +38,7 @@
     "aimbientmusic.status.vanillaKept": "Vanilla music: left running",
     "aimbientmusic.status.debugOn": "Debug logging: on",
     "aimbientmusic.status.debugOff": "Debug logging: off",
+    "aimbientmusic.status.modeLine": "Mode: Hosted (Free Music Pack)",
     "aimbientmusic.status.yield.active": "Another music mod is loaded. Vanilla music is still stopped.",
     "aimbientmusic.status.yield.optedOut": "Vanilla music is stopped while this mod is active.",
     "aimbientmusic.status.yield.none": "No known music mod is loaded. Vanilla music is stopped.",

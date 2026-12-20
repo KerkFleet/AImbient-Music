@@ -36,9 +36,9 @@ import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
  * Wires {@link MusicDirector} as the only live trigger path.
  *
  * Client ticks capture a snapshot through the client-safe adapter, then call
- * {@link #onTick(ContextSnapshot)}. Generation stays on {@link NoGeneration}.
- * Production playback is the client-installed OpenAL port. Production selection
- * is {@link LocalTrackLibrary} plus {@code TrackSelector}. This class never
+ * {@link #onTick(ContextSnapshot)}. Production wiring follows
+ * {@code connection.mode}: Hosted, BYOK Stability, or Local Only.
+ * Production playback is the client-installed OpenAL port. This class never
  * imports {@code client/**}, so a dedicated server can load it without OpenAL.
  */
 public final class MusicSystemManager {
@@ -55,17 +55,22 @@ public final class MusicSystemManager {
     private final IMusicEventBus eventBus;
     private final IConfigurationManager configManager;
     private final Clock clock;
-    private final GenerationPort generation;
-    private final TrackLibraryPort library;
+    private final Random random;
+    private GenerationPort generation;
+    private TrackLibraryPort library;
     private final AudioPlaybackPort audio;
-    private final MusicDirector director;
+    private MusicDirector director;
+    private ProductionMusicRuntime productionRuntime;
+    private final Path configDirectory;
 
     private volatile boolean isInitialized;
     private volatile boolean isShutdown;
     private volatile boolean librarySessionEnded;
+    private volatile boolean clientSessionActive;
     private ExecutorService libraryDiskExecutor;
 
     private static MusicSystemManager instance;
+    private static Path configDirectoryOverride;
 
     private MusicSystemManager() {
         this(
@@ -76,7 +81,8 @@ public final class MusicSystemManager {
                 null,
                 null,
                 new NoGeneration(),
-                true);
+                true,
+                configDirectoryOverride == null ? CONFIG_DIRECTORY : configDirectoryOverride);
     }
 
     /**
@@ -104,7 +110,32 @@ public final class MusicSystemManager {
                 library,
                 audio,
                 generation,
-                false);
+                false,
+                CONFIG_DIRECTORY);
+    }
+
+    /**
+     * Production wiring against a config directory. Tests use this with temp
+     * directories and localhost mocks. Dedicated servers never call it.
+     *
+     * @param configDirectory Minecraft {@code config} directory
+     * @param clock           monotonic clock
+     * @param random          pacing source
+     * @param audio           playback port
+     * @return started manager
+     */
+    public static MusicSystemManager startProduction(
+            Path configDirectory, Clock clock, Random random, AudioPlaybackPort audio) {
+        return new MusicSystemManager(
+                new ForgeEventBusAdapter(),
+                null,
+                clock,
+                random,
+                null,
+                audio,
+                new NoGeneration(),
+                true,
+                configDirectory);
     }
 
     private MusicSystemManager(
@@ -116,22 +147,47 @@ public final class MusicSystemManager {
             AudioPlaybackPort audio,
             GenerationPort generation,
             boolean loadYaml) {
+        this(eventBus, configManager, clock, random, library, audio, generation, loadYaml, CONFIG_DIRECTORY);
+    }
+
+    private MusicSystemManager(
+            IMusicEventBus eventBus,
+            IConfigurationManager configManager,
+            Clock clock,
+            Random random,
+            TrackLibraryPort library,
+            AudioPlaybackPort audio,
+            GenerationPort generation,
+            boolean loadYaml,
+            Path configDirectory) {
         LOGGER.info("=== AImbient Music System Initialization Started ===");
         try {
             this.eventBus = Objects.requireNonNull(eventBus, "eventBus cannot be null");
             this.clock = Objects.requireNonNull(clock, "clock cannot be null");
-            this.generation = Objects.requireNonNull(generation, "generation cannot be null");
+            this.random = Objects.requireNonNull(random, "random cannot be null");
+            this.configDirectory = configDirectory == null ? CONFIG_DIRECTORY : configDirectory;
             this.configManager = loadYaml ? initializeConfiguration() : configManager;
-            this.library = loadYaml
-                    ? startProductionLibrary(this.configManager, TRACKS_DIRECTORY)
-                    : Objects.requireNonNull(library, "library cannot be null");
-            this.audio = loadYaml
+            if (loadYaml) {
+                this.productionRuntime = new ProductionMusicRuntime(
+                        this.configDirectory,
+                        this.configManager,
+                        this.clock,
+                        this.random,
+                        new Random(),
+                        null);
+                this.library = this.productionRuntime.library();
+                this.generation = this.productionRuntime.generation();
+            } else {
+                this.generation = Objects.requireNonNull(generation, "generation cannot be null");
+                this.library = Objects.requireNonNull(library, "library cannot be null");
+            }
+            this.audio = loadYaml && audio == null
                     ? ClientAudioPorts.create(this.configManager)
                     : Objects.requireNonNull(audio, "audio cannot be null");
             DirectorSettings settings = directorSettings(this.configManager);
             this.director = new MusicDirector(
                     this.clock,
-                    Objects.requireNonNull(random, "random cannot be null"),
+                    this.random,
                     this.library,
                     this.audio,
                     this.generation,
@@ -163,7 +219,7 @@ public final class MusicSystemManager {
      */
     private IConfigurationManager initializeConfiguration() {
         try {
-            Path configFile = USER_CONFIG_FILE;
+            Path configFile = configDirectory.resolve("aimbient-music.yml");
             Path defaultsFile = classpathDefaultsFile();
 
             LOGGER.debug("Config file path: {}", configFile.toAbsolutePath());
@@ -197,7 +253,15 @@ public final class MusicSystemManager {
             return;
         }
         try {
-            resumeLibraryScanIfNeeded();
+            if (productionRuntime != null) {
+                if (!clientSessionActive) {
+                    onClientSessionStarted();
+                }
+                productionRuntime.tickRemote();
+                rebindDirectorIfPortsChanged();
+            } else {
+                resumeLibraryScanIfNeeded();
+            }
             director.updateSettings(directorSettings(configManager));
             director.onTick(snapshot);
         } catch (RuntimeException e) {
@@ -210,6 +274,7 @@ public final class MusicSystemManager {
      * session state.
      */
     public void onClientSessionEnded() {
+        clientSessionActive = false;
         if (director == null) {
             return;
         }
@@ -218,7 +283,27 @@ public final class MusicSystemManager {
         } catch (RuntimeException ex) {
             LOGGER.error("Could not end director session: {}", ex.getMessage(), ex);
         }
+        if (productionRuntime != null) {
+            productionRuntime.endSession();
+            return;
+        }
         persistLibrarySessionOnce();
+    }
+
+    /**
+     * World join or session start. Reloads YAML connection mode and starts
+     * remote work for Hosted and BYOK. {@code LOCAL_ONLY} stays offline.
+     */
+    public void onClientSessionStarted() {
+        if (isShutdown) {
+            return;
+        }
+        clientSessionActive = true;
+        librarySessionEnded = false;
+        if (productionRuntime != null) {
+            productionRuntime.startSession();
+            rebindDirectorIfPortsChanged();
+        }
     }
 
     /**
@@ -235,7 +320,12 @@ public final class MusicSystemManager {
             onClientSessionEnded();
             awaitLibraryDiskWork();
             closePlayback();
-            closeLibrary();
+            if (productionRuntime != null) {
+                productionRuntime.close();
+                productionRuntime = null;
+            } else {
+                closeLibrary();
+            }
             shutdownLibraryDiskExecutor();
 
             if (eventBus != null) {
@@ -459,6 +549,70 @@ public final class MusicSystemManager {
      */
     public TrackLibraryPort library() {
         return library;
+    }
+
+    /**
+     * True when AImbient has something it can play or is about to download.
+     * Empty libraries release vanilla-music suppression.
+     *
+     * @return whether music ownership should stay claimed
+     */
+    public boolean hasPlayableMusic() {
+        if (productionRuntime != null) {
+            return productionRuntime.hasPlayableMusic();
+        }
+        if (library instanceof LocalTrackLibrary localLibrary) {
+            return !localLibrary.indexedTracks().isEmpty();
+        }
+        return library != null;
+    }
+
+    /**
+     * Compact mode/status line for the status screen.
+     *
+     * @return player-facing mode line
+     */
+    public String statusModeLine() {
+        if (productionRuntime != null) {
+            return productionRuntime.modeLine();
+        }
+        return "Mode: Hosted (Free Music Pack)";
+    }
+
+    ProductionMusicRuntime productionRuntime() {
+        return productionRuntime;
+    }
+
+    static void overrideConfigDirectoryForTests(Path configDirectory) {
+        configDirectoryOverride = configDirectory;
+    }
+
+    static synchronized void resetInstanceForTests() {
+        if (instance != null) {
+            instance.shutdown();
+            instance = null;
+        }
+        configDirectoryOverride = null;
+    }
+
+    private void rebindDirectorIfPortsChanged() {
+        if (productionRuntime == null) {
+            return;
+        }
+        TrackLibraryPort nextLibrary = productionRuntime.library();
+        GenerationPort nextGeneration = productionRuntime.generation();
+        if (nextLibrary == library && nextGeneration == generation) {
+            return;
+        }
+        library = nextLibrary;
+        generation = nextGeneration;
+        director = new MusicDirector(
+                clock,
+                random,
+                library,
+                audio,
+                generation,
+                directorSettings(configManager));
     }
 
     /**
