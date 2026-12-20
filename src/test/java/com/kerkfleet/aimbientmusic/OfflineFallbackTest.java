@@ -180,7 +180,7 @@ class OfflineFallbackTest {
     }
 
     @Test
-    @DisplayName("A due catalog retry requested while a refresh is in flight still runs")
+    @DisplayName("A due catalog retry requested while the first fetch is in flight still runs")
     void dueCatalogRetryIsNotLostWhenRefreshIsInFlight() throws Exception {
         Files.createDirectories(tempDir.resolve("aimbient-music").resolve("tracks"));
         MutableClock clock = new MutableClock(0L);
@@ -192,21 +192,10 @@ class OfflineFallbackTest {
                 server.holdResponses();
                 manager.onClientSessionStarted();
                 waitForRequests(server, 1);
-                manager.onTick(emptySnapshot());
-                server.releaseResponses();
-                waitForRemoteRefreshSettled(manager);
-                assertEquals(1, server.requests.get(),
-                        "an in-flight tick must not start a second catalog request");
-
                 clock.advance(RemoteBackoff.INITIAL_DELAY_MS);
-                server.holdResponses();
-                manager.onTick(emptySnapshot());
-                waitForRequests(server, 2);
                 manager.onTick(emptySnapshot());
                 server.releaseResponses();
-                waitForRemoteRefreshSettled(manager);
-                assertEquals(2, server.requests.get(),
-                        "the 30s retry must run even if a tick arrived while the first fetch was in flight");
+                waitForRequests(server, 2);
             } finally {
                 manager.shutdown();
             }

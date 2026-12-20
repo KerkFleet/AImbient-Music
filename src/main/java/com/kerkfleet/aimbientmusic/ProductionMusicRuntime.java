@@ -86,6 +86,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     private volatile boolean pendingForceRefresh;
     private volatile boolean catalogRefreshSucceeded;
     private volatile long lastCatalogSuccessNanos;
+    private volatile long catalogAttemptStartNanos;
 
     ProductionMusicRuntime(
             Path configDirectory,
@@ -410,6 +411,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
             completeRefreshCycle();
             return;
         }
+        catalogAttemptStartNanos = nanoTime.getAsLong();
         if (connection.mode() == ConnectionMode.BYOK_STABILITY) {
             catalogBackoff.reset();
             catalogOffline = false;
@@ -502,7 +504,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                 .fetchActiveCatalog(freePackCatalogUrl)
                 .whenComplete((catalog, error) -> {
                     if (error != null || catalog == null || catalog.isEmpty()) {
-                        catalogBackoff.recordFailure();
+                        catalogBackoff.recordFailureAt(catalogAttemptStartNanos);
                         catalogOffline = catalogClient.lastGoodCatalog().isEmpty() && !hasOnDiskPlayable();
                         catalogClient.lastGoodCatalog().ifPresent(this::installFreePackCatalog);
                         completeRefreshCycle();
@@ -525,7 +527,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
 
     private void finishCatalogRefresh(CatalogFetchResult result, Throwable error) {
         if (error != null || result == null || result.isOffline()) {
-            catalogBackoff.recordFailure();
+            catalogBackoff.recordFailureAt(catalogAttemptStartNanos);
             Optional<CatalogV1> cached = catalogClient.lastGoodCatalog();
             if (cached.isPresent()) {
                 installFreePackCatalog(cached.get());

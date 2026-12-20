@@ -35,8 +35,18 @@ public final class RemoteBackoff {
      * Records a failure at the current monotonic time.
      */
     public synchronized void recordFailure() {
+        recordFailureAt(nanoTime.getAsLong());
+    }
+
+    /**
+     * Records a failure at {@code failureNanos} so a retry wait can start
+     * when the attempt began rather than when a late response arrived.
+     *
+     * @param failureNanos monotonic timestamp for this failure
+     */
+    public synchronized void recordFailureAt(long failureNanos) {
         failures++;
-        lastFailureNanos = nanoTime.getAsLong();
+        lastFailureNanos = failureNanos;
     }
 
     /**
