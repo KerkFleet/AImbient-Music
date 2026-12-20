@@ -86,6 +86,45 @@ class TrackSelectorTopKTest {
     }
 
     @Test
+    @DisplayName("Unequal scores inside the top K are drawn in proportion to score")
+    void unequalTopKScoresAreWeightedNotUniform() {
+        TrackSelector selector = new TrackSelector(new Random(SEED));
+        List<LibraryTrack> library = unequalTopKLibrary();
+        TrackRequest request = SelectorFixtures.ambient(
+                SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
+        RecencyHistory recency = new RecencyHistory();
+
+        double highScore = selector.score(request, library.get(0));
+        double lowScore = selector.score(request, library.get(library.size() - 1));
+        assertTrue(highScore > lowScore);
+        for (int i = 1; i < library.size(); i++) {
+            assertTrue(selector.score(request, library.get(i - 1))
+                    > selector.score(request, library.get(i)));
+        }
+
+        int draws = 600;
+        int highCount = 0;
+        int lowCount = 0;
+        for (int i = 0; i < draws; i++) {
+            String id = selector.select(request, library, recency).orElseThrow().id();
+            if ("weight-high".equals(id)) {
+                highCount++;
+            } else if ("weight-low".equals(id)) {
+                lowCount++;
+            }
+        }
+
+        int uniformShare = draws / library.size();
+        assertTrue(highCount > lowCount,
+                "score-weighted picks must favor the higher score; high="
+                        + highCount + " low=" + lowCount);
+        assertTrue(highCount > uniformShare,
+                "uniform top-K would land near " + uniformShare + "; high=" + highCount);
+        assertTrue(lowCount < uniformShare,
+                "uniform top-K would land near " + uniformShare + "; low=" + lowCount);
+    }
+
+    @Test
     @DisplayName("Over many draws more than one top candidate is chosen")
     void manyDrawsChooseMoreThanOneTopCandidate() {
         TrackSelector selector = new TrackSelector(new Random(SEED));
@@ -126,5 +165,25 @@ class TrackSelectorTopKTest {
                     "low-" + i, SelectorFixtures.desertNight(), TrackLengthBucket.MEDIUM));
         }
         return tracks;
+    }
+
+    private static List<LibraryTrack> unequalTopKLibrary() {
+        return List.of(
+                SelectorFixtures.track(
+                        "weight-high", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM),
+                SelectorFixtures.track(
+                        "weight-rain", SelectorFixtures.forestDayRain(), TrackLengthBucket.MEDIUM),
+                SelectorFixtures.track(
+                        "weight-night", SelectorFixtures.forestNightRain(), TrackLengthBucket.MEDIUM),
+                SelectorFixtures.track(
+                        "weight-mining",
+                        SelectorFixtures.forestNightRainMining(),
+                        TrackLengthBucket.MEDIUM),
+                SelectorFixtures.track(
+                        "weight-cave",
+                        SelectorFixtures.forestNightRainMiningCave(),
+                        TrackLengthBucket.MEDIUM),
+                SelectorFixtures.track(
+                        "weight-low", SelectorFixtures.netherMismatch(), TrackLengthBucket.MEDIUM));
     }
 }

@@ -60,6 +60,24 @@ class TrackSelectorRecencyTest {
     }
 
     @Test
+    @DisplayName("A track played 6-20 ago stays eligible and is penalized versus a never-played match")
+    void playFromSixToTwentyAgoStaysEligibleAndIsPenalized() {
+        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5, 0.0);
+        LibraryTrack recent = SelectorFixtures.track(
+                "recent", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
+        LibraryTrack fresh = SelectorFixtures.track(
+                "fresh", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
+        List<LibraryTrack> library = List.of(recent, fresh);
+        TrackRequest request = SelectorFixtures.ambient(
+                SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
+
+        assertEquals(selector.score(request, recent), selector.score(request, fresh));
+
+        assertPenalizedButEligible(selector, library, request, 6);
+        assertPenalizedButEligible(selector, library, request, 20);
+    }
+
+    @Test
     @DisplayName("The same seed produces identical recency sequences")
     void sameSeedProducesIdenticalSequences() {
         List<LibraryTrack> library = matchingLibrary(8);
@@ -71,6 +89,43 @@ class TrackSelectorRecencyTest {
 
         assertEquals(first, second);
         assertTrue(first.size() >= 12);
+    }
+
+    private static void assertPenalizedButEligible(
+            TrackSelector selector,
+            List<LibraryTrack> library,
+            TrackRequest request,
+            int playsAgo) {
+        RecencyHistory recency = historyWithPlayAge("recent", playsAgo);
+        assertEquals(playsAgo, recency.playsAgo("recent"));
+        assertFalse(recency.isWithinLast("recent", 5));
+        assertEquals(0, recency.playsAgo("fresh"));
+
+        int draws = 400;
+        int recentCount = 0;
+        int freshCount = 0;
+        for (int i = 0; i < draws; i++) {
+            String id = selector.select(request, library, recency).orElseThrow().id();
+            if ("recent".equals(id)) {
+                recentCount++;
+            } else if ("fresh".equals(id)) {
+                freshCount++;
+            }
+        }
+
+        assertTrue(recentCount > 0, "track played " + playsAgo + " ago must stay eligible");
+        assertTrue(freshCount > recentCount,
+                "never-played match must beat a track played " + playsAgo
+                        + " ago; fresh=" + freshCount + " recent=" + recentCount);
+    }
+
+    private static RecencyHistory historyWithPlayAge(String trackId, int playsAgo) {
+        RecencyHistory recency = new RecencyHistory();
+        recency.record(trackId);
+        for (int i = 1; i < playsAgo; i++) {
+            recency.record("filler-" + playsAgo + "-" + i);
+        }
+        return recency;
     }
 
     private static List<String> playSequence(

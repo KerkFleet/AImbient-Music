@@ -91,6 +91,62 @@ final class SelectorFixtures {
         return new ContextFingerprint("", "", Set.of(), false, "", "", "", false, false, null);
     }
 
+    static ContextFingerprint forestDayRain() {
+        return new ContextFingerprint(
+                "overworld",
+                "minecraft:forest",
+                Set.of("forest"),
+                false,
+                "day",
+                "rain",
+                "exploring",
+                false,
+                false,
+                null);
+    }
+
+    static ContextFingerprint forestNightRain() {
+        return new ContextFingerprint(
+                "overworld",
+                "minecraft:forest",
+                Set.of("forest"),
+                false,
+                "night",
+                "rain",
+                "exploring",
+                false,
+                false,
+                null);
+    }
+
+    static ContextFingerprint forestNightRainMining() {
+        return new ContextFingerprint(
+                "overworld",
+                "minecraft:forest",
+                Set.of("forest"),
+                false,
+                "night",
+                "rain",
+                "mining",
+                false,
+                false,
+                null);
+    }
+
+    static ContextFingerprint forestNightRainMiningCave() {
+        return new ContextFingerprint(
+                "overworld",
+                "minecraft:forest",
+                Set.of("forest"),
+                true,
+                "night",
+                "rain",
+                "mining",
+                false,
+                false,
+                null);
+    }
+
     static ContextFingerprint netherMismatch() {
         return new ContextFingerprint(
                 "nether",
