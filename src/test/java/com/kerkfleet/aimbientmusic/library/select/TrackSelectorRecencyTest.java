@@ -72,9 +72,14 @@ class TrackSelectorRecencyTest {
                 SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
 
         assertEquals(selector.score(request, recent), selector.score(request, fresh));
+        assertEquals(1.0, selector.recencyFactor(0));
+        assertEquals(1.0, selector.recencyFactor(5));
+        assertEquals(1.0, selector.recencyFactor(21));
 
         assertPenalizedButEligible(selector, library, request, 6);
         assertPenalizedButEligible(selector, library, request, 20);
+        assertTrue(selector.recencyFactor(6) < selector.recencyFactor(20),
+                "penalty must decay between age 6 and age 20");
     }
 
     @Test
@@ -101,22 +106,28 @@ class TrackSelectorRecencyTest {
         assertFalse(recency.isWithinLast("recent", 5));
         assertEquals(0, recency.playsAgo("fresh"));
 
+        LibraryTrack recent = library.get(0);
+        LibraryTrack fresh = library.get(1);
+        double raw = selector.score(request, recent);
+        double recentPenalized = selector.penalizedScore(request, recent, recency);
+        double freshPenalized = selector.penalizedScore(request, fresh, recency);
+        double factor = selector.recencyFactor(playsAgo);
+        assertTrue(factor < 1.0, "age " + playsAgo + " must apply a recency penalty");
+        assertEquals(raw, freshPenalized);
+        assertEquals(raw * factor, recentPenalized);
+        assertTrue(recentPenalized < freshPenalized,
+                "penalized score must drop for a play " + playsAgo + " ago");
+
         int draws = 400;
         int recentCount = 0;
-        int freshCount = 0;
         for (int i = 0; i < draws; i++) {
             String id = selector.select(request, library, recency).orElseThrow().id();
             if ("recent".equals(id)) {
                 recentCount++;
-            } else if ("fresh".equals(id)) {
-                freshCount++;
             }
         }
 
         assertTrue(recentCount > 0, "track played " + playsAgo + " ago must stay eligible");
-        assertTrue(freshCount > recentCount,
-                "never-played match must beat a track played " + playsAgo
-                        + " ago; fresh=" + freshCount + " recent=" + recentCount);
     }
 
     private static RecencyHistory historyWithPlayAge(String trackId, int playsAgo) {

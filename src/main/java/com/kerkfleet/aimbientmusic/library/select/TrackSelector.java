@@ -178,6 +178,44 @@ public final class TrackSelector {
     }
 
     /**
+     * Match score after the 20-play recency penalty.
+     *
+     * @param request selection request
+     * @param track candidate track
+     * @param recency in-memory play history
+     * @return penalized score used for ranking and top-K weights
+     */
+    public double penalizedScore(TrackRequest request, LibraryTrack track, RecencyHistory recency) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(track, "track");
+        RecencyHistory history = recency == null ? new RecencyHistory() : recency;
+        return score(request, track) * recencyFactor(history.playsAgo(track.id()));
+    }
+
+    /**
+     * Recency multiplier for a track last played {@code playsAgo} selections ago.
+     *
+     * Plays inside the last-{@code N} exclude window, never-played tracks, and
+     * plays older than 20 keep a factor of 1. Ages 6–20 decay toward 1.
+     *
+     * @param playsAgo 1 when the track was the most recent play, or 0 when absent
+     * @return multiplier in {@code (0, 1]}
+     */
+    double recencyFactor(int playsAgo) {
+        if (playsAgo <= recencyN || playsAgo <= 0 || playsAgo > RecencyHistory.PENALTY_WINDOW) {
+            return 1.0;
+        }
+        int span = RecencyHistory.PENALTY_WINDOW - recencyN;
+        if (span <= 0) {
+            return 1.0;
+        }
+        double remaining = RecencyHistory.PENALTY_WINDOW - playsAgo + 1;
+        double penalty = MAX_RECENCY_PENALTY * (remaining / (double) RecencyHistory.PENALTY_WINDOW);
+        double factor = 1.0 - penalty;
+        return factor < 0.05 ? 0.05 : factor;
+    }
+
+    /**
      * True when tags are blank enough to count as untagged general ambient.
      *
      * @param tags track tags
@@ -246,20 +284,6 @@ public final class TrackSelector {
             penalized.add(new ScoredTrack(candidate.track, candidate.score * factor));
         }
         return penalized;
-    }
-
-    private double recencyFactor(int playsAgo) {
-        if (playsAgo <= recencyN || playsAgo <= 0 || playsAgo > RecencyHistory.PENALTY_WINDOW) {
-            return 1.0;
-        }
-        int span = RecencyHistory.PENALTY_WINDOW - recencyN;
-        if (span <= 0) {
-            return 1.0;
-        }
-        double remaining = RecencyHistory.PENALTY_WINDOW - playsAgo + 1;
-        double penalty = MAX_RECENCY_PENALTY * (remaining / (double) RecencyHistory.PENALTY_WINDOW);
-        double factor = 1.0 - penalty;
-        return factor < 0.05 ? 0.05 : factor;
     }
 
     private ScoredTrack pickWeighted(List<ScoredTrack> top) {
