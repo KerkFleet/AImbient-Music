@@ -640,7 +640,12 @@ public final class MusicDirector implements PlaybackListener {
                 settledIdleMillis,
                 settings.trackLength(),
                 settings.vignetteChance());
-        return new TrackRequest(fingerprint(settled, combat, boss), bucket, priority, loop);
+        return new TrackRequest(
+                fingerprint(settled, combat, boss),
+                bucket,
+                priority,
+                loop,
+                insideNearestStructure(settled));
     }
 
     private void maybeRequestGeneration(TrackRequest request) {
@@ -904,12 +909,25 @@ public final class MusicDirector implements PlaybackListener {
      * before the first id is read. Unavailable structure data stays {@code null}.
      */
     private static String nearestStructureId(ContextSnapshot snapshot) {
+        StructureSighting nearest = nearestStructure(snapshot);
+        return nearest == null ? null : nearest.structureId();
+    }
+
+    /**
+     * True when the nearest fingerprint structure has distance {@code 0}.
+     */
+    private static boolean insideNearestStructure(ContextSnapshot snapshot) {
+        StructureSighting nearest = nearestStructure(snapshot);
+        return nearest != null && nearest.distance() == 0.0d;
+    }
+
+    private static StructureSighting nearestStructure(ContextSnapshot snapshot) {
         if (!snapshot.structureDataAvailable() || snapshot.structures().isEmpty()) {
             return null;
         }
         List<StructureSighting> ordered = new ArrayList<>(snapshot.structures());
         ordered.sort(StructureSighting.NEAREST_FIRST);
-        return ordered.get(0).structureId();
+        return ordered.get(0);
     }
 
     private long drawInclusive(long minMillis, long maxMillis) {
