@@ -15,6 +15,7 @@ public final class RemoteRequest {
     private final boolean generationCall;
     private final int maxBytes;
     private final String expectedSha256;
+    private final String ifNoneMatch;
 
     private RemoteRequest(
             URI uri,
@@ -23,7 +24,8 @@ public final class RemoteRequest {
             String bearerToken,
             boolean generationCall,
             int maxBytes,
-            String expectedSha256) {
+            String expectedSha256,
+            String ifNoneMatch) {
         this.uri = Objects.requireNonNull(uri, "uri cannot be null");
         this.method = method;
         this.jsonBody = jsonBody;
@@ -31,6 +33,7 @@ public final class RemoteRequest {
         this.generationCall = generationCall;
         this.maxBytes = maxBytes;
         this.expectedSha256 = expectedSha256;
+        this.ifNoneMatch = ifNoneMatch;
     }
 
     /**
@@ -41,7 +44,7 @@ public final class RemoteRequest {
      * @return request
      */
     public static RemoteRequest get(URI uri, int maxBytes) {
-        return new RemoteRequest(uri, "GET", null, null, false, maxBytes, null);
+        return new RemoteRequest(uri, "GET", null, null, false, maxBytes, null, null);
     }
 
     /**
@@ -55,6 +58,17 @@ public final class RemoteRequest {
     }
 
     /**
+     * Catalog JSON GET that sends {@code If-None-Match} when an ETag is stored.
+     *
+     * @param uri         catalog URL
+     * @param ifNoneMatch stored ETag, or null/blank for a full GET
+     * @return request
+     */
+    public static RemoteRequest catalog(URI uri, String ifNoneMatch) {
+        return catalog(uri).withIfNoneMatch(ifNoneMatch);
+    }
+
+    /**
      * Audio GET using the audio size cap.
      *
      * @param uri            audio URL
@@ -63,7 +77,7 @@ public final class RemoteRequest {
      */
     public static RemoteRequest audio(URI uri, String expectedSha256) {
         return new RemoteRequest(
-                uri, "GET", null, null, false, RemoteLimits.AUDIO_MAX_BYTES, expectedSha256);
+                uri, "GET", null, null, false, RemoteLimits.AUDIO_MAX_BYTES, expectedSha256, null);
     }
 
     /**
@@ -78,7 +92,7 @@ public final class RemoteRequest {
      */
     public static RemoteRequest postJson(
             URI uri, String jsonBody, String bearerToken, boolean generationCall, int maxBytes) {
-        return new RemoteRequest(uri, "POST", jsonBody, bearerToken, generationCall, maxBytes, null);
+        return new RemoteRequest(uri, "POST", jsonBody, bearerToken, generationCall, maxBytes, null, null);
     }
 
     /**
@@ -88,7 +102,20 @@ public final class RemoteRequest {
      * @return copy
      */
     public RemoteRequest withBearerToken(String token) {
-        return new RemoteRequest(uri, method, jsonBody, token, generationCall, maxBytes, expectedSha256);
+        return new RemoteRequest(
+                uri, method, jsonBody, token, generationCall, maxBytes, expectedSha256, ifNoneMatch);
+    }
+
+    /**
+     * Copy with an {@code If-None-Match} validator.
+     *
+     * @param etag stored ETag, or null/blank to omit the header
+     * @return copy
+     */
+    public RemoteRequest withIfNoneMatch(String etag) {
+        String value = etag == null || etag.isBlank() ? null : etag;
+        return new RemoteRequest(
+                uri, method, jsonBody, bearerToken, generationCall, maxBytes, expectedSha256, value);
     }
 
     public URI uri() {
@@ -117,6 +144,15 @@ public final class RemoteRequest {
 
     public String expectedSha256() {
         return expectedSha256;
+    }
+
+    /**
+     * Stored ETag for conditional GET, or null when this is a full request.
+     *
+     * @return If-None-Match value
+     */
+    public String ifNoneMatch() {
+        return ifNoneMatch;
     }
 
     @Override
