@@ -27,8 +27,8 @@ class PlaybackEntryPolicyTest {
         harness.completeEntryDelay();
         PlaybackOptions options = harness.audio.lastOptions();
         assertTrue(options.fadeInMillis() >= 2_000L && options.fadeInMillis() <= 6_000L);
-        assertTrue(options.entryDelayMillis() >= 0L && options.entryDelayMillis() <= 2_000L);
-        assertEquals(delay, options.entryDelayMillis());
+        assertEquals(0L, options.entryDelayMillis());
+        assertEquals(delay, harness.director.entryDelayDurationMillis());
     }
 
     @Test
@@ -67,6 +67,49 @@ class PlaybackEntryPolicyTest {
         assertTrue(harness.audio.plays.isEmpty());
         harness.completeEntryDelay();
         assertTrue(!harness.audio.plays.isEmpty());
+    }
+
+    @Test
+    @DisplayName("Ambient start waits the drawn delay once and plays with zero playback delay")
+    void ambientStartWaitsDrawnDelayOnceAndPlaysWithZeroDelay() {
+        DirectorHarness harness = harnessWithPositiveEntryDelay();
+        long delay = harness.director.entryDelayDurationMillis();
+        assertTrue(harness.director.waitingForEntryDelay());
+        assertTrue(harness.audio.plays.isEmpty());
+
+        if (delay > 1L) {
+            harness.holdCurrent(delay - 1L);
+            assertTrue(harness.director.waitingForEntryDelay());
+            assertTrue(harness.audio.plays.isEmpty());
+            harness.holdCurrent(1L);
+        } else {
+            harness.holdCurrent(delay);
+        }
+
+        assertEquals(1, harness.audio.plays.size());
+        PlaybackOptions options = harness.audio.lastOptions();
+        assertEquals(0L, options.entryDelayMillis());
+        assertTrue(options.fadeInMillis() >= 2_000L && options.fadeInMillis() <= 6_000L);
+        assertTrue(!options.loop());
+        assertEquals(delay, harness.director.entryDelayDurationMillis());
+    }
+
+    @Test
+    @DisplayName("Pause during ambient entry delay does not count toward the wait")
+    void pauseDuringAmbientEntryDelayDoesNotCount() {
+        DirectorHarness harness = harnessWithPositiveEntryDelay();
+        long delay = harness.director.entryDelayDurationMillis();
+        long elapsed = harness.director.entryDelayElapsedMillis();
+
+        harness.hold(Snapshots.builder().paused(true).build(), 5_000L);
+        assertEquals(elapsed, harness.director.entryDelayElapsedMillis());
+        assertTrue(harness.director.waitingForEntryDelay());
+        assertTrue(harness.audio.plays.isEmpty());
+
+        harness.completeEntryDelay();
+        assertEquals(1, harness.audio.plays.size());
+        assertEquals(0L, harness.audio.lastOptions().entryDelayMillis());
+        assertEquals(delay, harness.director.entryDelayDurationMillis());
     }
 
     private static DirectorHarness harnessWithPositiveEntryDelay() {
