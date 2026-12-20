@@ -129,7 +129,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
      * @return future that completes when the first scan finishes
      */
     public synchronized CompletableFuture<Void> start() {
-        if (started) {
+        if (closed || started) {
             return CompletableFuture.completedFuture(null);
         }
         started = true;
@@ -147,7 +147,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
             thread.setDaemon(true);
             return thread;
         });
-        CompletableFuture<Void> firstScan = CompletableFuture.runAsync(this::scanNow, scanExecutor);
+        CompletableFuture<Void> firstScan = CompletableFuture.runAsync(this::scanInBackground, scanExecutor);
         incrementalExecutor.scheduleAtFixedRate(
                 this::scanIncremental,
                 INCREMENTAL_SCAN_SECONDS,
@@ -161,6 +161,9 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
      * waiting on the background executor.
      */
     public synchronized void scanNow() {
+        if (closed) {
+            return;
+        }
         recordDiskIo();
         refreshWritable();
         boolean loaded = false;
@@ -186,6 +189,9 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
      * Picks up added, removed, or changed files by size and modified time.
      */
     public synchronized void scanIncremental() {
+        if (closed || (backgroundScan && !started)) {
+            return;
+        }
         recordDiskIo();
         refreshWritable();
         applyIncrementalChanges();
@@ -231,13 +237,28 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     /**
      * Persists play counts and shuts down background scanners.
      */
-    public synchronized void endSession() {
-        recordDiskIo();
-        if (index.save()) {
-            indexWriteCount++;
+    public void endSession() {
+        ExecutorService scan;
+        ScheduledExecutorService incremental;
+        synchronized (this) {
+            recordDiskIo();
+            if (index.save()) {
+                indexWriteCount++;
+            }
+            started = false;
+            scan = scanExecutor;
+            incremental = incrementalExecutor;
+            scanExecutor = null;
+            incrementalExecutor = null;
+            if (incremental != null) {
+                incremental.shutdownNow();
+            }
+            if (scan != null) {
+                scan.shutdownNow();
+            }
         }
-        shutdownExecutors();
-        started = false;
+        awaitStopped(incremental);
+        awaitStopped(scan);
     }
 
     /**
@@ -448,18 +469,28 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         }
     }
 
+    private void scanInBackground() {
+        if (closed || !started) {
+            return;
+        }
+        scanNow();
+    }
+
     private void recordDiskIo() {
         lastDiskIoThread = Thread.currentThread().getName();
     }
 
-    private void shutdownExecutors() {
-        if (incrementalExecutor != null) {
-            incrementalExecutor.shutdownNow();
-            incrementalExecutor = null;
+    private static void awaitStopped(ExecutorService executor) {
+        if (executor == null) {
+            return;
         }
-        if (scanExecutor != null) {
-            scanExecutor.shutdownNow();
-            scanExecutor = null;
+        try {
+            if (!executor.awaitTermination(5L, TimeUnit.SECONDS)) {
+                LOGGER.warn("Library scanner did not stop within 5 seconds");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            LOGGER.warn("Interrupted while waiting for library scanners to stop");
         }
     }
 }

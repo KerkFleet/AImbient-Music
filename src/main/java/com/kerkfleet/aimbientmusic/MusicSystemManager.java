@@ -535,6 +535,14 @@ public final class MusicSystemManager {
             return;
         }
         executor.shutdownNow();
+        try {
+            if (!executor.awaitTermination(5L, TimeUnit.SECONDS)) {
+                LOGGER.error("Library disk executor did not stop within 5 seconds");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            LOGGER.error("Interrupted while waiting for library disk executor to stop");
+        }
         libraryDiskExecutor = null;
     }
 

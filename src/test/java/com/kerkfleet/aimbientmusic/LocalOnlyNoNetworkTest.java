@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -12,12 +13,16 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,6 +36,7 @@ import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackListener;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackOptions;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackSnapshot;
+import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
 import com.kerkfleet.aimbientmusic.library.SyntheticWav;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -67,6 +73,7 @@ class LocalOnlyNoNetworkTest {
             MusicSystemManager manager = MusicSystemManager.startProduction(
                     tempDir, Clock.fixed(Instant.parse("2026-12-20T00:00:00Z"), ZoneOffset.UTC),
                     new Random(28L), audio);
+            LocalTrackLibrary local = manager.productionRuntime().localLibrary();
             try {
                 manager.onClientSessionStarted();
                 waitForLocalScan(manager);
@@ -83,11 +90,20 @@ class LocalOnlyNoNetworkTest {
                 }
             }
 
+            assertTrue(local.isClosed());
+            assertFalse(local.scannersRunning());
+            List<Path> afterShutdown = listTree(tempDir);
+            local.scanNow();
+            local.scanIncremental();
+            assertEquals(afterShutdown, listTree(tempDir),
+                    "library scanners must not write tracks after shutdown");
+
             assertEquals(0, catalog.requests.get());
             assertEquals(0, hosted.requests.get());
             assertEquals(0, stability.requests.get());
             assertTrue(manager.generation() instanceof NoGeneration
                     || manager.isShutdown());
+            deleteTempContents(tempDir);
         }
     }
 
@@ -101,6 +117,25 @@ class LocalOnlyNoNetworkTest {
             Thread.sleep(20L);
         }
         manager.productionRuntime().localLibrary().scanNow();
+    }
+
+    private static List<Path> listTree(Path root) throws IOException {
+        try (Stream<Path> walk = Files.walk(root)) {
+            List<Path> paths = new ArrayList<>();
+            walk.sorted().forEach(paths::add);
+            return paths;
+        }
+    }
+
+    private static void deleteTempContents(Path root) throws IOException {
+        try (Stream<Path> walk = Files.walk(root)) {
+            List<Path> paths = walk.sorted(Comparator.reverseOrder()).toList();
+            for (Path path : paths) {
+                if (!path.equals(root)) {
+                    Files.delete(path);
+                }
+            }
+        }
     }
 
     private static ContextSnapshot plains() {
