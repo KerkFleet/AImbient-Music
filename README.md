@@ -1,177 +1,160 @@
-# 🎵 AImbient Music
+# AImbient Music
 
 > AI-generated ambient music that replaces vanilla Minecraft music with immersive, context-aware soundscapes.
 
-[![CI](https://github.com/yourusername/aimbient-music/actions/workflows/ci.yml/badge.svg)](https://github.com/yourusername/aimbient-music/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![CI](https://github.com/KerkFleet/AImbient-Music/actions/workflows/ci.yml/badge.svg)](https://github.com/KerkFleet/AImbient-Music/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.txt)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.20.1-green.svg)](https://www.minecraft.net)
-[![Forge](https://img.shields.io/badge/Forge-47.2.0+-orange.svg)](https://files.minecraftforge.net/)
+[![Forge](https://img.shields.io/badge/Forge-47.4.0+-orange.svg)](https://files.minecraftforge.net/)
 
-## ✨ Features
+## Features
 
-- **🎼 AI-Generated Music**: Seamlessly replaces vanilla music with AI-generated ambient tracks
-- **🌍 Context-Aware**: Music selection based on a wide variety of different in game scenarios. 
-- **🎚️ Smooth Transitions**: Professional fade-in/fade-out effects between tracks
-- **⚙️ Configurable**: Extensive configuration options for volume, timing, and behavior
-- **🔇 Vanilla Override**: Disables vanilla music to prevent overlapping
-- **🔌 Mod Compatibility**: Designed to work alongside other audio and gameplay mods
+- **AI-generated music**: Replaces vanilla music with context-aware ambient tracks
+- **Context-aware selection**: Uses biome, time, weather, combat, dimension, and related game state
+- **Smooth transitions**: Fade-in and fade-out between tracks
+- **YAML configuration**: Edit `config/aimbient-music.yml` after the first client launch
+- **Vanilla override**: Stops Minecraft's music channel while this mod is active
+- **Mod compatibility**: Detects known music mods; this mod still stops `SoundSource.MUSIC`
 
-## 🚀 Installation
+## Installation
 
-1. **Download** the latest release from [Releases](https://github.com/yourusername/aimbient-music/releases)
-2. **Install** Minecraft Forge 47.2.0 or higher for Minecraft 1.20.1
-3. **Place** the mod JAR file in your `mods` folder
-4. **Launch** Minecraft and enjoy immersive ambient music!
+1. **Download** a build from [Releases](https://github.com/KerkFleet/AImbient-Music/releases), or build the jar locally
+2. **Install** Minecraft Forge 47.4.0 or higher for Minecraft 1.20.1
+3. **Place** `aimbientmusic-1.0.0.jar` in the instance `mods` folder
+4. **Launch** Minecraft. Music starts on the client. A dedicated server can load the jar and does not start the pipeline
 
-## 🛠️ Development Setup
+Player setup details are in [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
+
+## Development Setup
 
 ### Prerequisites
 
-- **Java 17** or higher
+- **Java 17**
 - **Minecraft 1.20.1**
-- **Forge 47.2.0+**
+- **Forge 47.4.0+**
 - **Git**
 
 ### Quick Start
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/aimbient-music.git
-cd aimbient-music
+git clone https://github.com/KerkFleet/AImbient-Music.git
+cd AImbient-Music
 
-# Set up development environment
+# Optional: generate IDE run configs and build once
 ./scripts/setup-dev.sh
+
+# Run tests and code quality checks
+./gradlew test check
+
+# Build the mod JAR
+./gradlew build
 
 # Run Minecraft with the mod
 ./gradlew runClient
-
-# Run tests
-./gradlew test
-
-# Build release
-./gradlew build
 ```
 
 ### Available Commands
 
 | Command | Description |
 |---------|-------------|
-| `./gradlew runClient` | Launch Minecraft client with mod |
-| `./gradlew runServer` | Start dedicated server |
-| `./gradlew test` | Run unit tests |
-| `./gradlew check` | Run code quality checks |
-| `./gradlew build` | Build the mod JAR |
+| `./gradlew test check` | Run unit tests and code quality checks |
+| `./gradlew build` | Compile, test, and package the mod JAR |
+| `./gradlew runClient` | Launch Minecraft client with the mod |
+| `./gradlew runServer` | Start a dedicated server |
 | `./gradlew clean` | Clean build artifacts |
 | `./gradlew runData` | Generate data files |
+| `./gradlew jacocoTestReport` | Generate the JaCoCo coverage report |
 
-## ⚙️ Configuration
+## Configuration
 
-The mod provides extensive configuration options accessible through Minecraft's mod configuration menu:
+On the first client launch the mod writes `config/aimbient-music.yml` from the bundled defaults. Edit that file to change behavior. There is no Forge in-game config screen for these options.
 
-### General Settings
-- **Enable/Disable** the mod
+The pause-screen status button (and the unbound `Open AImbient Music Status` key) shows playback state and can open the config folder.
 
-### Audio Settings
-- **Volume** - uses the in game music volume slider. 
+Settings that exist in the YAML file include:
 
-### Budget Settings
-- **New Generation Probability** - 0.1 (Reuse old tracks) - 1.0 (Always Generate new tracks)
+- **Volume** — `music_system.audio.volume.*`, including `relative_to_minecraft` so playback follows the in-game music slider
+- **Fade timing** — `music_system.audio.playback.fade_in_duration` and `fade_out_duration`
+- **New generation probability** — `music_system.strategies.track_selection.generation.new_generation_probability` (default `0.3`)
+- **Playback frequency** — `music_system.strategies.cooldown.frequency_setting`: `rare`, `normal`, or `frequent`
+- **Debug logging** — `music_system.debug.enable_logging`
 
-### Frequency Settings
-- **Playback Frequency** - Rare, Frequent, Constant
+Put local audio files in `config/aimbient-music/tracks`. Wav, ogg, and mp3 files in that folder are the saved library.
 
-### Music Selection
-- **Context-Aware Selection** - Choose or generate music based on current context
-- **Track Repetition Delay** - Prevent immediate track repeats
+Remote generation runs only when the YAML file has both a server URL and an API key. This repository does not include a generation server.
 
-## 🏗️ Architecture
+## Architecture
 
-The mod follows a layered architecture with clear separation of concerns:
+The mod uses the 5-layer hybrid architecture described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md):
 
 ```
-┌─────────────────────────────────────┐
-│         Presentation Layer          │ ← GUI, Commands, Events
-├─────────────────────────────────────┤
-│          Service Layer             │ ← Business Logic, Orchestration
-├─────────────────────────────────────┤
-│         Domain Layer               │ ← Core Models, Interfaces
-├─────────────────────────────────────┤
-│      Infrastructure Layer          │ ← File I/O, Audio APIs, Config
-└─────────────────────────────────────┘
+┌─────────────────────────────────────────────────────┐
+│                Configuration Layer                   │ ← Data-driven behavior
+├─────────────────────────────────────────────────────┤
+│                  Strategy Layer                     │ ← Pluggable algorithms
+├─────────────────────────────────────────────────────┤
+│                   State Layer                       │ ← State management
+├─────────────────────────────────────────────────────┤
+│                Processing Layer                     │ ← Algorithm pipeline
+├─────────────────────────────────────────────────────┤
+│                Foundation Layer                     │ ← Event infrastructure
+└─────────────────────────────────────────────────────┘
 ```
 
-### Key Components
+Client-only Minecraft integration lives under `com.kerkfleet.aimbientmusic.client` and is not a sixth architecture layer.
 
-- **`AImbientMusic`** - Main mod class and entry point
-- **`ModConfig`** - Configuration management system
-- **`ClientEvents`** - Client-side event handling
-- More coming soon
+## Testing
 
-## 🧪 Testing
-
-The project includes comprehensive testing:
-
-- **Unit Tests**: Test individual components in isolation
-- **Integration Tests**: Test component interactions
-- **Code Coverage**: JaCoCo reports available in `build/reports/jacoco/`
-- **Code Quality**: Checkstyle and SpotBugs analysis
+- **Unit tests**: JUnit 5 and Mockito
+- **Architecture tests**: ArchUnit checks for the layer rules
+- **Code coverage**: JaCoCo reports in `build/reports/jacoco/`
+- **Code quality**: Checkstyle and SpotBugs
 
 ```bash
-# Run all tests
-./gradlew test
-
-# Generate coverage report
+./gradlew test check
 ./gradlew jacocoTestReport
-
-# Run code quality checks
-./gradlew check
 ```
 
-## 🤝 Contributing
+## Contributing
 
-We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) for details.
+This repository has no separate `CONTRIBUTING.md`. Use this workflow:
 
-### Development Workflow
+1. Fork the repository
+2. Create a branch from `master`
+3. Make the change and run `./gradlew test check`
+4. Open a pull request targeting `master`
 
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
-3. **Commit** your changes (`git commit -m 'Add some amazing feature'`)
-4. **Push** to the branch (`git push origin feature/amazing-feature`)
-5. **Open** a Pull Request
+Pull requests merge to `master` after review and green CI.
 
 ### Code Style
 
 - Follow the included Checkstyle configuration
-- Write comprehensive JavaDoc for public APIs
+- Write JavaDoc for public APIs
 - Include unit tests for new functionality
-- Maintain test coverage above 80%
 
-## 📋 Roadmap
+## Current Status
 
-- [x] **Foundation**: Basic mod structure and configuration
-- [ ] **Audio Engine**: Core music playback system
-- [ ] **Context Detection**: Biome, Time, Weather, Combat, Etc.. 
-- [ ] **Trigger Detection**: Detects potentially music triggering context changes
-- [ ] **Music Selection**: Intelligent track selection algorithms based on context similarity
-- [ ] **Music Generation**: Requests new tracks from a server
-- [ ] **GUI Integration**: In-game configuration interface
+Implemented in this repository:
 
-## 📄 License
+- Mod structure, YAML configuration, and the 5-layer pipeline
+- Client audio playback, vanilla music silencing, and local track loading
+- Context gathering and trigger detection
+- Similarity-based track selection, cooldowns, and probability rolls
+- Optional remote generation when a server URL and API key are configured
+- Pause-screen status UI and config-folder opener
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This repository does not ship a generation server or bundled music library.
 
-## 🙏 Acknowledgments
+## License
 
-- **Minecraft Forge** team for the excellent modding framework
+This project is licensed under the MIT License. See [LICENSE.txt](LICENSE.txt).
+
+## Acknowledgments
+
+- **Minecraft Forge** team for the modding framework
 - **AI Music Generation** community for inspiration and techniques
-- **Open Source Contributors** who make projects like this possible
 
-## 📞 Support
+## Support
 
-- **Issues**: [GitHub Issues](https://github.com/yourusername/aimbient-music/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/yourusername/aimbient-music/discussions)
-- **Discord**: [Join our Discord](#) (Coming Soon)
-
----
-
-*Made with ❤️ for the Minecraft community*
+- **Issues**: [GitHub Issues](https://github.com/KerkFleet/AImbient-Music/issues)
