@@ -24,7 +24,7 @@ public final class ClientAudioPlaybackFactory {
     public static AudioPlaybackPort create(IConfigurationManager configManager) {
         OpenAlStreamingPlayback playback = new OpenAlStreamingPlayback(
                 new LwjglOpenAlBinding(),
-                VorbisStreamDecoder.factory(),
+                FormatSelectingDecoder.factory(),
                 new MinecraftVolumeSource(),
                 new SystemPlaybackClock(),
                 settingsFrom(configManager),

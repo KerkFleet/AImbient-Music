@@ -175,7 +175,7 @@ public final class TrackIndex {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id", track.id());
         Path fileName = track.file().getFileName();
-        row.put("fileName", fileName == null ? track.id() + ".ogg" : fileName.toString());
+        row.put("fileName", fileName == null ? track.id() + fallbackExtension(track) : fileName.toString());
         row.put("durationMillis", track.durationMillis());
         row.put("bucket", track.bucket().name());
         row.put("pinned", track.pinned());
@@ -206,6 +206,9 @@ public final class TrackIndex {
     private IndexedTrack readTrack(Map<String, Object> row) {
         String id = IndexJson.asString(row.get("id"), "");
         String fileName = IndexJson.asString(row.get("fileName"), id + ".ogg");
+        if (fileName.isBlank()) {
+            fileName = id + ".ogg";
+        }
         Path file = tracksDirectory.resolve(fileName).normalize();
         long duration = IndexJson.asLong(row.get("durationMillis"), 0L);
         TrackLengthBucket bucket = parseBucket(IndexJson.asString(row.get("bucket"), null), duration);
@@ -224,6 +227,18 @@ public final class TrackIndex {
                 IndexJson.asLong(row.get("modifiedMillis"), 0L),
                 IndexJson.asInt(row.get("playCount"), 0),
                 IndexJson.asLong(row.get("lastPlayedMillis"), 0L));
+    }
+
+    private static String fallbackExtension(IndexedTrack track) {
+        Path fileName = track.file().getFileName();
+        if (fileName != null) {
+            String name = fileName.toString();
+            int dot = name.lastIndexOf('.');
+            if (dot > 0) {
+                return name.substring(dot);
+            }
+        }
+        return ".ogg";
     }
 
     private static TrackLengthBucket parseBucket(String name, long durationMillis) {

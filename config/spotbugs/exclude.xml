@@ -20,6 +20,7 @@
             <Class name="com.kerkfleet.aimbientmusic.processing.stages.TrackSelectionStage"/>
             <Class name="com.kerkfleet.aimbientmusic.foundation.events.PipelineErrorEvent"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerationPort"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort"/>
         </Or>
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
@@ -151,6 +152,8 @@
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerateContractTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.EffectiveGenerationClampTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.GeneratedTrackPersistenceTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityHttpFixture"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPortTest"/>
         </Or>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>

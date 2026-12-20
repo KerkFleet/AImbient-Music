@@ -23,7 +23,10 @@ import com.kerkfleet.aimbientmusic.configuration.LogCapture;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
 import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
+import com.kerkfleet.aimbientmusic.library.SyntheticWav;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
+import com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort;
+import com.kerkfleet.aimbientmusic.remote.stability.StabilityHttpFixture;
 
 /**
  * Spec DW-9 hosted half: paid generated tracks persist in {@code tracks/} with a sidecar.
@@ -97,6 +100,76 @@ class GeneratedTrackPersistenceTest {
     }
 
     @Test
+    @DisplayName("BYOK generation writes tracks/ WAV, sidecar, local index, and survives session end")
+    void byokTrackPersistsAndSelectsOffline() throws Exception {
+        Path tracks = tempDir.resolve("byok-tracks");
+        Files.createDirectories(tracks);
+        Path freePack = tempDir.resolve("cache/free-pack");
+        Path session = tempDir.resolve("cache/session");
+        Files.createDirectories(freePack);
+        Files.createDirectories(session);
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(52_000L));
+            LocalTrackLibrary library = HostedTestSupport.newLibrary(tracks);
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            StabilityGenerationPort port = new StabilityGenerationPort(
+                    transport,
+                    URI.create(server.baseUrl()),
+                    "stability-test-key-value",
+                    tracks,
+                    library);
+            try {
+                port.requestAsync(HostedTestSupport.canonicalRequest(), "byok-persist-1");
+                port.await("byok-persist-1", 10, TimeUnit.SECONDS);
+                Path audio;
+                try (var files = Files.list(tracks)) {
+                    audio = files.filter(GeneratedTrackPersistenceTest::isWav)
+                            .findFirst()
+                            .orElseThrow();
+                }
+                Path audioName = audio.getFileName();
+                String id = audioName == null ? "" : audioName.toString().replace(".wav", "");
+                Path sidecar = tracks.resolve(id + ".json");
+                assertTrue(Files.isRegularFile(audio));
+                assertTrue(Files.isRegularFile(sidecar));
+                String sidecarJson = Files.readString(sidecar, StandardCharsets.UTF_8);
+                assertTrue(sidecarJson.contains("\"biomeId\""));
+                assertTrue(sidecarJson.contains("minecraft:cherry_grove"));
+                LibraryTrack indexed = library.findTrack(id).orElseThrow();
+                assertTrue(indexed.local());
+                assertEquals("minecraft:cherry_grove", indexed.tags().biomeId());
+                library.endSession();
+            } finally {
+                port.close();
+                library.close();
+                transport.close();
+            }
+        }
+
+        LocalTrackLibrary restarted = new LocalTrackLibrary(tracks);
+        restarted.scanNow();
+        try {
+            LibraryTrack persisted = restarted.indexedTracks().stream()
+                    .filter(track -> isWav(track.file()))
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(persisted.local());
+            assertTrue(Files.isRegularFile(persisted.file()));
+            Optional<LibraryTrack> selected = restarted.select(HostedTestSupport.canonicalRequest());
+            assertTrue(selected.isPresent());
+            assertEquals(persisted.id(), selected.get().id());
+            try (var cached = Files.list(freePack)) {
+                assertEquals(0L, cached.count());
+            }
+            try (var cached = Files.list(session)) {
+                assertEquals(0L, cached.count());
+            }
+        } finally {
+            restarted.close();
+        }
+    }
+
+    @Test
     @DisplayName("Read-only tracks directory logs one WARN and does not crash")
     void readOnlyTracksDirectoryWarnsOnce() throws Exception {
         Path tracksFile = tempDir.resolve("tracks-file");
@@ -149,6 +222,11 @@ class GeneratedTrackPersistenceTest {
             restorePermissions(tracks, original);
             library.close();
         }
+    }
+
+    private static boolean isWav(Path path) {
+        Path fileName = path.getFileName();
+        return fileName != null && fileName.toString().endsWith(".wav");
     }
 
     private static Set<PosixFilePermission> makeReadOnly(Path directory) throws Exception {

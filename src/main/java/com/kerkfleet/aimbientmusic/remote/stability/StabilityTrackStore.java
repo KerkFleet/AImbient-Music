@@ -1,0 +1,133 @@
+package com.kerkfleet.aimbientmusic.remote.stability;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import com.kerkfleet.aimbientmusic.contract.v1.ContractJson;
+import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
+import com.kerkfleet.aimbientmusic.library.WavPcmHeader;
+
+/**
+ * Writes BYOK Stability {@code .wav} results into {@code tracks/} with a fingerprint sidecar.
+ *
+ * Sidecars use the existing {@code TagParser} camelCase JSON keys. Invalid WAV
+ * headers are rejected before any library write.
+ */
+public final class StabilityTrackStore {
+
+    private static final Logger LOGGER = LogManager.getLogger(StabilityTrackStore.class);
+
+    private final Path tracksDirectory;
+    private final AtomicBoolean warnedReadOnly = new AtomicBoolean(false);
+    private final AtomicBoolean warnedInvalidWav = new AtomicBoolean(false);
+
+    /**
+     * @param tracksDirectory {@code config/aimbient-music/tracks/}
+     */
+    public StabilityTrackStore(Path tracksDirectory) {
+        this.tracksDirectory = Objects.requireNonNull(tracksDirectory, "tracksDirectory cannot be null")
+                .toAbsolutePath()
+                .normalize();
+    }
+
+    /**
+     * True when generated audio and sidecars can be written.
+     *
+     * @return writable tracks directory
+     */
+    public boolean writable() {
+        try {
+            Files.createDirectories(tracksDirectory);
+            if (!Files.isDirectory(tracksDirectory) || !Files.isWritable(tracksDirectory)) {
+                warnReadOnly();
+                return false;
+            }
+            return true;
+        } catch (IOException | RuntimeException ex) {
+            warnReadOnly();
+            return false;
+        }
+    }
+
+    /**
+     * Saves a validated PCM WAV and fingerprint sidecar.
+     *
+     * @param wavBytes    Stability WAV response
+     * @param fingerprint request fingerprint
+     * @return saved {@code .wav} path, or null when nothing was written
+     */
+    public Path persist(byte[] wavBytes, ContextFingerprint fingerprint) {
+        if (!WavPcmHeader.isValidPcmWav(wavBytes)) {
+            warnInvalidWav();
+            return null;
+        }
+        if (!writable()) {
+            return null;
+        }
+        String id = "byok-" + UUID.randomUUID().toString().replace("-", "");
+        Path audio = tracksDirectory.resolve(id + ".wav").normalize();
+        if (!audio.startsWith(tracksDirectory)) {
+            return null;
+        }
+        Path sidecar = audio.resolveSibling(id + ".json");
+        try {
+            Files.write(audio, wavBytes);
+            Files.writeString(sidecar, sidecarJson(fingerprint), StandardCharsets.UTF_8);
+            return audio;
+        } catch (IOException | RuntimeException ex) {
+            warnReadOnly();
+            deleteQuietly(audio);
+            deleteQuietly(sidecar);
+            return null;
+        }
+    }
+
+    static String sidecarJson(ContextFingerprint fingerprint) {
+        ContextFingerprint domain = fingerprint == null
+                ? new ContextFingerprint("", "", java.util.Set.of(), false, "", "", "", false, false, null)
+                : fingerprint;
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("dimension", domain.dimension());
+        json.put("biomeId", domain.biomeId());
+        json.put("biomeTags", new ArrayList<>(domain.biomeTags()));
+        json.put("underground", Boolean.valueOf(domain.underground()));
+        json.put("timeOfDay", domain.timeOfDay());
+        json.put("weather", domain.weather());
+        json.put("activity", domain.activity());
+        json.put("inCombat", Boolean.valueOf(domain.inCombat()));
+        json.put("nearBoss", Boolean.valueOf(domain.nearBoss()));
+        json.put("structureId", domain.structureId());
+        return ContractJson.stringify(json);
+    }
+
+    private void warnReadOnly() {
+        if (warnedReadOnly.compareAndSet(false, true)) {
+            LOGGER.warn("Generated track could not be saved; tracks directory is not writable");
+        }
+    }
+
+    private void warnInvalidWav() {
+        if (warnedInvalidWav.compareAndSet(false, true)) {
+            LOGGER.warn("Stability response was not a valid PCM WAV; nothing was saved");
+        }
+    }
+
+    private static void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ex) {
+            LOGGER.debug("Could not delete unsaved generated file");
+        }
+    }
+}

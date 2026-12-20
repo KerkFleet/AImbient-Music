@@ -15,10 +15,10 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 
 /**
- * Scans the tracks directory for {@code .ogg} files and builds index rows.
+ * Scans the tracks directory for {@code .ogg} and {@code .wav} files and builds index rows.
  *
  * Folder import accepts untagged files, same-name {@code .json} tags, and
- * {@code <bucket>_<tag>_name.ogg}. Existing {@code .properties} sidecars are
+ * {@code <bucket>_<tag>_name.ogg} / {@code .wav}. Existing {@code .properties} sidecars are
  * read for one-time migration and are not deleted.
  *
  * @author KerkFleet
@@ -45,6 +45,20 @@ public final class LibraryScanner {
      * @return audio files, or an empty list when the directory is missing
      */
     public List<Path> listOggFiles() {
+        return listAudioFiles().stream()
+                .filter(path -> {
+                    Path name = path.getFileName();
+                    return name != null && isOgg(name.toString());
+                })
+                .toList();
+    }
+
+    /**
+     * Lists {@code .ogg} and {@code .wav} files currently in the tracks directory.
+     *
+     * @return audio files, or an empty list when the directory is missing
+     */
+    public List<Path> listAudioFiles() {
         if (!Files.isDirectory(tracksDirectory)) {
             return List.of();
         }
@@ -53,7 +67,7 @@ public final class LibraryScanner {
                     .filter(Files::isRegularFile)
                     .filter(path -> {
                         Path name = path.getFileName();
-                        return name != null && isOgg(name.toString());
+                        return name != null && isAudio(name.toString());
                     })
                     .map(path -> path.toAbsolutePath().normalize())
                     .toList();
@@ -126,14 +140,14 @@ public final class LibraryScanner {
     }
 
     /**
-     * Rebuilds index rows from every {@code .ogg} file on disk.
+     * Rebuilds index rows from every {@code .ogg} and {@code .wav} file on disk.
      *
      * @param migrateProperties when true, migrate {@code .properties} sidecars
      * @return imported tracks
      */
     public List<IndexedTrack> scanAll(boolean migrateProperties) {
         List<IndexedTrack> imported = new ArrayList<>();
-        for (Path oggFile : listOggFiles()) {
+        for (Path oggFile : listAudioFiles()) {
             IndexedTrack track = importFile(oggFile, migrateProperties);
             if (track != null) {
                 imported.add(track);
@@ -146,18 +160,30 @@ public final class LibraryScanner {
         return fileName.toLowerCase(Locale.ROOT).endsWith(".ogg");
     }
 
-    private static long readDuration(Path oggFile, Path properties, boolean migrateProperties)
+    static boolean isWav(String fileName) {
+        return fileName.toLowerCase(Locale.ROOT).endsWith(".wav");
+    }
+
+    static boolean isAudio(String fileName) {
+        return isOgg(fileName) || isWav(fileName);
+    }
+
+    private static long readDuration(Path audioFile, Path properties, boolean migrateProperties)
             throws IOException {
+        Path fileName = audioFile.getFileName();
+        boolean wav = fileName != null && isWav(fileName.toString());
         try {
-            return VorbisDurationReader.durationMillis(oggFile);
-        } catch (IOException vorbisError) {
+            return wav
+                    ? WavDurationReader.durationMillis(audioFile)
+                    : VorbisDurationReader.durationMillis(audioFile);
+        } catch (IOException audioError) {
             if (migrateProperties && Files.isRegularFile(properties)) {
                 long sidecarDuration = TagParser.durationFromProperties(properties);
                 if (sidecarDuration >= 0L) {
                     return sidecarDuration;
                 }
             }
-            throw vorbisError;
+            throw audioError;
         }
     }
 }
