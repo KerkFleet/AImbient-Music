@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.processing.context;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.List;
 import java.util.Objects;
 
@@ -525,7 +526,7 @@ public class ContextBuilder implements IContextBuilder {
         for (String armorItem : armorItems) {
             if (armorItem != null && !armorItem.isEmpty()) {
                 armorCount++;
-                String itemLower = armorItem.toLowerCase();
+                String itemLower = AsciiText.lower(armorItem);
 
                 // Determine armor tier based on material (lowest tier first, higher will
                 // overwrite)

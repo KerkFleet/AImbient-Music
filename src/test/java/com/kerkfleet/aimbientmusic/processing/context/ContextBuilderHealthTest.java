@@ -35,9 +35,17 @@ class ContextBuilderHealthTest {
     private IConfigurationManager configManager;
     private ContextBuilder builder;
 
+    ContextBuilderHealthTest() {
+        initialize();
+    }
+
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
+        initialize();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void initialize() {
         IHeightBandStrategy heightBandStrategy = mock(IHeightBandStrategy.class);
         IUndergroundDetectionStrategy undergroundStrategy = mock(IUndergroundDetectionStrategy.class);
         IBiomeCategorizationStrategy biomeStrategy = mock(IBiomeCategorizationStrategy.class);

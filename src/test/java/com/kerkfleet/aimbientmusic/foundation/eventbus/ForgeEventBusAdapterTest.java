@@ -309,7 +309,9 @@ class ForgeEventBusAdapterTest {
                     wasProcessingDuringEvent.set(eventBus.isProcessing());
                     handlerStartLatch.countDown();
                     try {
-                        testCompleteLatch.await(5, TimeUnit.SECONDS);
+                        if (!testCompleteLatch.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Timed out waiting for test completion");
+                        }
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }

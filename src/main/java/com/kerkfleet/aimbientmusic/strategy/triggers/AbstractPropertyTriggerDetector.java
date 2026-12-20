@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.strategy.triggers;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -120,7 +121,7 @@ public abstract class AbstractPropertyTriggerDetector implements ITriggerDetecto
      * @return true when the value names the critical health band
      */
     protected static boolean isCritical(Object value) {
-        return value != null && "critical".equalsIgnoreCase(String.valueOf(value).trim());
+        return value != null && AsciiText.equalsIgnoreCase("critical", String.valueOf(value).trim());
     }
 
     private static String text(Object value) {

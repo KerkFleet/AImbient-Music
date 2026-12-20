@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.domain.models;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 /**
  * Enumeration of biome categories for music selection.
  * 
@@ -103,7 +104,7 @@ public enum BiomeCategory {
         }
 
         for (BiomeCategory category : values()) {
-            if (category.configKey.equalsIgnoreCase(configKey.trim())) {
+            if (AsciiText.equalsIgnoreCase(category.configKey, configKey.trim())) {
                 return category;
             }
         }

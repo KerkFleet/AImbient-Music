@@ -9,7 +9,7 @@ package com.kerkfleet.aimbientmusic.foundation.events;
  * @author KerkFleet
  * @since 1.0.0
  */
-public class StateTransitionEvent extends MusicEvent {
+public final class StateTransitionEvent extends MusicEvent {
 
     private final String fromState;
     private final String toState;

@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.foundation.infrastructure;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -10,7 +11,6 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
@@ -292,7 +292,7 @@ public class LocalTrackFileManager implements FileManager {
                 meta.load(in);
             }
         }
-        String fileName = audioFile.getFileName().toString();
+        String fileName = requiredFileName(audioFile);
         String fallbackId = stripExtension(fileName);
         String id = text(meta, "id");
         if (id == null) {
@@ -345,7 +345,7 @@ public class LocalTrackFileManager implements FileManager {
         try (Stream<Path> stream = Files.list(tracksDirectory)) {
             return stream
                     .filter(Files::isRegularFile)
-                    .filter(path -> isAudioFile(path.getFileName().toString()))
+                    .filter(path -> isAudioFile(requiredFileName(path)))
                     .toList();
         }
     }
@@ -361,8 +361,16 @@ public class LocalTrackFileManager implements FileManager {
     }
 
     private Path propertiesPath(Path audioFile) {
-        String base = stripExtension(audioFile.getFileName().toString());
+        String base = stripExtension(requiredFileName(audioFile));
         return audioFile.resolveSibling(base + ".properties");
+    }
+
+    private static String requiredFileName(Path path) {
+        Path fileName = path.getFileName();
+        if (fileName == null) {
+            throw new IllegalArgumentException("Path has no file name: " + path);
+        }
+        return fileName.toString();
     }
 
     private Path resolveInside(String fileName) throws IOException {
@@ -515,7 +523,7 @@ public class LocalTrackFileManager implements FileManager {
         if (format == null || format.isBlank()) {
             return "wav";
         }
-        String cleaned = format.trim().toLowerCase(Locale.ROOT);
+        String cleaned = AsciiText.lower(format.trim());
         if (cleaned.startsWith(".")) {
             cleaned = cleaned.substring(1);
         }
@@ -537,7 +545,7 @@ public class LocalTrackFileManager implements FileManager {
         if (dot < 0 || dot == fileName.length() - 1) {
             return "";
         }
-        return fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+        return AsciiText.lower(fileName.substring(dot + 1));
     }
 
     private static String stripExtension(String fileName) {

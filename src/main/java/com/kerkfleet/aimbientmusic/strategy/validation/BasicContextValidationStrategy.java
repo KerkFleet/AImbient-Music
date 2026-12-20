@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.strategy.validation;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -237,12 +238,12 @@ public class BasicContextValidationStrategy implements IContextValidationStrateg
         // Validate dimension consistency with other data
         String dimension = context.getDimension();
         if (dimension != null) {
-            if ("nether".equalsIgnoreCase(dimension) && context.getWeather() != null) {
+            if (AsciiText.equalsIgnoreCase("nether", dimension) && context.getWeather() != null) {
                 warnings.add("Weather data present in Nether dimension (should be null)");
             }
 
-            if ("end".equalsIgnoreCase(dimension) && context.getTimeOfDay() != null &&
-                    !"always_night".equalsIgnoreCase(context.getTimeOfDay())) {
+            if (AsciiText.equalsIgnoreCase("end", dimension) && context.getTimeOfDay() != null &&
+                    !AsciiText.equalsIgnoreCase("always_night", context.getTimeOfDay())) {
                 warnings.add("Time of day data may be inconsistent in End dimension");
             }
         }

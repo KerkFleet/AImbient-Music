@@ -225,7 +225,7 @@ class AdaptiveCooldownStrategyTest {
     void shouldShortenWindowForHighActivity() {
         strategy.recordSuccessfulPlay(0L, true);
 
-        assertEquals(Math.round(6 * 0.8d * MINUTE), strategy.getRemainingMillis(0L));
+        assertEquals((long) (6 * 0.8d * MINUTE), strategy.getRemainingMillis(0L));
     }
 
     @Test
@@ -235,7 +235,7 @@ class AdaptiveCooldownStrategyTest {
         strategy.recordSuccessfulPlay(0L);
         strategy.recordSuccessfulPlay(0L);
 
-        assertEquals(Math.round(6 * 1.5d * MINUTE), strategy.getRemainingMillis(0L));
+        assertEquals((long) (6 * 1.5d * MINUTE), strategy.getRemainingMillis(0L));
     }
 
     @Test

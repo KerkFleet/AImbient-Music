@@ -5,6 +5,7 @@ import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
@@ -85,7 +86,7 @@ public class CooldownCheckStage implements IPipelineStage<IGameContext, IGameCon
         try {
             if (!canProcess(input)) {
                 String message = "Cannot process input: " + input;
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 return PipelineResult.stop(message);
             }
 
@@ -97,7 +98,7 @@ public class CooldownCheckStage implements IPipelineStage<IGameContext, IGameCon
             ITrigger trigger = context.getSharedData(SHARED_DATA_SELECTED_TRIGGER, ITrigger.class);
             if (trigger == null) {
                 String message = "No trigger selected";
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 restoreForMissingTrigger(context, !complete);
                 publishCompleted(context, false, message, startTime);
                 return PipelineResult.stop(input, message);
@@ -105,14 +106,14 @@ public class CooldownCheckStage implements IPipelineStage<IGameContext, IGameCon
 
             if (complete) {
                 String message = "Cooldown complete";
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 publishCompleted(context, true, message, startTime);
                 return PipelineResult.continueWith(input, message);
             }
 
             if (shouldPreempt(trigger, context)) {
                 String message = "Cooldown incomplete; preemptive trigger continues";
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 storeClock(context, false, true, remaining);
                 publishCompleted(context, true, message, startTime);
                 return PipelineResult.continueWith(input, message);

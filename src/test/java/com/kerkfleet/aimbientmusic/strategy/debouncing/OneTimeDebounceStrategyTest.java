@@ -38,8 +38,16 @@ class OneTimeDebounceStrategyTest {
 
     private OneTimeDebounceStrategy strategy;
 
+    OneTimeDebounceStrategyTest() {
+        initialize();
+    }
+
     @BeforeEach
     void setUp() {
+        initialize();
+    }
+
+    private void initialize() {
         MockitoAnnotations.openMocks(this);
 
         // Set up default configuration values

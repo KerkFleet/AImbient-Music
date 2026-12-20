@@ -1,6 +1,6 @@
 package com.kerkfleet.aimbientmusic.strategy.triggers;
 
-import java.util.Locale;
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.Set;
 
 import com.kerkfleet.aimbientmusic.configuration.ConfigPath;
@@ -63,6 +63,6 @@ public class TimeChangeTriggerDetector extends AbstractPropertyTriggerDetector {
         if (value == null) {
             return "";
         }
-        return String.valueOf(value).trim().toLowerCase(Locale.ROOT);
+        return AsciiText.lower(String.valueOf(value).trim());
     }
 }

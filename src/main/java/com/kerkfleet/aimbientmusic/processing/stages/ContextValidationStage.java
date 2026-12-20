@@ -5,6 +5,7 @@ import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
 import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
 import com.kerkfleet.aimbientmusic.foundation.events.PipelineErrorEvent;
 import com.kerkfleet.aimbientmusic.foundation.events.PipelineStageCompletedEvent;
@@ -75,7 +76,7 @@ public class ContextValidationStage implements IPipelineStage<IGameContext, IGam
             // 1. Validate input
             if (!canProcess(input)) {
                 String message = "Cannot process input: " + input;
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 return PipelineResult.stop(message);
             }
 

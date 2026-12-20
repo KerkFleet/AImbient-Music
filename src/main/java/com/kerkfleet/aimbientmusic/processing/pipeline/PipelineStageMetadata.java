@@ -340,10 +340,12 @@ public final class PipelineStageMetadata {
 
     @Override
     public boolean equals(Object obj) {
-        if (this == obj)
+        if (this == obj) {
             return true;
-        if (obj == null || getClass() != obj.getClass())
+        }
+        if (obj == null || getClass() != obj.getClass()) {
             return false;
+        }
 
         PipelineStageMetadata that = (PipelineStageMetadata) obj;
         return isAsync == that.isAsync &&

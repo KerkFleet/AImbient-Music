@@ -123,7 +123,7 @@ public final class ContextValidationResult {
      * @return immutable list of error messages
      */
     public List<String> getErrors() {
-        return errors;
+        return List.copyOf(errors);
     }
 
     /**
@@ -132,7 +132,7 @@ public final class ContextValidationResult {
      * @return immutable list of warning messages
      */
     public List<String> getWarnings() {
-        return warnings;
+        return List.copyOf(warnings);
     }
 
     /**
@@ -242,10 +242,12 @@ public final class ContextValidationResult {
 
     @Override
     public boolean equals(Object obj) {
-        if (this == obj)
+        if (this == obj) {
             return true;
-        if (obj == null || getClass() != obj.getClass())
+        }
+        if (obj == null || getClass() != obj.getClass()) {
             return false;
+        }
 
         ContextValidationResult that = (ContextValidationResult) obj;
         return validationTimeMs == that.validationTimeMs &&

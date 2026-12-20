@@ -1,6 +1,6 @@
 package com.kerkfleet.aimbientmusic.strategy.debouncing;
 
-import java.util.Locale;
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.Objects;
 import java.util.Set;
 
@@ -166,7 +166,7 @@ public class HysteresisDebounceStrategy implements IDebounceStrategy {
         if (healthLevel == null) {
             return 1.0d;
         }
-        switch (healthLevel.trim().toLowerCase(Locale.ROOT)) {
+        switch (AsciiText.lower(healthLevel.trim())) {
             case "critical":
                 return 0.0d;
             case "low":

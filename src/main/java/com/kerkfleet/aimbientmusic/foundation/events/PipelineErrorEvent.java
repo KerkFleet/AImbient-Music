@@ -9,7 +9,7 @@ package com.kerkfleet.aimbientmusic.foundation.events;
  * @author KerkFleet
  * @since 1.0.0
  */
-public class PipelineErrorEvent extends MusicEvent {
+public final class PipelineErrorEvent extends MusicEvent {
 
     private final String stageName;
     private final Exception exception;

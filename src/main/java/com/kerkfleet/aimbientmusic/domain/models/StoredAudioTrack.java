@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.domain.models;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -296,7 +297,7 @@ public final class StoredAudioTrack implements IAudioTrack {
         if (left == null || right == null) {
             return left == null && right == null;
         }
-        return left.equalsIgnoreCase(right);
+        return AsciiText.equalsIgnoreCase(left, right);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.strategy.cooldown;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 /**
  * Music frequency setting that selects a cooldown range.
  *
@@ -51,7 +52,7 @@ public enum CooldownFrequency {
 
         String key = setting.trim();
         for (CooldownFrequency frequency : values()) {
-            if (frequency.configKey.equalsIgnoreCase(key)) {
+            if (AsciiText.equalsIgnoreCase(frequency.configKey, key)) {
                 return frequency;
             }
         }

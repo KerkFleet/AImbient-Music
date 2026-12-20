@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.IMusicEventBus;
@@ -219,7 +220,7 @@ public class MusicAlgorithmPipeline {
                     String errorMsg = String.format("Stage %s failed: %s",
                             stage.getStageName(),
                             result.getMessage().orElse("Unknown error"));
-                    LOGGER.error(errorMsg);
+                    LOGGER.error(LogSanitizer.sanitize(errorMsg));
 
                     // Publish pipeline completion event (error)
                     long executionTime = System.currentTimeMillis() - startTime;
@@ -232,7 +233,7 @@ public class MusicAlgorithmPipeline {
                     String stopMsg = String.format("Pipeline stopped at stage %s: %s",
                             stage.getStageName(),
                             result.getMessage().orElse("No reason provided"));
-                    LOGGER.debug(stopMsg);
+                    LOGGER.debug(LogSanitizer.sanitize(stopMsg));
 
                     // Graceful stop is neither success nor error. Do not use the
                     // success constructor; that would reset context and enter cooldown.
@@ -295,7 +296,7 @@ public class MusicAlgorithmPipeline {
             if (!stage.canProcess(input)) {
                 String message = String.format("Stage %s cannot process input: %s",
                         stage.getStageName(), input);
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 return PipelineResult.stop(message);
             }
 

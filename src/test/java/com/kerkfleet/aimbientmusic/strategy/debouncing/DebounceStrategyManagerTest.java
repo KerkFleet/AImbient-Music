@@ -38,8 +38,16 @@ class DebounceStrategyManagerTest {
 
     private DebounceStrategyManager manager;
 
+    DebounceStrategyManagerTest() {
+        initialize();
+    }
+
     @BeforeEach
     void setUp() {
+        initialize();
+    }
+
+    private void initialize() {
         MockitoAnnotations.openMocks(this);
 
         // Set up default configuration values for all strategies

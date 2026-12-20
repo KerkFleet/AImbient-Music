@@ -9,6 +9,7 @@ import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
 import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
 import com.kerkfleet.aimbientmusic.domain.models.ITrigger;
 import com.kerkfleet.aimbientmusic.foundation.events.PipelineErrorEvent;
@@ -62,7 +63,7 @@ public class TriggerDetectionStage implements IPipelineStage<IGameContext, IGame
         try {
             if (!canProcess(input)) {
                 String message = "Cannot process input: " + input;
-                LOGGER.debug(message);
+                LOGGER.debug(LogSanitizer.sanitize(message));
                 return PipelineResult.stop(message);
             }
 
@@ -155,7 +156,7 @@ public class TriggerDetectionStage implements IPipelineStage<IGameContext, IGame
 
     private PipelineResult<IGameContext> finishQuiet(
             IGameContext input, PipelineContext context, long startTime, String message) {
-        LOGGER.debug(message);
+        LOGGER.debug(LogSanitizer.sanitize(message));
         long processingTime = System.currentTimeMillis() - startTime;
         context.getEventBus().publish(new PipelineStageCompletedEvent(
                 getStageName(), true, message, processingTime));

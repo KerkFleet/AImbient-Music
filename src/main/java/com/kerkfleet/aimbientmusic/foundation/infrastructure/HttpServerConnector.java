@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.foundation.infrastructure;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -131,7 +132,8 @@ public class HttpServerConnector implements ServerConnector {
         if (scheme == null) {
             return null;
         }
-        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+        if (!AsciiText.equalsIgnoreCase("http", scheme)
+                && !AsciiText.equalsIgnoreCase("https", scheme)) {
             return null;
         }
         if (uri.getHost() == null || uri.getHost().isBlank()) {

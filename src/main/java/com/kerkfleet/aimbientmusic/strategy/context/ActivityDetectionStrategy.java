@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.strategy.context;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -110,7 +111,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
                     bestCandidate.supportingEvidence,
                     bestCandidate.conflictingEvidence);
 
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             LOGGER.error("Error detecting activity: {}", e.getMessage(), e);
             return new ActivityDetectionResult(ACTIVITY_IDLE, 0.1);
         }
@@ -160,7 +161,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Primary indicator: holding mining tool (max 0.35)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("pickaxe")) {
                 if (itemLower.contains("netherite") || itemLower.contains("diamond")) {
                     supporting.add("holding advanced pickaxe");
@@ -218,7 +219,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
 
         // Contextual support (max 0.08)
         String offHand = gameState.getOffHandItem();
-        if (offHand != null && offHand.toLowerCase().contains("torch")) {
+        if (offHand != null && AsciiText.lower(offHand).contains("torch")) {
             supporting.add("torch in off-hand");
             confidence += 0.08;
         }
@@ -251,7 +252,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
 
         // Primary indicator: holding fishing rod (max 0.50)
         String mainHand = gameState.getMainHandItem();
-        if (mainHand != null && mainHand.toLowerCase().contains("fishing_rod")) {
+        if (mainHand != null && AsciiText.lower(mainHand).contains("fishing_rod")) {
             supporting.add("holding fishing rod");
             confidence += 0.50;
         }
@@ -325,7 +326,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Primary indicator: holding building materials (max 0.40)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("concrete") || itemLower.contains("terracotta") ||
                     itemLower.contains("quartz") || itemLower.contains("prismarine")) {
                 supporting.add("holding decorative block");
@@ -367,7 +368,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Contextual support (max 0.12)
         String offHand = gameState.getOffHandItem();
         if (offHand != null) {
-            String offHandLower = offHand.toLowerCase();
+            String offHandLower = AsciiText.lower(offHand);
             if (offHandLower.contains("torch") || offHandLower.contains("lantern")) {
                 supporting.add("light source in off-hand");
                 confidence += 0.07;
@@ -411,7 +412,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Primary indicator: farming tools and items (max 0.45)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("hoe")) {
                 if (itemLower.contains("netherite") || itemLower.contains("diamond")) {
                     supporting.add("holding advanced hoe");
@@ -518,7 +519,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Exploration tools (max 0.25)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("map")) {
                 supporting.add("holding map");
                 confidence += 0.25;
@@ -607,14 +608,14 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Equipment indicators (max 0.15)
         List<String> armor = gameState.getArmorItems();
         boolean hasAquaArmor = armor.stream()
-                .anyMatch(item -> item != null && item.toLowerCase().contains("turtle"));
+                .anyMatch(item -> item != null && AsciiText.lower(item).contains("turtle"));
         if (hasAquaArmor) {
             supporting.add("wearing aquatic gear");
             confidence += 0.10;
         }
 
         String mainHand = gameState.getMainHandItem();
-        if (mainHand != null && mainHand.toLowerCase().contains("trident")) {
+        if (mainHand != null && AsciiText.lower(mainHand).contains("trident")) {
             supporting.add("holding trident");
             confidence += 0.05;
         }
@@ -740,7 +741,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
 
         // Trading items (max 0.08)
         String mainHand = gameState.getMainHandItem();
-        if (mainHand != null && mainHand.toLowerCase().contains("emerald")) {
+        if (mainHand != null && AsciiText.lower(mainHand).contains("emerald")) {
             supporting.add("holding emerald");
             confidence += 0.08;
         }
@@ -802,7 +803,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Equipment indicators (max 0.22)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("torch") || itemLower.contains("lantern")) {
                 supporting.add("holding light source");
                 confidence += 0.15;
@@ -857,7 +858,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Equipment indicators (max 0.40)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("ladder")) {
                 supporting.add("holding ladder");
                 confidence += 0.40;
@@ -999,7 +1000,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
 
         // Equipment indicators (max 0.35)
         String mainHand = gameState.getMainHandItem();
-        if (mainHand != null && mainHand.toLowerCase().contains("bed")) {
+        if (mainHand != null && AsciiText.lower(mainHand).contains("bed")) {
             supporting.add("holding bed");
             confidence += 0.35;
         }
@@ -1061,7 +1062,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Food item indicators (max 0.60)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("golden_apple") || itemLower.contains("enchanted")) {
                 supporting.add("holding special food");
                 confidence += 0.60;
@@ -1129,7 +1130,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Equipment indicators (max 0.48)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("crafting_table")) {
                 supporting.add("holding crafting table");
                 confidence += 0.48;
@@ -1190,7 +1191,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Equipment indicators (max 0.55)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("enchanting_table")) {
                 supporting.add("holding enchanting table");
                 confidence += 0.55;
@@ -1223,8 +1224,8 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
 
         // Off-hand context (max 0.08)
         String offHand = gameState.getOffHandItem();
-        if (offHand != null && (offHand.toLowerCase().contains("book") ||
-                offHand.toLowerCase().contains("lapis"))) {
+        if (offHand != null && (AsciiText.lower(offHand).contains("book") ||
+                AsciiText.lower(offHand).contains("lapis"))) {
             supporting.add("enchanting materials in off-hand");
             confidence += 0.08;
         }
@@ -1258,7 +1259,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Equipment indicators (max 0.52)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("smithing_table")) {
                 supporting.add("holding smithing table");
                 confidence += 0.52;
@@ -1291,9 +1292,9 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
 
         // Off-hand context (max 0.08)
         String offHand = gameState.getOffHandItem();
-        if (offHand != null && (offHand.toLowerCase().contains("netherite") ||
-                offHand.toLowerCase().contains("diamond") ||
-                offHand.toLowerCase().contains("ingot"))) {
+        if (offHand != null && (AsciiText.lower(offHand).contains("netherite") ||
+                AsciiText.lower(offHand).contains("diamond") ||
+                AsciiText.lower(offHand).contains("ingot"))) {
             supporting.add("materials in off-hand");
             confidence += 0.08;
         }
@@ -1327,7 +1328,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Equipment indicators (max 0.50)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("brewing_stand")) {
                 supporting.add("holding brewing stand");
                 confidence += 0.50;
@@ -1363,9 +1364,9 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
 
         // Off-hand context (max 0.08)
         String offHand = gameState.getOffHandItem();
-        if (offHand != null && (offHand.toLowerCase().contains("potion") ||
-                offHand.toLowerCase().contains("bottle") ||
-                offHand.toLowerCase().contains("blaze"))) {
+        if (offHand != null && (AsciiText.lower(offHand).contains("potion") ||
+                AsciiText.lower(offHand).contains("bottle") ||
+                AsciiText.lower(offHand).contains("blaze"))) {
             supporting.add("brewing materials in off-hand");
             confidence += 0.08;
         }
@@ -1415,7 +1416,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Equipment context (max 0.12)
         String mainHand = gameState.getMainHandItem();
         if (mainHand != null) {
-            String itemLower = mainHand.toLowerCase();
+            String itemLower = AsciiText.lower(mainHand);
             if (itemLower.contains("saddle") || itemLower.contains("carrot_on_a_stick") ||
                     itemLower.contains("warped_fungus_on_a_stick")) {
                 supporting.add("holding mount control item");
@@ -1452,7 +1453,7 @@ public class ActivityDetectionStrategy implements IActivityDetectionStrategy {
         // Primary indicator: wearing elytra (max 0.50)
         List<String> armor = gameState.getArmorItems();
         boolean hasElytra = armor.stream()
-                .anyMatch(item -> item != null && item.toLowerCase().contains("elytra"));
+                .anyMatch(item -> item != null && AsciiText.lower(item).contains("elytra"));
         if (hasElytra) {
             supporting.add("wearing elytra");
             confidence += 0.50;

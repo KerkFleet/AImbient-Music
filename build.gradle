@@ -95,12 +95,27 @@ dependencies {
 checkstyle {
     configFile = file('config/checkstyle/checkstyle.xml')
     toolVersion = '10.12.4'  // Updated for better Java 21 support
+    ignoreFailures = false
+    maxWarnings = 0
 }
 
 spotbugs {
     effort = 'max'
     reportLevel = 'low'
-    ignoreFailures = true
+    ignoreFailures = false
+    excludeFilter = file('config/spotbugs/exclude.xml')
+}
+
+tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+tasks.withType(Checkstyle).configureEach {
+    ignoreFailures = false
+    maxWarnings = 0
 }
 
 jacoco {

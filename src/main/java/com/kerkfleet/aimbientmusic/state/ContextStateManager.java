@@ -28,7 +28,7 @@ import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
  * @author KerkFleet
  * @since 1.0.0
  */
-public class ContextStateManager implements IContextStateManager {
+public final class ContextStateManager implements IContextStateManager {
 
     private static final Logger LOGGER = LogManager.getLogger(ContextStateManager.class);
 

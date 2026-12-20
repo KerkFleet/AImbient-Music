@@ -157,10 +157,12 @@ public class ContextBuilderValidationResult {
 
     @Override
     public boolean equals(Object o) {
-        if (this == o)
+        if (this == o) {
             return true;
-        if (o == null || getClass() != o.getClass())
+        }
+        if (o == null || getClass() != o.getClass()) {
             return false;
+        }
         ContextBuilderValidationResult that = (ContextBuilderValidationResult) o;
         return isValid == that.isValid &&
                 Objects.equals(summary, that.summary) &&

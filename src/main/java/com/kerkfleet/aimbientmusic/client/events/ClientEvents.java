@@ -201,7 +201,7 @@ public class ClientEvents {
             var configManager = systemManager.getConfigManager();
             return configManager != null
                     && Boolean.TRUE.equals(configManager.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING));
-        } catch (Exception failure) {
+        } catch (RuntimeException failure) {
             return false;
         }
     }

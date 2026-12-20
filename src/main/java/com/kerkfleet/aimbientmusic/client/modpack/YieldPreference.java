@@ -39,7 +39,7 @@ public final class YieldPreference {
         try (InputStream input = Files.newInputStream(file)) {
             properties.load(input);
             optedOut = Boolean.parseBoolean(properties.getProperty(OPT_OUT_KEY, "false"));
-        } catch (Exception failure) {
+        } catch (IOException | RuntimeException failure) {
             optedOut = false;
             AImbientMusic.LOGGER.warn("Could not read yield preference; yielding stays on: {}", failure.getMessage());
         }

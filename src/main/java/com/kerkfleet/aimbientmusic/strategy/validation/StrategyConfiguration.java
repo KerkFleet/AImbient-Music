@@ -130,8 +130,9 @@ public final class StrategyConfiguration {
      * @return true if the strategy has the capability, false otherwise
      */
     public boolean hasCapability(String capability) {
-        if (capability == null)
+        if (capability == null) {
             return false;
+        }
 
         // Check if capability is in required or optional settings
         return requiredSettings.contains(capability) || optionalSettings.contains(capability);
