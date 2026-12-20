@@ -6,6 +6,8 @@ import com.kerkfleet.aimbientmusic.AImbientMusic;
 import com.kerkfleet.aimbientmusic.MusicSystemManager;
 import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
 import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSilencer;
+import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSuppressionPolicy;
+import com.kerkfleet.aimbientmusic.client.audio.openal.MinecraftVolumeSource;
 import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
@@ -19,9 +21,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundSource;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -30,10 +36,10 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
  * Client-side event handlers for AImbient Music.
  *
  * Registered from client setup only, so a dedicated server does not load this class.
- * Vanilla music is stopped on the client tick. The 1 Hz gate captures a
- * client-safe snapshot and feeds {@code director.onTick}. Logout and world
- * leave end the director session through
- * {@link MusicSystemManager#onClientSessionEnded()}.
+ * Vanilla {@code minecraft:music.*} is cancelled on {@code PlaySoundEvent}
+ * while AImbient owns music. The 1 Hz gate captures a client-safe snapshot
+ * and feeds {@code director.onTick}. Logout and world leave end the director
+ * session through {@link MusicSystemManager#onClientSessionEnded()}.
  */
 public class ClientEvents {
 
@@ -75,10 +81,43 @@ public class ClientEvents {
                     gameTime,
                     readDisableVanilla(systemManager),
                     systemManager != null && systemManager.isInitialized(),
+                    readMusicMuted(),
                     VanillaMusicSilencer.INSTANCE,
                     () -> runDirectorTick(systemManager, minecraft));
         } catch (Exception failure) {
             AImbientMusic.LOGGER.error("Error during client tick processing", failure);
+        }
+    }
+
+    /**
+     * Cancels vanilla background music while AImbient owns music. Discs, note
+     * blocks, other sources, and other mods' ids pass. {@code setSound(null)}
+     * is the Forge 1.20.1 cancel path; this event is not {@code Cancelable}.
+     *
+     * @param event play-sound event
+     */
+    @SubscribeEvent
+    public static void onPlaySound(PlaySoundEvent event) {
+        try {
+            if (event == null) {
+                return;
+            }
+            SoundInstance sound = event.getSound();
+            if (sound == null) {
+                return;
+            }
+            ResourceLocation location = sound.getLocation();
+            if (location == null) {
+                return;
+            }
+            SoundSource source = sound.getSource();
+            String sourceName = source == null ? "" : source.name();
+            boolean ownsMusic = ClientMusicShell.get().ownsMusic();
+            if (VanillaMusicSuppressionPolicy.shouldCancel(location.toString(), sourceName, ownsMusic)) {
+                event.setSound(null);
+            }
+        } catch (Exception failure) {
+            AImbientMusic.LOGGER.error("Error handling PlaySoundEvent", failure);
         }
     }
 
@@ -228,6 +267,15 @@ public class ClientEvents {
         }
     }
 
+    private static boolean readMusicMuted() {
+        try {
+            return new MinecraftVolumeSource().music() <= 0.0f;
+        } catch (Exception failure) {
+            AImbientMusic.LOGGER.warn("Music slider could not be read; mute hand-back stays off");
+            return false;
+        }
+    }
+
     private static boolean readDisableVanilla(MusicSystemManager systemManager) {
         if (systemManager == null) {
             return false;
@@ -241,7 +289,7 @@ public class ClientEvents {
                     configManager.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC));
         } catch (Exception failure) {
             AImbientMusic.LOGGER.warn(
-                    "Vanilla music setting could not be read; SoundSource.MUSIC is still stopped");
+                    "Vanilla music setting could not be read; vanilla music suppression stays on");
             return false;
         }
     }

@@ -1,7 +1,9 @@
 package com.kerkfleet.aimbientmusic.client.audio;
 
 /**
- * Stops Minecraft's music channel. Implementations must tolerate a missing sound system.
+ * Stops vanilla {@code MusicManager} playback. Implementations must tolerate a
+ * missing sound system and must not stop the whole {@code SoundSource.MUSIC}
+ * channel.
  */
 public interface MusicSourceControl {
 
