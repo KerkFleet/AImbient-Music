@@ -393,18 +393,15 @@ public final class MusicDirector implements PlaybackListener {
 
     private void applyPauseAudio(boolean pausedNow) {
         if (pausedNow && !ducked) {
-            audio.setPaused(true);
             audio.setDucked(true);
             ducked = true;
         } else if (!pausedNow && ducked) {
-            audio.setPaused(false);
             audio.setDucked(false);
             ducked = false;
         }
     }
 
     private void syncPauseAudio(boolean pausedNow) {
-        audio.setPaused(pausedNow);
         audio.setDucked(pausedNow);
         ducked = pausedNow;
         paused = pausedNow;

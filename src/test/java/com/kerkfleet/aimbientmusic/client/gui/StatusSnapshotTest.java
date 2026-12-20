@@ -57,5 +57,24 @@ class StatusSnapshotTest {
         assertTrue(snapshot.messageKeys().contains(StatusSnapshot.MODE_LINE_KEY));
         assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.debugOff"));
         assertEquals("aimbientmusic.status.yield.toggleOn", snapshot.yieldToggleKey());
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.yield.none"));
+    }
+
+    @Test
+    @DisplayName("Empty-tracks fallback summary says vanilla music is left running")
+    void fallbackSummarySaysVanillaMusicLeftRunning() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
+        when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
+
+        StatusSnapshot snapshot = StatusSnapshot.read(
+                config, true, false, false, "Mode: Hosted (offline — vanilla music active)", false);
+
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.vanillaKept"));
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.yield.noneLeftRunning"),
+                "fallback summary must say vanilla music is left running");
+        assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.yield.none"),
+                "fallback summary must not say vanilla music is stopped");
+        assertEquals(4, snapshot.messageKeys().size());
     }
 }

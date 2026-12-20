@@ -7,11 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -206,6 +213,48 @@ class StabilityGenerationPortTest {
         }
     }
 
+    @Test
+    @DisplayName("BYOK generate request does not start HTTP on the caller thread")
+    void generateDoesNotStartHttpOnCallerThread() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(200L));
+            Harness harness = open(server, KEY);
+            ThreadCapture capture = ThreadCapture.attach(RemoteHttpTransport.class);
+            try {
+                String caller = Thread.currentThread().getName();
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "req-thread");
+                await(harness.port, "req-thread");
+                List<String> threads = capture.remoteHttpThreads();
+                assertFalse(threads.isEmpty(), "expected Remote POST debug lines");
+                for (String thread : threads) {
+                    assertFalse(caller.equals(thread),
+                            "BYOK generate HTTP must not start on the caller thread, saw " + thread);
+                    assertTrue(thread.startsWith("aimbient-remote-"),
+                            "BYOK generate HTTP must run on the remote executor, saw " + thread);
+                }
+            } finally {
+                capture.close();
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Cancel stops an in-flight BYOK generate request")
+    void cancelStopsInFlightGenerate() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(200L));
+            Harness harness = open(server, KEY);
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "req-cancel");
+                harness.port.cancel("req-cancel");
+                assertTrue(harness.port.await("req-cancel", 5, TimeUnit.SECONDS));
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
     private void assertUnavailableAfter(int status) throws Exception {
         try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
             server.status(status);
@@ -293,6 +342,44 @@ class StabilityGenerationPortTest {
             port.close();
             library.close();
             transport.close();
+        }
+    }
+
+    private static final class ThreadCapture extends AbstractAppender implements AutoCloseable {
+        private final Logger logger;
+        private final Level previous;
+        private final List<String> threads = new ArrayList<>();
+
+        private ThreadCapture(Logger logger) {
+            super("aimbient-stability-generate-thread-capture", null, null, true, Property.EMPTY_ARRAY);
+            this.logger = logger;
+            this.previous = logger.getLevel();
+            start();
+            logger.addAppender(this);
+            logger.setLevel(Level.DEBUG);
+        }
+
+        static ThreadCapture attach(Class<?> type) {
+            return new ThreadCapture((Logger) LogManager.getLogger(type));
+        }
+
+        synchronized List<String> remoteHttpThreads() {
+            return List.copyOf(threads);
+        }
+
+        @Override
+        public synchronized void append(LogEvent event) {
+            String message = event.getMessage().getFormattedMessage();
+            if (message.startsWith("Remote GET") || message.startsWith("Remote POST")) {
+                threads.add(event.getThreadName());
+            }
+        }
+
+        @Override
+        public void close() {
+            logger.removeAppender(this);
+            logger.setLevel(previous);
+            stop();
         }
     }
 }

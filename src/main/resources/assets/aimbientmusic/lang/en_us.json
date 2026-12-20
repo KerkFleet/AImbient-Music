@@ -42,6 +42,7 @@
     "aimbientmusic.status.yield.active": "Another music mod is loaded. Vanilla music is still stopped.",
     "aimbientmusic.status.yield.optedOut": "Vanilla music is stopped while this mod is active.",
     "aimbientmusic.status.yield.none": "No known music mod is loaded. Vanilla music is stopped.",
+    "aimbientmusic.status.yield.noneLeftRunning": "No known music mod is loaded. Vanilla music is left running.",
     "aimbientmusic.status.yield.toggleOn": "Use MUSIC even if another mod is loaded",
     "aimbientmusic.status.yield.toggleOff": "Yield MUSIC to other mods",
     "aimbientmusic.status.musicFrequency": "Music Frequency: %s",

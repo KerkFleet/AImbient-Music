@@ -127,6 +127,10 @@ class LiveLibraryReclaimRegressionTest {
             assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.vanillaKept"),
                     "status must not say vanilla music stopped while fallback is active");
             assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.vanillaDisabled"));
+            assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.yield.noneLeftRunning"),
+                    "fallback summary must say vanilla music is left running");
+            assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.yield.none"),
+                    "fallback summary must not say vanilla music is stopped");
         } finally {
             manager.shutdown();
             shell.releaseClaimWithoutStopping();

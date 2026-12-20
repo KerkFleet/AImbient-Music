@@ -33,7 +33,8 @@ import com.kerkfleet.aimbientmusic.remote.RemoteRequest;
  *
  * Files are deleted on session end. Leftovers from a crash are removed on the
  * next startup. The cache never writes {@code tracks/}, {@code library-index.json},
- * or {@code cache/free-pack/}.
+ * or {@code cache/free-pack/}. Disk and HTTP stay off the caller thread when
+ * {@link #download} is used.
  */
 public final class SessionTrackCache {
 
@@ -115,7 +116,8 @@ public final class SessionTrackCache {
     /**
      * Downloads {@code entry} through the remote transport into this session cache.
      *
-     * Failed SHA-256 or download marks the entry unplayable for the session.
+     * HTTP starts on the remote executor so the caller thread never sends the
+     * request. Failed SHA-256 or download marks the entry unplayable for the session.
      *
      * @param entry     catalog entry
      * @param transport AIM-21 HTTP transport
@@ -152,6 +154,23 @@ public final class SessionTrackCache {
             return raced;
         }
         String expected = entry.sha256() == null || entry.sha256().isBlank() ? null : entry.sha256();
+        try {
+            transport.execute(() -> startDownload(entry, transport, destination, expected, created));
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not dispatch session download for {}: {}", entry.trackId(), ex.getMessage());
+            markUnplayable(entry.trackId());
+            created.complete(Optional.empty());
+            inFlight.remove(entry.trackId(), created);
+        }
+        return created;
+    }
+
+    private void startDownload(
+            CatalogTrackV1 entry,
+            RemoteHttpTransport transport,
+            Path destination,
+            String expected,
+            CompletableFuture<Optional<LibraryTrack>> created) {
         transport.download(RemoteRequest.audio(URI.create(entry.url()), expected), destination)
                 .whenComplete((result, error) -> {
                     try {
@@ -162,7 +181,6 @@ public final class SessionTrackCache {
                         inFlight.remove(entry.trackId(), created);
                     }
                 });
-        return created;
     }
 
     /**

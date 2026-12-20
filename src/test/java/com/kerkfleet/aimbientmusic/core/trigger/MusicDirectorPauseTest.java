@@ -71,10 +71,37 @@ class MusicDirectorPauseTest {
         harness.hold(Snapshots.builder().paused(true).build(), 2_000L);
         assertTrue(harness.audio.ducked);
         assertTrue(harness.director.ducked());
+        assertFalse(harness.audio.paused, "Escape pause must duck without pausing playback");
+        assertFalse(harness.audio.pausedHistory.contains(Boolean.TRUE),
+                "Escape pause must not call setPaused(true)");
 
         harness.hold(Snapshots.plains(), 1_000L);
         assertFalse(harness.audio.ducked);
         assertFalse(harness.director.ducked());
+        assertFalse(harness.audio.paused);
+    }
+
+    @Test
+    @DisplayName("Escape pause ducks audio and does not call setPaused(true)")
+    void escapePauseDucksWithoutPausingPlayback() {
+        DirectorHarness harness = new DirectorHarness(SEED);
+        harness.observe(Snapshots.plains());
+        harness.finishWarmup();
+        harness.completeEntryDelay();
+        assertFalse(harness.audio.plays.isEmpty(), "playback must start before Escape pause");
+        assertFalse(harness.audio.ducked);
+        assertFalse(harness.audio.paused);
+
+        harness.observe(Snapshots.builder().paused(true).build());
+        assertTrue(harness.audio.ducked, "Escape pause must duck playback");
+        assertTrue(harness.director.ducked());
+        assertFalse(harness.audio.paused, "Escape pause must not pause OpenAL playback");
+        assertFalse(harness.audio.pausedHistory.contains(Boolean.TRUE),
+                "Escape pause must not call setPaused(true)");
+
+        harness.observe(Snapshots.plains());
+        assertFalse(harness.audio.ducked, "resume must restore playback gain");
+        assertFalse(harness.audio.paused);
     }
 
     @Test

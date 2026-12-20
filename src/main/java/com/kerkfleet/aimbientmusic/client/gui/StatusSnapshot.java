@@ -141,6 +141,9 @@ public final class StatusSnapshot {
         if (optedOutOfYielding) {
             return "aimbientmusic.status.yield.optedOut";
         }
+        if (!ownsMusic) {
+            return "aimbientmusic.status.yield.noneLeftRunning";
+        }
         return "aimbientmusic.status.yield.none";
     }
 }

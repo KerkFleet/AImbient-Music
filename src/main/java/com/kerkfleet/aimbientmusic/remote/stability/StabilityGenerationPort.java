@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.apache.logging.log4j.LogManager;
@@ -112,13 +113,40 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
                 RemoteLimits.AUDIO_MAX_BYTES);
         CompletableFuture<Void> completion = new CompletableFuture<>();
         inFlight.put(requestId, completion);
-        CompletableFuture<RemoteResponse> sent = transport.send(generate);
+        AtomicReference<CompletableFuture<?>> http = new AtomicReference<>();
         completion.whenComplete((ignored, error) -> {
             if (completion.isCancelled()) {
-                sent.cancel(true);
+                CompletableFuture<?> sent = http.get();
+                if (sent != null) {
+                    sent.cancel(true);
+                }
             }
         });
-        sent.whenComplete((response, error) -> finishGenerate(requestId, completion, request, response, error));
+        try {
+            transport.execute(() -> startGenerate(requestId, completion, request, generate, http));
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not dispatch Stability generate for {}: {}", requestId, ex.getMessage());
+            complete(requestId, completion);
+        }
+    }
+
+    private void startGenerate(
+            String requestId,
+            CompletableFuture<Void> completion,
+            TrackRequest request,
+            RemoteRequest generate,
+            AtomicReference<CompletableFuture<?>> http) {
+        if (closed || completion.isCancelled()) {
+            return;
+        }
+        CompletableFuture<RemoteResponse> sent = transport.send(generate);
+        http.set(sent);
+        if (completion.isCancelled()) {
+            sent.cancel(true);
+            return;
+        }
+        sent.whenComplete((response, error) -> finishGenerate(
+                requestId, completion, request, response, error));
     }
 
     @Override
