@@ -196,7 +196,7 @@ class ClientContextAdapterTest {
                 new NearbyStructureScan.Sighting("minecraft:ancient_city", 40.0, 1, 1),
                 new NearbyStructureScan.Sighting("minecraft:village_plains", 0.0, 4, 9)));
         MinecraftClientContextSource source = new MinecraftClientContextSource(
-                gatherer, undergroundConfig());
+                gatherer, mock(IConfigurationManager.class));
 
         RawClientObservation observation = source.read();
 
