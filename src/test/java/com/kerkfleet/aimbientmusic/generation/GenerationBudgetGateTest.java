@@ -12,6 +12,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,7 +42,7 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
 
 /**
- * Spec DW-13: generation budget gate with a fixed seed and fake ports.
+ * Spec DW-13 and DW-17: generation budget gate with a fixed seed and fake ports.
  */
 class GenerationBudgetGateTest {
 
@@ -56,7 +57,7 @@ class GenerationBudgetGateTest {
         boolean[] shouldSend = expectedBackgroundSends(25, 20);
         int sent = 0;
         for (int i = 0; i < 20; i++) {
-            harness.match(true);
+            harness.match(true, 1);
             harness.gate.noteTrackStarted();
             harness.gate.complete(harness.lastRequestId());
             harness.gate.requestAsync(sampleRequest(), "bg-" + i);
@@ -76,7 +77,7 @@ class GenerationBudgetGateTest {
     @DisplayName("Background requests never overlap an in-flight generation")
     void backgroundRequestsNeverOverlap() {
         Harness harness = Harness.available(100);
-        harness.match(true);
+        harness.match(true, 1);
         harness.gate.requestAsync(sampleRequest(), "first");
         harness.gate.noteTrackStarted();
         harness.gate.requestAsync(sampleRequest(), "second");
@@ -89,7 +90,7 @@ class GenerationBudgetGateTest {
     @DisplayName("At least one track start separates two background generations")
     void trackStartSeparatesBackgroundGenerations() {
         Harness harness = Harness.available(100);
-        harness.match(true);
+        harness.match(true, 1);
         harness.gate.requestAsync(sampleRequest(), "first");
         harness.gate.complete("first");
         harness.gate.requestAsync(sampleRequest(), "too-soon");
@@ -117,7 +118,7 @@ class GenerationBudgetGateTest {
     @DisplayName("No-match waits instead of spending a second credit while generation is in flight")
     void noMatchWaitsWhenGenerationInFlight() {
         Harness harness = Harness.available(100);
-        harness.match(true);
+        harness.match(true, 1);
         harness.gate.requestAsync(sampleRequest(), "background");
         harness.match(false);
         harness.gate.requestAsync(sampleRequest(), "no-match");
@@ -133,8 +134,82 @@ class GenerationBudgetGateTest {
     @DisplayName("Effective frequency 0% never sends background or no-match requests")
     void zeroEffectiveFrequencyNeverSends() {
         Harness harness = Harness.available(0);
-        harness.match(true);
+        harness.match(true, 1);
         harness.gate.requestAsync(sampleRequest(), "bg");
+        harness.match(false);
+        harness.gate.requestAsync(sampleRequest(), "load");
+
+        assertTrue(harness.inner.requests.isEmpty());
+        assertFalse(harness.gate.inFlight());
+    }
+
+    @Test
+    @DisplayName("Rung 1-2 background requests follow the normal effective-frequency roll")
+    void rungOneAndTwoFollowNormalEffectiveFrequencyRoll() {
+        assertBackgroundRollsMatch(1, 25, 25);
+        assertBackgroundRollsMatch(2, 25, 25);
+    }
+
+    @Test
+    @DisplayName("Rung 3-4 background requests roll against min(100, 2 x effective)")
+    void rungThreeAndFourRollAgainstDoubledEffectiveFrequency() {
+        assertBackgroundRollsMatch(3, 25, 50);
+        assertBackgroundRollsMatch(4, 25, 50);
+        assertBackgroundRollsMatch(3, 60, 100);
+        assertBackgroundRollsMatch(4, 80, 100);
+    }
+
+    @Test
+    @DisplayName("Effective frequency 0% never generates at any rung or on no-match")
+    void zeroEffectiveFrequencyNeverSendsAtAnyRung() {
+        Harness harness = Harness.available(0);
+        for (int rung = 1; rung <= 4; rung++) {
+            harness.match(true, rung);
+            harness.gate.noteTrackStarted();
+            harness.gate.requestAsync(sampleRequest(), "rung-" + rung);
+        }
+        harness.match(false);
+        harness.gate.requestAsync(sampleRequest(), "load");
+
+        assertTrue(harness.inner.requests.isEmpty());
+        assertFalse(harness.gate.inFlight());
+    }
+
+    @Test
+    @DisplayName("Rung 3-4 still never overlap an in-flight generation")
+    void weakMatchRequestsNeverOverlap() {
+        Harness harness = Harness.available(100);
+        harness.match(true, 4);
+        harness.gate.requestAsync(sampleRequest(), "first");
+        harness.gate.noteTrackStarted();
+        harness.gate.requestAsync(sampleRequest(), "second");
+
+        assertEquals(List.of("first"), harness.inner.requestIds);
+        assertTrue(harness.gate.inFlight());
+    }
+
+    @Test
+    @DisplayName("Rung 3-4 still require one track start between generations")
+    void weakMatchTrackStartSeparatesGenerations() {
+        Harness harness = Harness.available(100);
+        harness.match(true, 3);
+        harness.gate.requestAsync(sampleRequest(), "first");
+        harness.gate.complete("first");
+        harness.gate.requestAsync(sampleRequest(), "too-soon");
+        assertEquals(List.of("first"), harness.inner.requestIds);
+
+        harness.gate.noteTrackStarted();
+        harness.gate.requestAsync(sampleRequest(), "after-start");
+        assertEquals(List.of("first", "after-start"), harness.inner.requestIds);
+    }
+
+    @Test
+    @DisplayName("Unavailable generation never sends, including on a weak match")
+    void unavailableGenerationNeverSendsOnWeakMatch() {
+        Harness harness = Harness.available(100);
+        harness.inner.availability = GenerationAvailability.UNAVAILABLE;
+        harness.match(true, 4);
+        harness.gate.requestAsync(sampleRequest(), "weak");
         harness.match(false);
         harness.gate.requestAsync(sampleRequest(), "load");
 
@@ -165,11 +240,13 @@ class GenerationBudgetGateTest {
         Optional<LibraryTrack> match = library.select(sampleRequest());
         assertTrue(match.isPresent());
         assertTrue(library.lastSelectHadPlayableMatch());
+        assertEquals(OptionalInt.of(1), library.lastSelectionRung());
         assertEquals(1, inner.selectCount);
 
         inner.matchAvailable = false;
         assertTrue(library.select(sampleRequest()).isEmpty());
         assertFalse(library.lastSelectHadPlayableMatch());
+        assertTrue(library.lastSelectionRung().isEmpty());
         assertEquals(2, inner.selectCount);
 
         library.recordPlayed("track-1");
@@ -189,9 +266,27 @@ class GenerationBudgetGateTest {
         assertTrue(gated >= 0);
     }
 
+    @Test
+    @DisplayName("Fake clock: rung 4 at 25% generates more often than rung 1")
+    void weakMatchGeneratesMoreOftenThanStrongMatchOnFakeClock() {
+        int strong = runMatchingStarts(true, 1);
+        int weak = runMatchingStarts(true, 4);
+
+        assertTrue(strong < MATCHING_STARTS,
+                "rung 1 inner requests=" + strong + " matching starts=" + MATCHING_STARTS);
+        assertTrue(weak > strong,
+                "rung 4 inner requests=" + weak + " rung 1 inner requests=" + strong);
+        assertTrue(weak <= MATCHING_STARTS);
+    }
+
     private static int runMatchingStarts(boolean gated) {
+        return runMatchingStarts(gated, 1);
+    }
+
+    private static int runMatchingStarts(boolean gated, int rung) {
         FakeClock clock = new FakeClock();
         CountingLibrary innerLibrary = new CountingLibrary(true);
+        innerLibrary.reportedRung = rung;
         LastSelectLibrary library = new LastSelectLibrary(innerLibrary);
         FakeAudio audio = new FakeAudio();
         FakeGeneration inner = new FakeGeneration();
@@ -252,6 +347,31 @@ class GenerationBudgetGateTest {
         }
         assertEquals(MATCHING_STARTS, starts);
         return inner.requests.size();
+    }
+
+    private static void assertBackgroundRollsMatch(int rung, int effective, int rollAgainst) {
+        Harness harness = Harness.available(effective);
+        boolean[] shouldSend = expectedBackgroundSends(rollAgainst, 20);
+        int sent = 0;
+        for (int i = 0; i < 20; i++) {
+            harness.match(true, rung);
+            harness.gate.noteTrackStarted();
+            harness.gate.complete(harness.lastRequestId());
+            harness.gate.requestAsync(sampleRequest(), "rung-" + rung + "-" + i);
+            if (shouldSend[i]) {
+                sent++;
+                assertEquals(sent, harness.inner.requests.size());
+                assertEquals("rung-" + rung + "-" + i, harness.inner.requestIds.get(sent - 1));
+            } else {
+                assertEquals(sent, harness.inner.requests.size());
+            }
+        }
+        if (rollAgainst < 100) {
+            assertTrue(sent > 0);
+            assertTrue(sent < 20);
+        } else {
+            assertEquals(20, sent);
+        }
     }
 
     private static boolean[] expectedBackgroundSends(int frequency, int attempts) {
@@ -330,7 +450,12 @@ class GenerationBudgetGateTest {
         }
 
         void match(boolean playable) {
+            match(playable, playable ? 1 : 0);
+        }
+
+        void match(boolean playable, int rung) {
             match.playable = playable;
+            match.rung = playable ? OptionalInt.of(rung) : OptionalInt.empty();
         }
 
         String lastRequestId() {
@@ -343,10 +468,16 @@ class GenerationBudgetGateTest {
 
     private static final class MutableMatch implements PlayableMatchSignal {
         boolean playable = true;
+        OptionalInt rung = OptionalInt.of(1);
 
         @Override
         public boolean lastSelectHadPlayableMatch() {
             return playable;
+        }
+
+        @Override
+        public OptionalInt lastSelectionRung() {
+            return rung;
         }
     }
 
@@ -375,9 +506,11 @@ class GenerationBudgetGateTest {
 
     private static final class CountingLibrary implements TrackLibraryPort {
         boolean matchAvailable;
+        int reportedRung = 1;
         int selectCount;
         final List<String> played = new ArrayList<>();
         final List<TrackRequest> requests = new ArrayList<>();
+        private OptionalInt lastRung = OptionalInt.empty();
         private int nextId = 1;
 
         CountingLibrary(boolean matchAvailable) {
@@ -389,8 +522,10 @@ class GenerationBudgetGateTest {
             selectCount++;
             requests.add(request);
             if (!matchAvailable) {
+                lastRung = OptionalInt.empty();
                 return Optional.empty();
             }
+            lastRung = OptionalInt.of(reportedRung);
             String id = "track-" + nextId++;
             return Optional.of(new LibraryTrack(
                     id,
@@ -400,6 +535,11 @@ class GenerationBudgetGateTest {
                     null,
                     false,
                     true));
+        }
+
+        @Override
+        public OptionalInt lastSelectionRung() {
+            return lastRung;
         }
 
         @Override
