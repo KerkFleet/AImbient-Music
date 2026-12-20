@@ -20,12 +20,14 @@ import com.kerkfleet.aimbientmusic.client.modpack.YieldPreference;
 public final class ClientMusicShell {
 
     private static volatile ClientMusicShell active;
+    private static final int CLIENT_TICKS_PER_SECOND = 20;
 
     private final ModLoadedProbe probe;
     private final YieldPreference yieldPreference;
     private MusicChannelAction lastAction;
     private boolean claimedMusic;
     private volatile boolean ownsMusic;
+    private int clientTicks;
 
     public ClientMusicShell(ModLoadedProbe probe, YieldPreference yieldPreference) {
         this.probe = probe == null ? modId -> false : probe;
@@ -70,6 +72,8 @@ public final class ClientMusicShell {
 
     /**
      * One client tick. A missing player or level stops claimed audio and skips the pipeline.
+     * {@code gameTime} is ignored for the 1 Hz gate: singleplayer pause freezes
+     * {@code level.getGameTime()} while client ticks keep firing.
      */
     public void acceptClientTick(boolean playerPresent, boolean levelPresent, long gameTime,
             boolean disableVanillaMusic, boolean systemReady, MusicSourceControl control, Runnable pipelineTick) {
@@ -79,6 +83,7 @@ public final class ClientMusicShell {
 
     /**
      * One client tick, including the Music-slider mute flag used for hand-back.
+     * The director still runs at 1 Hz from a client-tick counter, including while paused.
      */
     public void acceptClientTick(boolean playerPresent, boolean levelPresent, long gameTime,
             boolean disableVanillaMusic, boolean systemReady, boolean musicMuted, MusicSourceControl control,
@@ -89,7 +94,9 @@ public final class ClientMusicShell {
                 return;
             }
             applyChannel(currentAction(disableVanillaMusic), systemReady, musicMuted, control);
-            if (gameTime % 20L != 0L || !systemReady) {
+            boolean due = clientTicks % CLIENT_TICKS_PER_SECOND == 0;
+            clientTicks++;
+            if (!due || !systemReady) {
                 return;
             }
             if (pipelineTick != null) {
@@ -106,6 +113,7 @@ public final class ClientMusicShell {
      */
     public void onSessionEnded(MusicSourceControl control) {
         try {
+            clientTicks = 0;
             if (!claimedMusic && !ownsMusic) {
                 return;
             }

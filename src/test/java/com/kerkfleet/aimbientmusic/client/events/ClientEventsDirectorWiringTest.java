@@ -48,7 +48,9 @@ class ClientEventsDirectorWiringTest {
         String shell = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/shell/ClientMusicShell.java"));
 
-        assertTrue(shell.contains("gameTime % 20L != 0L"));
+        assertTrue(shell.contains("CLIENT_TICKS_PER_SECOND"));
+        assertTrue(shell.contains("clientTicks % CLIENT_TICKS_PER_SECOND == 0"));
+        assertFalse(shell.contains("gameTime % 20L"));
         assertTrue(events.contains("ClientContextAdapter"));
         assertTrue(events.contains("adapter.capture()"));
         assertTrue(events.contains("systemManager.onTick"));
