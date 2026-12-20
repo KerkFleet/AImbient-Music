@@ -34,6 +34,7 @@ class MusicSystemManagerClientGatingTest {
         String events = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/events/ClientEvents.java"));
         assertTrue(lifecycle.contains("MusicSystemManager.getInstance()"));
+        assertTrue(lifecycle.contains("ClientAudioPlaybackFactory::create"));
         assertTrue(lifecycle.contains("EVENT_BUS.register(ClientEvents.class)"));
         assertTrue(events.contains("ClientContextAdapter"));
         assertTrue(events.contains("applyDirectorTick"));

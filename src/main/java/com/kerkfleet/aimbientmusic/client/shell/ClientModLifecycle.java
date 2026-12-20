@@ -3,8 +3,10 @@ package com.kerkfleet.aimbientmusic.client.shell;
 import java.nio.file.Path;
 
 import com.kerkfleet.aimbientmusic.AImbientMusic;
+import com.kerkfleet.aimbientmusic.ClientAudioPorts;
 import com.kerkfleet.aimbientmusic.MusicSystemManager;
 import com.kerkfleet.aimbientmusic.client.audio.BundledSoundCatalog;
+import com.kerkfleet.aimbientmusic.client.audio.openal.ClientAudioPlaybackFactory;
 import com.kerkfleet.aimbientmusic.client.events.ClientEvents;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
 import com.kerkfleet.aimbientmusic.client.modpack.ForgeModListProbe;
@@ -45,6 +47,7 @@ public final class ClientModLifecycle {
             BundledSoundCatalog.logRegistrationPlan(
                     path -> ClientModLifecycle.class.getResource(path) != null);
 
+            ClientAudioPorts.install(ClientAudioPlaybackFactory::create);
             MusicSystemManager manager = MusicSystemManager.getInstance();
             AImbientMusic.attachClientSystem(manager);
             MinecraftForge.EVENT_BUS.register(ClientEvents.class);

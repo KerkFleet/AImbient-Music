@@ -27,13 +27,16 @@ import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.ForgeEventBusAdapter;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.IMusicEventBus;
+import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
 
 /**
  * Wires {@link MusicDirector} as the only live trigger path.
  *
  * Client ticks capture a snapshot through the client-safe adapter, then call
  * {@link #onTick(ContextSnapshot)}. Generation stays on {@link NoGeneration}.
- * Library and audio ports remain unwired until Spec 2.
+ * Production playback is the client-installed OpenAL port. Production selection
+ * is {@link LocalTrackLibrary} plus {@code TrackSelector}. This class never
+ * imports {@code client/**}, so a dedicated server can load it without OpenAL.
  */
 public final class MusicSystemManager {
 
@@ -44,11 +47,14 @@ public final class MusicSystemManager {
 
     private static final Path CONFIG_DIRECTORY = Paths.get("config");
     private static final Path USER_CONFIG_FILE = CONFIG_DIRECTORY.resolve("aimbient-music.yml");
+    static final Path TRACKS_DIRECTORY = CONFIG_DIRECTORY.resolve("aimbient-music").resolve("tracks");
 
     private final IMusicEventBus eventBus;
     private final IConfigurationManager configManager;
     private final Clock clock;
     private final GenerationPort generation;
+    private final TrackLibraryPort library;
+    private final AudioPlaybackPort audio;
     private final MusicDirector director;
 
     private volatile boolean isInitialized;
@@ -62,8 +68,8 @@ public final class MusicSystemManager {
                 null,
                 new MonotonicClock(),
                 new Random(),
-                new UnwiredTrackLibrary(),
-                new UnwiredAudioPlayback(),
+                null,
+                null,
                 new NoGeneration(),
                 true);
     }
@@ -111,12 +117,18 @@ public final class MusicSystemManager {
             this.clock = Objects.requireNonNull(clock, "clock cannot be null");
             this.generation = Objects.requireNonNull(generation, "generation cannot be null");
             this.configManager = loadYaml ? initializeConfiguration() : configManager;
+            this.library = loadYaml
+                    ? startProductionLibrary(this.configManager)
+                    : Objects.requireNonNull(library, "library cannot be null");
+            this.audio = loadYaml
+                    ? ClientAudioPorts.create(this.configManager)
+                    : Objects.requireNonNull(audio, "audio cannot be null");
             DirectorSettings settings = directorSettings(this.configManager);
             this.director = new MusicDirector(
                     this.clock,
                     Objects.requireNonNull(random, "random cannot be null"),
-                    Objects.requireNonNull(library, "library cannot be null"),
-                    Objects.requireNonNull(audio, "audio cannot be null"),
+                    this.library,
+                    this.audio,
                     this.generation,
                     settings);
             this.isInitialized = true;
@@ -180,6 +192,7 @@ public final class MusicSystemManager {
             return;
         }
         try {
+            restartLibraryScanIfNeeded();
             director.updateSettings(directorSettings(configManager));
             director.onTick(snapshot);
         } catch (RuntimeException e) {
@@ -200,6 +213,7 @@ public final class MusicSystemManager {
         } catch (RuntimeException ex) {
             LOGGER.error("Could not end director session: {}", ex.getMessage(), ex);
         }
+        persistLibrarySession();
     }
 
     /**
@@ -214,6 +228,8 @@ public final class MusicSystemManager {
 
         try {
             onClientSessionEnded();
+            closePlayback();
+            closeLibrary();
 
             if (eventBus != null) {
                 LOGGER.info("Shutting down event bus...");
@@ -297,6 +313,59 @@ public final class MusicSystemManager {
         LOGGER.info("====================");
     }
 
+    private static TrackLibraryPort startProductionLibrary(IConfigurationManager configManager) {
+        int maxCacheMb = LocalTrackLibrary.DEFAULT_MAX_CACHE_MB;
+        try {
+            if (configManager != null) {
+                Integer configured = configManager.getConfig(MusicConfigDefaults.Library.MAX_CACHE_MB);
+                if (configured != null) {
+                    maxCacheMb = configured;
+                }
+            }
+        } catch (RuntimeException ex) {
+            LOGGER.warn("library.max_cache_mb could not be read; using default {}", maxCacheMb);
+        }
+        LocalTrackLibrary localLibrary = new LocalTrackLibrary(TRACKS_DIRECTORY, maxCacheMb);
+        localLibrary.start();
+        return localLibrary;
+    }
+
+    private void restartLibraryScanIfNeeded() {
+        if (library instanceof LocalTrackLibrary localLibrary) {
+            localLibrary.start();
+        }
+    }
+
+    private void persistLibrarySession() {
+        if (library instanceof LocalTrackLibrary localLibrary) {
+            try {
+                localLibrary.endSession();
+            } catch (RuntimeException ex) {
+                LOGGER.error("Could not persist library session: {}", ex.getMessage(), ex);
+            }
+        }
+    }
+
+    private void closePlayback() {
+        if (audio instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception ex) {
+                LOGGER.error("Could not close playback: {}", ex.getMessage(), ex);
+            }
+        }
+    }
+
+    private void closeLibrary() {
+        if (library instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception ex) {
+                LOGGER.error("Could not close library: {}", ex.getMessage(), ex);
+            }
+        }
+    }
+
     private boolean isDebugLoggingEnabled() {
         try {
             return configManager != null
@@ -324,6 +393,26 @@ public final class MusicSystemManager {
 
     public GenerationPort generation() {
         return generation;
+    }
+
+    /**
+     * Library port used by the director. Production wiring returns
+     * {@link LocalTrackLibrary}.
+     *
+     * @return track library port
+     */
+    public TrackLibraryPort library() {
+        return library;
+    }
+
+    /**
+     * Playback port used by the director. Production wiring returns the
+     * client-installed OpenAL engine.
+     *
+     * @return audio playback port
+     */
+    public AudioPlaybackPort audio() {
+        return audio;
     }
 
     public boolean isInitialized() {
