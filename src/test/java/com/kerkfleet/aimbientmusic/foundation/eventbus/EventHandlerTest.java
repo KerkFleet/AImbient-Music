@@ -9,62 +9,52 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.kerkfleet.aimbientmusic.domain.models.BiomeCategory;
-import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
-import com.kerkfleet.aimbientmusic.foundation.events.ContextTickEvent;
+import com.kerkfleet.aimbientmusic.foundation.events.ConfigurationChangedEvent;
 import com.kerkfleet.aimbientmusic.foundation.events.MusicEvent;
 
 /**
  * Unit tests for EventHandler interface and its default methods.
- * 
+ *
  * Tests the contract behavior of event handlers including:
  * - Default method implementations
  * - Priority handling
  * - Async behavior flags
  * - Event type handling
- * 
+ *
  * @author KerkFleet
  */
 class EventHandlerTest {
-
-    private TestGameContext testContext;
-
-    @BeforeEach
-    void setUp() {
-        testContext = new TestGameContext();
-    }
 
     @Test
     @DisplayName("Should handle basic event processing")
     void shouldHandleBasicEventProcessing() {
         // Arrange
         AtomicInteger callCount = new AtomicInteger(0);
-        EventHandler<ContextTickEvent> handler = new TestEventHandler<>(
+        EventHandler<ConfigurationChangedEvent> handler = new TestEventHandler<>(
                 event -> callCount.incrementAndGet(),
-                ContextTickEvent.class);
+                ConfigurationChangedEvent.class);
 
-        ContextTickEvent event = new ContextTickEvent(testContext, 42L);
+        ConfigurationChangedEvent event = sampleEvent("0.8", "0.9");
 
         // Act
         handler.handle(event);
 
         // Assert
         assertEquals(1, callCount.get());
-        assertEquals(ContextTickEvent.class, handler.getEventType());
+        assertEquals(ConfigurationChangedEvent.class, handler.getEventType());
     }
 
     @Test
     @DisplayName("Should use default priority of 0")
     void shouldUseDefaultPriorityOfZero() {
         // Arrange
-        EventHandler<ContextTickEvent> handler = new TestEventHandler<>(
+        EventHandler<ConfigurationChangedEvent> handler = new TestEventHandler<>(
                 event -> {
                 },
-                ContextTickEvent.class);
+                ConfigurationChangedEvent.class);
 
         // Act & Assert
         assertEquals(0, handler.getPriority());
@@ -74,10 +64,10 @@ class EventHandlerTest {
     @DisplayName("Should use default async behavior of false")
     void shouldUseDefaultAsyncBehaviorOfFalse() {
         // Arrange
-        EventHandler<ContextTickEvent> handler = new TestEventHandler<>(
+        EventHandler<ConfigurationChangedEvent> handler = new TestEventHandler<>(
                 event -> {
                 },
-                ContextTickEvent.class);
+                ConfigurationChangedEvent.class);
 
         // Act & Assert
         assertFalse(handler.isAsync());
@@ -87,10 +77,10 @@ class EventHandlerTest {
     @DisplayName("Should support custom priority")
     void shouldSupportCustomPriority() {
         // Arrange
-        EventHandler<ContextTickEvent> handler = new TestEventHandler<>(
+        EventHandler<ConfigurationChangedEvent> handler = new TestEventHandler<>(
                 event -> {
                 },
-                ContextTickEvent.class,
+                ConfigurationChangedEvent.class,
                 100);
 
         // Act & Assert
@@ -101,10 +91,10 @@ class EventHandlerTest {
     @DisplayName("Should support async behavior")
     void shouldSupportAsyncBehavior() {
         // Arrange
-        EventHandler<ContextTickEvent> handler = new TestEventHandler<>(
+        EventHandler<ConfigurationChangedEvent> handler = new TestEventHandler<>(
                 event -> {
                 },
-                ContextTickEvent.class,
+                ConfigurationChangedEvent.class,
                 0,
                 true);
 
@@ -116,7 +106,7 @@ class EventHandlerTest {
     @DisplayName("Should throw UnsupportedOperationException for default getEventType")
     void shouldThrowUnsupportedOperationExceptionForDefaultGetEventType() {
         // Arrange
-        EventHandler<ContextTickEvent> handlerWithoutEventType = event -> {
+        EventHandler<ConfigurationChangedEvent> handlerWithoutEventType = event -> {
         };
 
         // Act & Assert
@@ -135,15 +125,15 @@ class EventHandlerTest {
         AtomicInteger callCount = new AtomicInteger(0);
 
         // Create handler as lambda (will need explicit event type)
-        EventHandler<ContextTickEvent> lambdaHandler = new EventHandler<ContextTickEvent>() {
+        EventHandler<ConfigurationChangedEvent> lambdaHandler = new EventHandler<ConfigurationChangedEvent>() {
             @Override
-            public void handle(ContextTickEvent event) {
+            public void handle(ConfigurationChangedEvent event) {
                 callCount.incrementAndGet();
             }
 
             @Override
-            public Class<ContextTickEvent> getEventType() {
-                return ContextTickEvent.class;
+            public Class<ConfigurationChangedEvent> getEventType() {
+                return ConfigurationChangedEvent.class;
             }
 
             @Override
@@ -157,14 +147,14 @@ class EventHandlerTest {
             }
         };
 
-        ContextTickEvent event = new ContextTickEvent(testContext, 123L);
+        ConfigurationChangedEvent event = sampleEvent("0.8", "0.9");
 
         // Act
         lambdaHandler.handle(event);
 
         // Assert
         assertEquals(1, callCount.get());
-        assertEquals(ContextTickEvent.class, lambdaHandler.getEventType());
+        assertEquals(ConfigurationChangedEvent.class, lambdaHandler.getEventType());
         assertEquals(50, lambdaHandler.getPriority());
         assertTrue(lambdaHandler.isAsync());
     }
@@ -175,22 +165,22 @@ class EventHandlerTest {
         // Test with different event types to ensure type safety
         AtomicInteger contextEventCount = new AtomicInteger(0);
 
-        EventHandler<ContextTickEvent> contextHandler = new TestEventHandler<>(
+        EventHandler<ConfigurationChangedEvent> contextHandler = new TestEventHandler<>(
                 event -> {
-                    assertNotNull(event.getGameContext());
-                    assertTrue(event.getTickNumber() >= 0);
+                    assertNotNull(event.getConfigurationPath());
+                    assertNotNull(event.getNewValue());
                     contextEventCount.incrementAndGet();
                 },
-                ContextTickEvent.class);
+                ConfigurationChangedEvent.class);
 
-        ContextTickEvent contextEvent = new ContextTickEvent(testContext, 456L);
+        ConfigurationChangedEvent contextEvent = sampleEvent("0.8", "0.9");
 
         // Act
         contextHandler.handle(contextEvent);
 
         // Assert
         assertEquals(1, contextEventCount.get());
-        assertEquals(ContextTickEvent.class, contextHandler.getEventType());
+        assertEquals(ConfigurationChangedEvent.class, contextHandler.getEventType());
     }
 
     @Test
@@ -200,20 +190,20 @@ class EventHandlerTest {
         AtomicInteger primaryCount = new AtomicInteger(0);
         AtomicInteger secondaryCount = new AtomicInteger(0);
 
-        EventHandler<ContextTickEvent> primaryHandler = new TestEventHandler<>(
+        EventHandler<ConfigurationChangedEvent> primaryHandler = new TestEventHandler<>(
                 event -> primaryCount.incrementAndGet(),
-                ContextTickEvent.class,
+                ConfigurationChangedEvent.class,
                 100);
 
-        EventHandler<ContextTickEvent> compositeHandler = new TestEventHandler<>(
+        EventHandler<ConfigurationChangedEvent> compositeHandler = new TestEventHandler<>(
                 event -> {
                     primaryHandler.handle(event);
                     secondaryCount.incrementAndGet();
                 },
-                ContextTickEvent.class,
+                ConfigurationChangedEvent.class,
                 50);
 
-        ContextTickEvent event = new ContextTickEvent(testContext, 789L);
+        ConfigurationChangedEvent event = sampleEvent("0.8", "0.9");
 
         // Act
         compositeHandler.handle(event);
@@ -230,13 +220,13 @@ class EventHandlerTest {
     void shouldHandleNullEventsGracefullyInImplementations() {
         // Note: The interface doesn't prevent null events, so implementations should
         // handle them
-        EventHandler<ContextTickEvent> nullSafeHandler = new TestEventHandler<>(
+        EventHandler<ConfigurationChangedEvent> nullSafeHandler = new TestEventHandler<>(
                 event -> {
                     if (event != null) {
-                        assertNotNull(event.getGameContext());
+                        assertNotNull(event.getConfigurationPath());
                     }
                 },
-                ContextTickEvent.class);
+                ConfigurationChangedEvent.class);
 
         // Act & Assert - Should not throw exception
         assertDoesNotThrow(() -> nullSafeHandler.handle(null));
@@ -246,19 +236,19 @@ class EventHandlerTest {
     @DisplayName("Should support priority comparison patterns")
     void shouldSupportPriorityComparisonPatterns() {
         // Create handlers with different priorities
-        EventHandler<ContextTickEvent> lowPriority = new TestEventHandler<>(event -> {
-        }, ContextTickEvent.class, 10);
-        EventHandler<ContextTickEvent> mediumPriority = new TestEventHandler<>(event -> {
-        }, ContextTickEvent.class, 50);
-        EventHandler<ContextTickEvent> highPriority = new TestEventHandler<>(event -> {
-        }, ContextTickEvent.class, 100);
+        EventHandler<ConfigurationChangedEvent> lowPriority = new TestEventHandler<>(event -> {
+        }, ConfigurationChangedEvent.class, 10);
+        EventHandler<ConfigurationChangedEvent> mediumPriority = new TestEventHandler<>(event -> {
+        }, ConfigurationChangedEvent.class, 50);
+        EventHandler<ConfigurationChangedEvent> highPriority = new TestEventHandler<>(event -> {
+        }, ConfigurationChangedEvent.class, 100);
 
         // Test priority comparison (as would be used in event bus sorting)
         assertTrue(highPriority.getPriority() > mediumPriority.getPriority());
         assertTrue(mediumPriority.getPriority() > lowPriority.getPriority());
 
         // Test that we can sort by priority
-        java.util.List<EventHandler<ContextTickEvent>> handlers = java.util.Arrays.asList(
+        java.util.List<EventHandler<ConfigurationChangedEvent>> handlers = java.util.Arrays.asList(
                 lowPriority, highPriority, mediumPriority);
 
         handlers.sort((a, b) -> Integer.compare(b.getPriority(), a.getPriority()));
@@ -266,6 +256,10 @@ class EventHandlerTest {
         assertEquals(100, handlers.get(0).getPriority());
         assertEquals(50, handlers.get(1).getPriority());
         assertEquals(10, handlers.get(2).getPriority());
+    }
+
+    private static ConfigurationChangedEvent sampleEvent(String oldValue, String newValue) {
+        return new ConfigurationChangedEvent("music.audio.volume", oldValue, newValue);
     }
 
     /**
@@ -311,96 +305,6 @@ class EventHandlerTest {
         @Override
         public boolean isAsync() {
             return async;
-        }
-    }
-
-    /**
-     * Test implementation of IGameContext.
-     */
-    private static class TestGameContext implements IGameContext {
-        @Override
-        public BiomeCategory getBiomeCategory() {
-            return BiomeCategory.FOREST;
-        }
-
-        @Override
-        public String getWeather() {
-            return "clear";
-        }
-
-        @Override
-        public String getTimeOfDay() {
-            return "day";
-        }
-
-        @Override
-        public String getDimension() {
-            return "overworld";
-        }
-
-        @Override
-        public boolean isUnderground() {
-            return false;
-        }
-
-        @Override
-        public String getCurrentActivity() {
-            return "exploring";
-        }
-
-        @Override
-        public String getHeightBand() {
-            return "surface";
-        }
-
-        @Override
-        public String getNearbyStructure() {
-            return null;
-        }
-
-        @Override
-        public boolean isInCombat() {
-            return false;
-        }
-
-        @Override
-        public boolean isNearBoss() {
-            return false;
-        }
-
-        @Override
-        public String getHealthLevel() {
-            return "high";
-        }
-
-        @Override
-        public int getNearbyMobCount() {
-            return 0;
-        }
-
-        @Override
-        public int getLightLevel() {
-            return 15;
-        }
-
-        @Override
-        public String getEquipment() {
-            return "exploration";
-        }
-
-        @Override
-        public boolean isMounted() {
-            return false;
-        }
-
-        @Override
-        public int getContextHash() {
-            return 12345;
-        }
-
-        @Override
-        public long getTimestamp() {
-            return System.currentTimeMillis();
         }
     }
 }

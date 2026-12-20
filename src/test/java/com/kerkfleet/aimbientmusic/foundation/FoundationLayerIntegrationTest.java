@@ -12,29 +12,25 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.kerkfleet.aimbientmusic.domain.models.BiomeCategory;
-import com.kerkfleet.aimbientmusic.domain.models.IGameContext;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.EventHandler;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.ForgeEventBusAdapter;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.IMusicEventBus;
-import com.kerkfleet.aimbientmusic.foundation.events.ContextTickEvent;
+import com.kerkfleet.aimbientmusic.foundation.events.ConfigurationChangedEvent;
 
 /**
  * Integration test for Foundation Layer components.
- * 
+ *
  * Verifies that the event system works correctly with real implementations.
- * 
+ *
  * @author KerkFleet
  */
 class FoundationLayerIntegrationTest {
 
     private IMusicEventBus eventBus;
-    private TestGameContext testContext;
 
     @BeforeEach
     void setUp() {
         eventBus = new ForgeEventBusAdapter();
-        testContext = new TestGameContext();
     }
 
     @AfterEach
@@ -49,29 +45,31 @@ class FoundationLayerIntegrationTest {
         CountDownLatch latch = new CountDownLatch(1);
         AtomicInteger handlerCallCount = new AtomicInteger(0);
 
-        EventHandler<ContextTickEvent> handler = new EventHandler<ContextTickEvent>() {
+        EventHandler<ConfigurationChangedEvent> handler = new EventHandler<ConfigurationChangedEvent>() {
             @Override
-            public void handle(ContextTickEvent event) {
+            public void handle(ConfigurationChangedEvent event) {
                 handlerCallCount.incrementAndGet();
-                assertEquals(testContext, event.getGameContext());
-                assertEquals(123L, event.getTickNumber());
+                assertEquals("music.audio.volume", event.getConfigurationPath());
+                assertEquals("0.8", event.getOldValue());
+                assertEquals("0.9", event.getNewValue());
                 latch.countDown();
             }
 
             @Override
-            public Class<ContextTickEvent> getEventType() {
-                return ContextTickEvent.class;
+            public Class<ConfigurationChangedEvent> getEventType() {
+                return ConfigurationChangedEvent.class;
             }
         };
 
         // Act
-        eventBus.subscribe(ContextTickEvent.class, handler);
-        eventBus.publish(new ContextTickEvent(testContext, 123L));
+        eventBus.subscribe(ConfigurationChangedEvent.class, handler);
+        eventBus.publish(new ConfigurationChangedEvent("music.audio.volume", "0.8", "0.9"));
 
         // Assert
         assertTrue(latch.await(5, TimeUnit.SECONDS), "Event handler should be called within timeout");
         assertEquals(1, handlerCallCount.get(), "Handler should be called exactly once");
-        assertEquals(1, eventBus.getHandlerCount(ContextTickEvent.class), "Should have one handler registered");
+        assertEquals(1, eventBus.getHandlerCount(ConfigurationChangedEvent.class),
+                "Should have one handler registered");
     }
 
     @Test
@@ -83,46 +81,48 @@ class FoundationLayerIntegrationTest {
         AtomicInteger highPriorityOrder = new AtomicInteger(-1);
         AtomicInteger lowPriorityOrder = new AtomicInteger(-1);
 
-        EventHandler<ContextTickEvent> highPriorityHandler = new EventHandler<ContextTickEvent>() {
-            @Override
-            public void handle(ContextTickEvent event) {
-                highPriorityOrder.set(callOrder.getAndIncrement());
-                latch.countDown();
-            }
+        EventHandler<ConfigurationChangedEvent> highPriorityHandler =
+                new EventHandler<ConfigurationChangedEvent>() {
+                    @Override
+                    public void handle(ConfigurationChangedEvent event) {
+                        highPriorityOrder.set(callOrder.getAndIncrement());
+                        latch.countDown();
+                    }
 
-            @Override
-            public Class<ContextTickEvent> getEventType() {
-                return ContextTickEvent.class;
-            }
+                    @Override
+                    public Class<ConfigurationChangedEvent> getEventType() {
+                        return ConfigurationChangedEvent.class;
+                    }
 
-            @Override
-            public int getPriority() {
-                return 100;
-            }
-        };
+                    @Override
+                    public int getPriority() {
+                        return 100;
+                    }
+                };
 
-        EventHandler<ContextTickEvent> lowPriorityHandler = new EventHandler<ContextTickEvent>() {
-            @Override
-            public void handle(ContextTickEvent event) {
-                lowPriorityOrder.set(callOrder.getAndIncrement());
-                latch.countDown();
-            }
+        EventHandler<ConfigurationChangedEvent> lowPriorityHandler =
+                new EventHandler<ConfigurationChangedEvent>() {
+                    @Override
+                    public void handle(ConfigurationChangedEvent event) {
+                        lowPriorityOrder.set(callOrder.getAndIncrement());
+                        latch.countDown();
+                    }
 
-            @Override
-            public Class<ContextTickEvent> getEventType() {
-                return ContextTickEvent.class;
-            }
+                    @Override
+                    public Class<ConfigurationChangedEvent> getEventType() {
+                        return ConfigurationChangedEvent.class;
+                    }
 
-            @Override
-            public int getPriority() {
-                return 10;
-            }
-        };
+                    @Override
+                    public int getPriority() {
+                        return 10;
+                    }
+                };
 
         // Act
-        eventBus.subscribe(ContextTickEvent.class, lowPriorityHandler); // Register low priority first
-        eventBus.subscribe(ContextTickEvent.class, highPriorityHandler); // Register high priority second
-        eventBus.publish(new ContextTickEvent(testContext, 456L));
+        eventBus.subscribe(ConfigurationChangedEvent.class, lowPriorityHandler);
+        eventBus.subscribe(ConfigurationChangedEvent.class, highPriorityHandler);
+        eventBus.publish(new ConfigurationChangedEvent("music.audio.volume", "0.8", "0.9"));
 
         // Assert
         assertTrue(latch.await(5, TimeUnit.SECONDS), "Both handlers should be called within timeout");
@@ -136,119 +136,30 @@ class FoundationLayerIntegrationTest {
         // Arrange
         AtomicInteger callCount = new AtomicInteger(0);
 
-        EventHandler<ContextTickEvent> handler = new EventHandler<ContextTickEvent>() {
+        EventHandler<ConfigurationChangedEvent> handler = new EventHandler<ConfigurationChangedEvent>() {
             @Override
-            public void handle(ContextTickEvent event) {
+            public void handle(ConfigurationChangedEvent event) {
                 callCount.incrementAndGet();
             }
 
             @Override
-            public Class<ContextTickEvent> getEventType() {
-                return ContextTickEvent.class;
+            public Class<ConfigurationChangedEvent> getEventType() {
+                return ConfigurationChangedEvent.class;
             }
         };
 
         // Act
-        eventBus.subscribe(ContextTickEvent.class, handler);
-        eventBus.publish(new ContextTickEvent(testContext, 1L));
+        eventBus.subscribe(ConfigurationChangedEvent.class, handler);
+        eventBus.publish(new ConfigurationChangedEvent("music.audio.volume", "0.8", "0.9"));
         Thread.sleep(100); // Give time for event to be processed
 
         eventBus.unsubscribe(handler);
-        eventBus.publish(new ContextTickEvent(testContext, 2L));
+        eventBus.publish(new ConfigurationChangedEvent("music.audio.volume", "0.9", "1.0"));
         Thread.sleep(100); // Give time for event to be processed
 
         // Assert
         assertEquals(1, callCount.get(), "Handler should only be called once (before unsubscribe)");
-        assertEquals(0, eventBus.getHandlerCount(ContextTickEvent.class), "Should have no handlers after unsubscribe");
-    }
-
-    /**
-     * Test implementation of IGameContext.
-     */
-    private static class TestGameContext implements IGameContext {
-        @Override
-        public BiomeCategory getBiomeCategory() {
-            return BiomeCategory.FOREST;
-        }
-
-        @Override
-        public String getWeather() {
-            return "clear";
-        }
-
-        @Override
-        public String getTimeOfDay() {
-            return "day";
-        }
-
-        @Override
-        public String getDimension() {
-            return "overworld";
-        }
-
-        @Override
-        public boolean isUnderground() {
-            return false;
-        }
-
-        @Override
-        public String getCurrentActivity() {
-            return "exploring";
-        }
-
-        @Override
-        public String getHeightBand() {
-            return "surface";
-        }
-
-        @Override
-        public String getNearbyStructure() {
-            return null;
-        }
-
-        @Override
-        public boolean isInCombat() {
-            return false;
-        }
-
-        @Override
-        public boolean isNearBoss() {
-            return false;
-        }
-
-        @Override
-        public String getHealthLevel() {
-            return "high";
-        }
-
-        @Override
-        public int getNearbyMobCount() {
-            return 0;
-        }
-
-        @Override
-        public int getLightLevel() {
-            return 15;
-        }
-
-        @Override
-        public String getEquipment() {
-            return "exploration";
-        }
-
-        @Override
-        public boolean isMounted() {
-            return false;
-        }
-
-        @Override
-        public int getContextHash() {
-            return 12345;
-        }
-
-        @Override
-        public long getTimestamp() {
-            return System.currentTimeMillis();
-        }
+        assertEquals(0, eventBus.getHandlerCount(ConfigurationChangedEvent.class),
+                "Should have no handlers after unsubscribe");
     }
 }

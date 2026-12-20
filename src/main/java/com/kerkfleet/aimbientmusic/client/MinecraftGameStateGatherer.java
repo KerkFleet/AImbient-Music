@@ -440,7 +440,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 double nearestHostileDistance = Double.isInfinite(proximity.nearestDistance())
                         ? -1
                         : proximity.nearestDistance();
-                // Live CombatDetectionStrategy still reads targeting count until this path is replaced.
+                // Live combat still reads targeting count until this path is replaced.
                 // Client targeting AI is not reliable, so nearby hostiles feed that field.
                 int targetingCount = LiveCombatTargeting.targetingCount(proximity.count());
                 return new MobData(proximity.count(), passiveCount, targetingCount,

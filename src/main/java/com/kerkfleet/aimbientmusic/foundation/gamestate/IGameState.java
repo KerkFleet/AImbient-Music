@@ -10,9 +10,9 @@ import java.util.Set;
  * that can be gathered from the Minecraft client. The data is intentionally
  * kept as raw as possible to allow for flexible interpretation via strategies.
  * 
- * Unlike IGameContext, this interface contains no domain-specific logic
- * or interpretation. All values are basic types that can be easily
- * gathered from the game engine without complex processing.
+ * This interface contains no domain-specific logic or interpretation.
+ * All values are basic types that can be easily gathered from the game
+ * engine without complex processing.
  * 
  * The Processing Layer will use Strategy Layer components to interpret
  * this raw state into meaningful context for music generation.
