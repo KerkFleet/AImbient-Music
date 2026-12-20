@@ -62,7 +62,7 @@ class LocationWithoutHeightCapsRegressionTest {
         assertFalse(source.contains("UndergroundDetectionStrategy"));
         assertTrue(source.contains("LocationClassifier.classify("));
         assertTrue(source.contains("getSeaLevel()") || source.contains("LocationClassifier"));
-        assertTrue(Files.exists(Path.of(
+        assertFalse(Files.exists(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/strategy/context/"
                         + "UndergroundDetectionStrategy.java")));
     }

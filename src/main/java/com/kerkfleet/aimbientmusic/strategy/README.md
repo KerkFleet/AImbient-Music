@@ -1,9 +1,5 @@
 # Strategy Layer
 
-Live context interpretation still uses these types:
-
-- `context/ActivityDetectionStrategy` and `IActivityDetectionStrategy`
-- `context/UndergroundDetectionStrategy` and `IUndergroundDetectionStrategy`
-- `context/ActivityDetectionResult` and `UndergroundDetectionResult`
-- `context/IContextInterpretationStrategy` and `ContextInterpretationException`
-- `validation/StrategyConfiguration`
+Live activity and location labels come from `client/gather/SnapshotLabels` and
+`client/gather/LocationClassifier`. This package no longer holds interpretation
+strategies.
