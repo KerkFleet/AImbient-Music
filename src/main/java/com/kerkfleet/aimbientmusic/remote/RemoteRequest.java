@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic.remote;
 
 import java.net.URI;
+import java.util.Arrays;
 import java.util.Objects;
 
 /**
@@ -11,6 +12,9 @@ public final class RemoteRequest {
     private final URI uri;
     private final String method;
     private final String jsonBody;
+    private final byte[] rawBody;
+    private final String contentType;
+    private final String accept;
     private final String bearerToken;
     private final boolean generationCall;
     private final int maxBytes;
@@ -21,6 +25,9 @@ public final class RemoteRequest {
             URI uri,
             String method,
             String jsonBody,
+            byte[] rawBody,
+            String contentType,
+            String accept,
             String bearerToken,
             boolean generationCall,
             int maxBytes,
@@ -29,6 +36,9 @@ public final class RemoteRequest {
         this.uri = Objects.requireNonNull(uri, "uri cannot be null");
         this.method = method;
         this.jsonBody = jsonBody;
+        this.rawBody = rawBody == null ? null : Arrays.copyOf(rawBody, rawBody.length);
+        this.contentType = contentType;
+        this.accept = accept;
         this.bearerToken = bearerToken;
         this.generationCall = generationCall;
         this.maxBytes = maxBytes;
@@ -44,7 +54,7 @@ public final class RemoteRequest {
      * @return request
      */
     public static RemoteRequest get(URI uri, int maxBytes) {
-        return new RemoteRequest(uri, "GET", null, null, false, maxBytes, null, null);
+        return new RemoteRequest(uri, "GET", null, null, null, null, null, false, maxBytes, null, null);
     }
 
     /**
@@ -77,7 +87,8 @@ public final class RemoteRequest {
      */
     public static RemoteRequest audio(URI uri, String expectedSha256) {
         return new RemoteRequest(
-                uri, "GET", null, null, false, RemoteLimits.AUDIO_MAX_BYTES, expectedSha256, null);
+                uri, "GET", null, null, null, null, null, false, RemoteLimits.AUDIO_MAX_BYTES,
+                expectedSha256, null);
     }
 
     /**
@@ -92,7 +103,43 @@ public final class RemoteRequest {
      */
     public static RemoteRequest postJson(
             URI uri, String jsonBody, String bearerToken, boolean generationCall, int maxBytes) {
-        return new RemoteRequest(uri, "POST", jsonBody, bearerToken, generationCall, maxBytes, null, null);
+        return new RemoteRequest(
+                uri, "POST", jsonBody, null, "application/json", null, bearerToken, generationCall,
+                maxBytes, null, null);
+    }
+
+    /**
+     * Multipart POST. Generation calls use the 120 s timeout.
+     *
+     * @param uri            target
+     * @param body           multipart body bytes
+     * @param contentType    {@code multipart/form-data; boundary=...}
+     * @param accept         Accept header, or null
+     * @param bearerToken    optional bearer token
+     * @param generationCall true for generation
+     * @param maxBytes       decoded cap
+     * @return request
+     */
+    public static RemoteRequest postMultipart(
+            URI uri,
+            byte[] body,
+            String contentType,
+            String accept,
+            String bearerToken,
+            boolean generationCall,
+            int maxBytes) {
+        return new RemoteRequest(
+                uri,
+                "POST",
+                null,
+                body,
+                contentType,
+                accept,
+                bearerToken,
+                generationCall,
+                maxBytes,
+                null,
+                null);
     }
 
     /**
@@ -102,8 +149,7 @@ public final class RemoteRequest {
      * @return copy
      */
     public RemoteRequest withBearerToken(String token) {
-        return new RemoteRequest(
-                uri, method, jsonBody, token, generationCall, maxBytes, expectedSha256, ifNoneMatch);
+        return copy(token, ifNoneMatch);
     }
 
     /**
@@ -114,8 +160,7 @@ public final class RemoteRequest {
      */
     public RemoteRequest withIfNoneMatch(String etag) {
         String value = etag == null || etag.isBlank() ? null : etag;
-        return new RemoteRequest(
-                uri, method, jsonBody, bearerToken, generationCall, maxBytes, expectedSha256, value);
+        return copy(bearerToken, value);
     }
 
     public URI uri() {
@@ -128,6 +173,33 @@ public final class RemoteRequest {
 
     public String jsonBody() {
         return jsonBody;
+    }
+
+    /**
+     * Raw POST body for multipart calls, or null for JSON/GET.
+     *
+     * @return body copy, or null
+     */
+    public byte[] rawBody() {
+        return rawBody == null ? null : Arrays.copyOf(rawBody, rawBody.length);
+    }
+
+    /**
+     * Content-Type for POST bodies.
+     *
+     * @return content type, or null
+     */
+    public String contentType() {
+        return contentType;
+    }
+
+    /**
+     * Accept header, or null when the call does not set one.
+     *
+     * @return Accept value
+     */
+    public String accept() {
+        return accept;
     }
 
     String bearerToken() {
@@ -158,5 +230,20 @@ public final class RemoteRequest {
     @Override
     public String toString() {
         return method + " " + uri;
+    }
+
+    private RemoteRequest copy(String token, String etag) {
+        return new RemoteRequest(
+                uri,
+                method,
+                jsonBody,
+                rawBody,
+                contentType,
+                accept,
+                token,
+                generationCall,
+                maxBytes,
+                expectedSha256,
+                etag);
     }
 }

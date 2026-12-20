@@ -373,7 +373,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
             byFile.put(track.file(), track);
         }
         Set<Path> seen = new HashSet<>();
-        for (Path oggFile : scanner.listOggFiles()) {
+        for (Path oggFile : scanner.listAudioFiles()) {
             seen.add(oggFile);
             IndexedTrack existing = byFile.get(oggFile);
             try {

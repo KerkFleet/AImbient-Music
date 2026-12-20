@@ -80,7 +80,7 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
     public static OpenAlStreamingPlayback createDefault() {
         OpenAlStreamingPlayback playback = new OpenAlStreamingPlayback(
                 new LwjglOpenAlBinding(),
-                VorbisStreamDecoder.factory(),
+                FormatSelectingDecoder.factory(),
                 new MinecraftVolumeSource(),
                 new SystemPlaybackClock(),
                 StreamingSettings.defaults(),

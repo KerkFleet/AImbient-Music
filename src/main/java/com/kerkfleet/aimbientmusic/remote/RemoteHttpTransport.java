@@ -174,10 +174,25 @@ public final class RemoteHttpTransport implements AutoCloseable {
         if (ifNoneMatch != null && !ifNoneMatch.isBlank() && headerSafe(ifNoneMatch)) {
             builder.header("If-None-Match", ifNoneMatch);
         }
+        String accept = request.accept();
+        if (accept != null && !accept.isBlank() && headerSafe(accept)) {
+            builder.header("Accept", accept);
+        }
         if ("POST".equals(request.method())) {
-            String json = request.jsonBody() == null ? "" : request.jsonBody();
-            builder.header("Content-Type", "application/json");
-            builder.POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+            byte[] raw = request.rawBody();
+            if (raw != null) {
+                String contentType = request.contentType() == null
+                        ? "application/octet-stream"
+                        : request.contentType();
+                if (headerSafe(contentType)) {
+                    builder.header("Content-Type", contentType);
+                }
+                builder.POST(HttpRequest.BodyPublishers.ofByteArray(raw));
+            } else {
+                String json = request.jsonBody() == null ? "" : request.jsonBody();
+                builder.header("Content-Type", "application/json");
+                builder.POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+            }
         } else {
             builder.GET();
         }
