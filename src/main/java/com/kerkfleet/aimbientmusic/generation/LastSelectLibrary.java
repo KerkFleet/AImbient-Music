@@ -1,0 +1,63 @@
+package com.kerkfleet.aimbientmusic.generation;
+
+import java.util.Objects;
+import java.util.Optional;
+
+import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
+import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
+
+/**
+ * Records the last {@link TrackLibraryPort#select(TrackRequest)} outcome without
+ * selecting again. {@link #recordPlayed(String)} notifies a track-start listener
+ * so the generation gate can separate requests.
+ */
+public final class LastSelectLibrary implements TrackLibraryPort, PlayableMatchSignal {
+
+    private final TrackLibraryPort inner;
+    private Runnable trackStarted = () -> {
+    };
+    private boolean lastSelectHadPlayableMatch;
+
+    /**
+     * Wraps {@code inner} and records each select result.
+     *
+     * @param inner library that performs the real select
+     */
+    public LastSelectLibrary(TrackLibraryPort inner) {
+        this.inner = Objects.requireNonNull(inner, "inner cannot be null");
+    }
+
+    /**
+     * Listener invoked after a successful {@link #recordPlayed(String)}.
+     *
+     * @param trackStarted callback, or null to clear
+     */
+    public void setTrackStartedListener(Runnable trackStarted) {
+        this.trackStarted = trackStarted == null ? () -> {
+        } : trackStarted;
+    }
+
+    @Override
+    public Optional<LibraryTrack> select(TrackRequest request) {
+        Optional<LibraryTrack> match = inner.select(request);
+        lastSelectHadPlayableMatch = match != null && match.isPresent();
+        return match;
+    }
+
+    @Override
+    public void recordPlayed(String trackId) {
+        inner.recordPlayed(trackId);
+        trackStarted.run();
+    }
+
+    @Override
+    public void markUnplayable(String trackId) {
+        inner.markUnplayable(trackId);
+    }
+
+    @Override
+    public boolean lastSelectHadPlayableMatch() {
+        return lastSelectHadPlayableMatch;
+    }
+}

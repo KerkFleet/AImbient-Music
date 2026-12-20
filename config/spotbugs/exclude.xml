@@ -83,6 +83,15 @@
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
 
+    <!-- Generation budget tests inject a fixed seed so frequency rolls stay deterministic. -->
+    <Match>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.generation.GenerationBudgetGateTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.generation.GenerationBudgetGateTest$Harness"/>
+        </Or>
+        <Bug pattern="PREDICTABLE_RANDOM"/>
+    </Match>
+
     <!-- Tests assert event field identity with assertSame; == is the intended check. -->
     <Match>
         <Or>
