@@ -55,6 +55,32 @@ public final class NearbyStructureScan {
         return List.copyOf(ids);
     }
 
-    public record Sighting(String id, double distance) {
+    /**
+     * One nearby structure. {@code originChunkX}/{@code originChunkZ} are the
+     * structure start's origin chunk, used as the session dedup key.
+     */
+    public record Sighting(String id, double distance, int originChunkX, int originChunkZ) {
+
+        /**
+         * Sighting without an origin chunk. Prefer the four-argument constructor
+         * when the start's origin is known.
+         */
+        public Sighting(String id, double distance) {
+            this(id, distance, 0, 0);
+        }
+    }
+
+    /**
+     * Client structure starts are not a correctness source. Data is available
+     * only when an integrated server level can be read, or when a probed
+     * client chunk actually exposed a start.
+     *
+     * @param integratedServerLevel true when a single-player server level is readable
+     * @param clientChunkExposedStart true when a client chunk reported a start
+     * @return true when structure sightings may be trusted
+     */
+    public static boolean structureDataAvailable(
+            boolean integratedServerLevel, boolean clientChunkExposedStart) {
+        return integratedServerLevel || clientChunkExposedStart;
     }
 }

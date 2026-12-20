@@ -34,4 +34,18 @@ public final class EntityTickTimes {
     public static boolean insideCombatWindow(long millisSinceHit) {
         return millisSinceHit >= 0L && millisSinceHit < COMBAT_WINDOW_MILLIS;
     }
+
+    /**
+     * Converts a relative "millis since hit" into an absolute clock timestamp.
+     *
+     * @param nowMillis   current clock millis
+     * @param millisSince milliseconds since the hit, or negative when none
+     * @return absolute timestamp, or {@code -1} when there was no hit
+     */
+    public static long absoluteTimestamp(long nowMillis, long millisSince) {
+        if (millisSince < 0L) {
+            return -1L;
+        }
+        return nowMillis - millisSince;
+    }
 }

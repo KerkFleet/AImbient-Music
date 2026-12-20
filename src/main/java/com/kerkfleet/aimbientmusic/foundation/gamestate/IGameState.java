@@ -70,6 +70,15 @@ public interface IGameState {
     int getLightLevel();
 
     /**
+     * Gets sky light at the player's position.
+     *
+     * @return sky light (0-15)
+     */
+    default int getSkyLight() {
+        return getLightLevel();
+    }
+
+    /**
      * Gets the sea level for the current dimension.
      * 
      * @return sea level Y coordinate
@@ -204,6 +213,33 @@ public interface IGameState {
     boolean isFlying();
 
     /**
+     * Checks if the player is fall-flying with an Elytra.
+     *
+     * @return true if Elytra flying
+     */
+    default boolean isElytraFlying() {
+        return false;
+    }
+
+    /**
+     * Checks if the client is paused, including pause-on-lost-focus.
+     *
+     * @return true if paused
+     */
+    default boolean isPaused() {
+        return false;
+    }
+
+    /**
+     * Checks if the game window is focused.
+     *
+     * @return true if focused
+     */
+    default boolean isWindowFocused() {
+        return true;
+    }
+
+    /**
      * Checks if the player is riding a vehicle.
      * 
      * @return true if mounted
@@ -272,6 +308,15 @@ public interface IGameState {
     List<String> getNearbyBossEntities();
 
     /**
+     * Checks if a boss bar is visible on the client overlay.
+     *
+     * @return true if a boss bar is visible
+     */
+    default boolean isBossBarVisible() {
+        return false;
+    }
+
+    /**
      * Gets the distance to the nearest hostile mob.
      * 
      * @return distance in blocks, or -1 if no hostile mobs nearby
@@ -286,6 +331,15 @@ public interface IGameState {
      * @return list of structure types nearby (e.g., "minecraft:village")
      */
     List<String> getNearbyStructures();
+
+    /**
+     * Checks if structure start data was readable for this scan.
+     *
+     * @return true when structure sightings can be trusted
+     */
+    default boolean isStructureDataAvailable() {
+        return false;
+    }
 
     /**
      * Gets the distance to the nearest structure.
