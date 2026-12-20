@@ -1,0 +1,311 @@
+package com.kerkfleet.aimbientmusic.remote.hosted;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.kerkfleet.aimbientmusic.contract.v1.ContractV1Codec;
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
+import com.kerkfleet.aimbientmusic.contract.v1.GenerateRequestV1;
+import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
+import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
+import com.kerkfleet.aimbientmusic.remote.RemoteBackoff;
+import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
+
+/**
+ * Spec DW-11: hosted generate contract, SHA save, and error table.
+ */
+class HostedGenerateContractTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    @DisplayName("Generate request matches the fixture and contains no prompt text")
+    void generateRequestMatchesFixtureWithoutPrompt() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            byte[] ogg = HostedTestSupport.oggBytes();
+            String sha = HostedTestSupport.sha256Hex(ogg);
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.json("/v1/generate", 200, HostedTestSupport.generateSuccessJson(server.url("/gen-abc123.ogg"), sha));
+            server.bytes("/gen-abc123.ogg", 200, ogg);
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-1");
+                HostedTestSupport.await(harness.port, "req-1");
+                String body = server.lastGenerateBody.get();
+                Map<String, Object> actual = HostedTestSupport.parseObject(body);
+                Map<String, Object> fixture = HostedTestSupport.parseObject(
+                        HostedTestSupport.fixture("contracts/v1/examples/generate-request.canonical.valid.json"));
+                assertEquals(fixture.get("schema_version"), actual.get("schema_version"));
+                assertEquals(fixture.get("length_bucket"), actual.get("length_bucket"));
+                assertEquals(fixture.get("loopable"), actual.get("loopable"));
+                Map<String, Object> actualFingerprint = HostedTestSupport.parseObject(
+                        com.kerkfleet.aimbientmusic.contract.v1.ContractJson.stringify(actual.get("fingerprint")));
+                Map<String, Object> fixtureFingerprint = HostedTestSupport.parseObject(
+                        com.kerkfleet.aimbientmusic.contract.v1.ContractJson.stringify(fixture.get("fingerprint")));
+                assertEquals(fixtureFingerprint.get("dimension"), actualFingerprint.get("dimension"));
+                assertEquals(fixtureFingerprint.get("biome"), actualFingerprint.get("biome"));
+                assertEquals(fixtureFingerprint.get("time_of_day"), actualFingerprint.get("time_of_day"));
+                assertEquals(fixtureFingerprint.get("weather"), actualFingerprint.get("weather"));
+                assertEquals(fixtureFingerprint.get("activity"), actualFingerprint.get("activity"));
+                assertEquals(fixtureFingerprint.get("structure_id"), actualFingerprint.get("structure_id"));
+                assertEquals(
+                        ContractV1Codec.writeGenerateRequest(
+                                GenerateRequestV1.fromTrackRequest(HostedTestSupport.canonicalRequest()))
+                                .replace("\n", "")
+                                .replace(" ", ""),
+                        body.replace("\n", "").replace(" ", ""));
+                assertFalse(actual.containsKey("prompt"));
+                assertFalse(AsciiText.lower(body).contains("prompt"));
+                assertEquals("Bearer " + HostedTestSupport.TOKEN, server.lastGenerateAuthorization.get());
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("200 and 201 parse, verify SHA, and save permanently")
+    void successSavesVerifiedTrack() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            byte[] ogg = HostedTestSupport.oggBytes();
+            String sha = HostedTestSupport.sha256Hex(ogg);
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.on("/v1/generate", exchange -> HostedHttpFixture.write(
+                    exchange,
+                    201,
+                    "application/json",
+                    HostedHttpFixture.utf8(HostedTestSupport.generateSuccessJson(
+                            server.url("/gen-abc123.ogg"), sha)),
+                    null));
+            server.bytes("/gen-abc123.ogg", 200, ogg);
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-201");
+                HostedTestSupport.await(harness.port, "req-201");
+                Path audio = harness.tracks.resolve("gen-abc123.ogg");
+                Path sidecar = harness.tracks.resolve("gen-abc123.json");
+                assertTrue(Files.isRegularFile(audio));
+                assertTrue(Files.isRegularFile(sidecar));
+                assertEquals(sha, HostedTestSupport.sha256Hex(Files.readAllBytes(audio)));
+                String sidecarJson = Files.readString(sidecar, StandardCharsets.UTF_8);
+                assertTrue(sidecarJson.contains("minecraft:cherry_grove"));
+                assertTrue(sidecarJson.contains("biomeId"));
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("SHA mismatch discards the download")
+    void shaMismatchDoesNotSave() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            byte[] ogg = HostedTestSupport.oggBytes();
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.json("/v1/generate", 200, HostedTestSupport.generateSuccessJson(
+                    server.url("/gen-abc123.ogg"),
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+            server.bytes("/gen-abc123.ogg", 200, ogg);
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-sha");
+                HostedTestSupport.await(harness.port, "req-sha");
+                assertFalse(Files.exists(harness.tracks.resolve("gen-abc123.ogg")));
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("401 marks generation unavailable and treats the account as free")
+    void generateUnauthorizedTreatsAccountAsFree() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.json("/v1/generate", 401, HostedTestSupport.fixture(
+                    "contracts/v1/examples/error.invalid-token.valid.json"));
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-401");
+                HostedTestSupport.await(harness.port, "req-401");
+                assertEquals(GenerationAvailability.UNAVAILABLE, harness.port.availability());
+                assertEquals("account token invalid", harness.port.statusLine());
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-401-again");
+                assertEquals(1, server.generateRequests.get());
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("402 clamps generation for insufficient credits and spend cap")
+    void paymentRequiredClampsGeneration() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            server.on("/v1/account/status", exchange -> {
+                String body = server.generateRequests.get() > 0
+                        ? """
+                                {
+                                  "schema_version": 1,
+                                  "tier": "LIBRARY_PASS",
+                                  "generation_allowed": true,
+                                  "credits_remaining": 0,
+                                  "catalog_url": "%s"
+                                }
+                                """.formatted(server.url("/pass.json"))
+                        : HostedTestSupport.libraryPassStatus(server.url("/pass.json"));
+                HostedHttpFixture.write(exchange, 200, "application/json", HostedHttpFixture.utf8(body), null);
+            });
+            server.json("/v1/generate", 402, HostedTestSupport.fixture(
+                    "contracts/v1/examples/error.insufficient-credits.valid.json"));
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-402");
+                HostedTestSupport.await(harness.port, "req-402");
+                harness.port.accounts().refreshAfterPaymentRequired().orTimeout(5, TimeUnit.SECONDS).join();
+                assertEquals(0, harness.port.effectiveGenerationFrequency(100));
+                assertEquals("insufficient credits", harness.port.statusLine());
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-402-again");
+                assertEquals(1, server.generateRequests.get());
+                assertTrue(server.statusRequests.get() >= 2);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("402 spend_cap_reached clamps generation")
+    void spendCapClampsGeneration() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            server.on("/v1/account/status", exchange -> {
+                String body = server.generateRequests.get() > 0
+                        ? """
+                                {
+                                  "schema_version": 1,
+                                  "tier": "LIBRARY_PASS",
+                                  "generation_allowed": false,
+                                  "credits_remaining": 4,
+                                  "catalog_url": "%s"
+                                }
+                                """.formatted(server.url("/pass.json"))
+                        : HostedTestSupport.libraryPassStatus(server.url("/pass.json"));
+                HostedHttpFixture.write(exchange, 200, "application/json", HostedHttpFixture.utf8(body), null);
+            });
+            server.json("/v1/generate", 402, HostedTestSupport.fixture(
+                    "contracts/v1/examples/error.spend-cap.valid.json"));
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-cap");
+                HostedTestSupport.await(harness.port, "req-cap");
+                harness.port.accounts().refreshAfterPaymentRequired().orTimeout(5, TimeUnit.SECONDS).join();
+                assertEquals(0, harness.port.effectiveGenerationFrequency(100));
+                assertEquals("spend cap reached", harness.port.statusLine());
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("429 honors Retry-After and does not retry before then")
+    void rateLimitedHonorsRetryAfter() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.json("/v1/generate", 429, HostedTestSupport.fixture(
+                    "contracts/v1/examples/error.rate-limited.valid.json"), "5");
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-429");
+                HostedTestSupport.await(harness.port, "req-429");
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-429-early");
+                assertEquals(1, server.generateRequests.get());
+                harness.clock.advanceMillis(4_999L);
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-429-still-early");
+                assertEquals(1, server.generateRequests.get());
+                harness.clock.advanceMillis(1L);
+                server.json("/v1/generate", 503, HostedTestSupport.fixture(
+                        "contracts/v1/examples/error.provider-unavailable.valid.json"));
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-429-later");
+                HostedTestSupport.await(harness.port, "req-429-later");
+                assertEquals(2, server.generateRequests.get());
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("503 backs off and leaves library playback available")
+    void providerUnavailableBacksOff() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.json("/v1/generate", 503, HostedTestSupport.fixture(
+                    "contracts/v1/examples/error.provider-unavailable.valid.json"));
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-503");
+                HostedTestSupport.await(harness.port, "req-503");
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-503-early");
+                assertEquals(1, server.generateRequests.get());
+                harness.clock.advanceMillis(RemoteBackoff.INITIAL_DELAY_MS);
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-503-later");
+                HostedTestSupport.await(harness.port, "req-503-later");
+                assertEquals(2, server.generateRequests.get());
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    private Harness open(HostedHttpFixture server) throws Exception {
+        Path tracks = tempDir.resolve("tracks");
+        LocalTrackLibrary library = HostedTestSupport.newLibrary(tracks);
+        RemoteHttpTransport transport = new RemoteHttpTransport();
+        FakeHostedClock clock = new FakeHostedClock(1_700_000_000_000L);
+        HostedGenerationPort port = new HostedGenerationPort(
+                transport,
+                URI.create(server.baseUrl()),
+                HostedTestSupport.TOKEN,
+                tracks,
+                library,
+                clock,
+                clock);
+        return new Harness(port, library, transport, clock, tracks);
+    }
+
+    private record Harness(
+            HostedGenerationPort port,
+            LocalTrackLibrary library,
+            RemoteHttpTransport transport,
+            FakeHostedClock clock,
+            Path tracks) {
+        void close() {
+            port.close();
+            library.close();
+            transport.close();
+        }
+    }
+}
