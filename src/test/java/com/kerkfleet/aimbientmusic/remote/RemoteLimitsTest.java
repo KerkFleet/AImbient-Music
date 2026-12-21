@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +53,47 @@ class RemoteLimitsTest {
                         .orTimeout(5, TimeUnit.SECONDS)
                         .join());
                 assertTrue(error.getCause().getMessage().contains("size cap"));
+            } finally {
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("A response with no Content-Length is rejected once it passes the cap")
+    void chunkedResponseAboveCapIsRejected() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        try (LocalHttpFixture server = LocalHttpFixture.start()) {
+            int maxBytes = 1024;
+            server.chunked("/chunked", new byte[4096], release);
+            RemoteHttpTransport transport = transport();
+            try {
+                CompletionException error = assertThrows(CompletionException.class, () -> transport.send(
+                        RemoteRequest.get(URI.create(server.url("/chunked")), maxBytes))
+                        .orTimeout(5, TimeUnit.SECONDS)
+                        .join());
+                assertTrue(error.getCause().getMessage().contains("size cap"));
+                assertEquals(1, release.getCount());
+            } finally {
+                release.countDown();
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("A short response with no Content-Length is kept")
+    void chunkedResponseWithinCapIsKept() throws Exception {
+        try (LocalHttpFixture server = LocalHttpFixture.start()) {
+            byte[] body = new byte[] {1, 2, 3, 4};
+            server.chunked("/chunked", body, null);
+            RemoteHttpTransport transport = transport();
+            try {
+                RemoteResponse response = transport.send(
+                        RemoteRequest.get(URI.create(server.url("/chunked")), 1024))
+                        .orTimeout(5, TimeUnit.SECONDS)
+                        .join();
+                assertArrayEquals(body, response.body());
             } finally {
                 transport.close();
             }

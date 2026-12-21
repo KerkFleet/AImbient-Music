@@ -25,6 +25,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Flow;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPInputStream;
 
@@ -319,7 +320,7 @@ public final class RemoteHttpTransport implements AutoCloseable {
         byte[] body = raw == null ? new byte[0] : raw;
         if (!isGzip(response)) {
             if (body.length > maxBytes) {
-                throw new IllegalStateException("Remote response exceeded size cap");
+                throw sizeCap();
             }
             return body;
         }
@@ -332,14 +333,24 @@ public final class RemoteHttpTransport implements AutoCloseable {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         int total = 0;
-        int read;
-        while ((read = decoded.read(buffer)) >= 0) {
+        while (true) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new CancellationException("Remote request cancelled");
             }
+            long room = (long) maxBytes + 1L - total;
+            if (room <= 0L) {
+                throw sizeCap();
+            }
+            int read = decoded.read(buffer, 0, (int) Math.min(buffer.length, room));
+            if (read < 0) {
+                break;
+            }
+            if (read == 0) {
+                continue;
+            }
             total += read;
             if (total > maxBytes) {
-                throw new IllegalStateException("Remote response exceeded size cap");
+                throw sizeCap();
             }
             out.write(buffer, 0, read);
         }
@@ -432,7 +443,12 @@ public final class RemoteHttpTransport implements AutoCloseable {
         if (advertised > maxBytes) {
             return new RejectingSubscriber();
         }
-        return HttpResponse.BodySubscribers.ofByteArray();
+        int knownLength = advertised >= 0L ? (int) advertised : -1;
+        return new CappedSubscriber(maxBytes, knownLength);
+    }
+
+    private static IllegalStateException sizeCap() {
+        return new IllegalStateException("Remote response exceeded size cap");
     }
 
     /**
@@ -446,13 +462,13 @@ public final class RemoteHttpTransport implements AutoCloseable {
 
         @Override
         public void onSubscribe(Flow.Subscription subscription) {
-            future.completeExceptionally(new IllegalStateException("Remote response exceeded size cap"));
+            future.completeExceptionally(sizeCap());
             subscription.cancel();
         }
 
         @Override
         public void onNext(List<ByteBuffer> item) {
-            future.completeExceptionally(new IllegalStateException("Remote response exceeded size cap"));
+            future.completeExceptionally(sizeCap());
         }
 
         @Override
@@ -462,12 +478,152 @@ public final class RemoteHttpTransport implements AutoCloseable {
 
         @Override
         public void onComplete() {
-            future.completeExceptionally(new IllegalStateException("Remote response exceeded size cap"));
+            future.completeExceptionally(sizeCap());
         }
 
         @Override
         public CompletableFuture<byte[]> getBody() {
             return future;
+        }
+    }
+
+    /**
+     * Copies a response body until {@code maxBytes}, then stops.
+     *
+     * A missing or under-cap Content-Length is not trusted. Reading ends at
+     * {@code maxBytes + 1} and fails with the size-cap error. Gzip responses
+     * that fit on the wire are still decoded with the same cap.
+     */
+    private static final class CappedSubscriber implements HttpResponse.BodySubscriber<byte[]> {
+
+        private final int maxBytes;
+        private final byte[] exact;
+        private final List<byte[]> chunks;
+        private final CompletableFuture<byte[]> future = new CompletableFuture<>();
+        private final AtomicBoolean done = new AtomicBoolean();
+        private volatile Flow.Subscription subscription;
+        private long received;
+        private int filled;
+
+        private CappedSubscriber(int maxBytes, int knownLength) {
+            this.maxBytes = maxBytes;
+            if (knownLength >= 0) {
+                this.exact = new byte[knownLength];
+                this.chunks = List.of();
+            } else {
+                this.exact = null;
+                this.chunks = new java.util.ArrayList<>();
+            }
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            Objects.requireNonNull(subscription, "subscription cannot be null");
+            if (done.get()) {
+                subscription.cancel();
+                return;
+            }
+            this.subscription = subscription;
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> item) {
+            if (item == null || done.get()) {
+                return;
+            }
+            for (ByteBuffer buffer : item) {
+                if (buffer == null || done.get()) {
+                    continue;
+                }
+                accept(buffer);
+                if (done.get()) {
+                    return;
+                }
+            }
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            if (!done.compareAndSet(false, true)) {
+                return;
+            }
+            future.completeExceptionally(throwable);
+        }
+
+        @Override
+        public void onComplete() {
+            if (!done.compareAndSet(false, true)) {
+                return;
+            }
+            future.complete(assemble());
+        }
+
+        @Override
+        public CompletableFuture<byte[]> getBody() {
+            return future;
+        }
+
+        private void accept(ByteBuffer buffer) {
+            int remaining = buffer.remaining();
+            if (remaining <= 0) {
+                return;
+            }
+            long room = (long) maxBytes + 1L - received;
+            if (room <= 0L) {
+                fail(sizeCap());
+                return;
+            }
+            int take = (int) Math.min(remaining, Math.min(room, Integer.MAX_VALUE));
+            if (exact != null) {
+                int space = exact.length - filled;
+                int copy = Math.min(take, Math.max(0, space));
+                if (copy > 0) {
+                    buffer.get(exact, filled, copy);
+                    filled += copy;
+                    received += copy;
+                }
+                if (copy < take || received > maxBytes) {
+                    fail(sizeCap());
+                }
+                return;
+            }
+            byte[] chunk = new byte[take];
+            buffer.get(chunk);
+            chunks.add(chunk);
+            received += take;
+            if (received > maxBytes) {
+                fail(sizeCap());
+            }
+        }
+
+        private byte[] assemble() {
+            if (exact != null) {
+                if (filled == exact.length) {
+                    return exact;
+                }
+                byte[] body = new byte[filled];
+                System.arraycopy(exact, 0, body, 0, filled);
+                return body;
+            }
+            byte[] body = new byte[(int) received];
+            int offset = 0;
+            for (byte[] chunk : chunks) {
+                System.arraycopy(chunk, 0, body, offset, chunk.length);
+                offset += chunk.length;
+            }
+            return body;
+        }
+
+        private void fail(IllegalStateException error) {
+            if (!done.compareAndSet(false, true)) {
+                return;
+            }
+            future.completeExceptionally(error);
+            Flow.Subscription current = subscription;
+            if (current != null) {
+                current.cancel();
+            }
         }
     }
 }

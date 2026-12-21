@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPOutputStream;
 
@@ -50,6 +52,20 @@ final class LocalHttpFixture implements AutoCloseable {
         server.createContext(path, exchange -> respond(exchange, status, "application/octet-stream", body, false));
     }
 
+    /**
+     * Sends {@code body} with chunked encoding and no Content-Length.
+     *
+     * When {@code releaseAfterFlush} is set, the handler flushes the body and
+     * waits before closing the stream.
+     *
+     * @param path path to serve
+     * @param body response bytes
+     * @param releaseAfterFlush latch released by the test after the client finishes, or null
+     */
+    void chunked(String path, byte[] body, CountDownLatch releaseAfterFlush) {
+        server.createContext(path, exchange -> respondChunked(exchange, body, releaseAfterFlush));
+    }
+
     void slow(String path, long sleepMs, byte[] body) {
         server.createContext(path, exchange -> {
             requests.incrementAndGet();
@@ -92,6 +108,27 @@ final class LocalHttpFixture implements AutoCloseable {
         exchange.sendResponseHeaders(status, payload.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(payload);
+        }
+    }
+
+    private void respondChunked(HttpExchange exchange, byte[] body, CountDownLatch releaseAfterFlush)
+            throws IOException {
+        requests.incrementAndGet();
+        exchange.getRequestBody().readAllBytes();
+        byte[] payload = body == null ? new byte[0] : body;
+        exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+        exchange.sendResponseHeaders(200, 0);
+        OutputStream out = exchange.getResponseBody();
+        try {
+            out.write(payload);
+            out.flush();
+            if (releaseAfterFlush != null && !releaseAfterFlush.await(30, TimeUnit.SECONDS)) {
+                throw new IOException("Timed out waiting to finish the chunked response");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } finally {
+            out.close();
         }
     }
 
