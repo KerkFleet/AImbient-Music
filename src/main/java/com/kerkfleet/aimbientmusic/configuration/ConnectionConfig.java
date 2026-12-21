@@ -23,6 +23,8 @@ public final class ConnectionConfig {
     static final int DEFAULT_SESSION_CACHE_MB = 200;
     static final URI DEFAULT_LLM_BASE_URL = URI.create("https://api.openai.com/v1/chat/completions");
     static final String DEFAULT_LLM_MODEL = "gpt-6-luna";
+    static final String DEFAULT_STABILITY_MODEL = "stable-audio-3";
+    static final String STABLE_AUDIO_2_5_MODEL = "stable-audio-2.5";
 
     private static final AtomicBoolean LEGACY_KEY_WARNED = new AtomicBoolean(false);
     private static final AtomicBoolean LEGACY_SERVER_LOGGED = new AtomicBoolean(false);
@@ -34,6 +36,7 @@ public final class ConnectionConfig {
     private final int sessionCacheMb;
     private final URI llmBaseUrl;
     private final String llmModel;
+    private final String stabilityModel;
 
     private ConnectionConfig(
             ConnectionMode mode,
@@ -42,7 +45,8 @@ public final class ConnectionConfig {
             int freePackCacheMb,
             int sessionCacheMb,
             URI llmBaseUrl,
-            String llmModel) {
+            String llmModel,
+            String stabilityModel) {
         this.mode = mode;
         this.serverUrl = serverUrl;
         this.freePackCatalogUrl = freePackCatalogUrl;
@@ -50,6 +54,7 @@ public final class ConnectionConfig {
         this.sessionCacheMb = sessionCacheMb;
         this.llmBaseUrl = llmBaseUrl == null ? DEFAULT_LLM_BASE_URL : llmBaseUrl;
         this.llmModel = llmModel == null || llmModel.isBlank() ? DEFAULT_LLM_MODEL : llmModel;
+        this.stabilityModel = canonicalStabilityModel(stabilityModel, true);
     }
 
     /**
@@ -65,7 +70,8 @@ public final class ConnectionConfig {
                 DEFAULT_FREE_PACK_CACHE_MB,
                 DEFAULT_SESSION_CACHE_MB,
                 DEFAULT_LLM_BASE_URL,
-                DEFAULT_LLM_MODEL);
+                DEFAULT_LLM_MODEL,
+                DEFAULT_STABILITY_MODEL);
     }
 
     /**
@@ -86,7 +92,8 @@ public final class ConnectionConfig {
                 readCacheMb(config, MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB, DEFAULT_FREE_PACK_CACHE_MB),
                 readCacheMb(config, MusicConfigDefaults.Connection.SESSION_CACHE_MB, DEFAULT_SESSION_CACHE_MB),
                 readLlmBaseUrl(config),
-                readLlmModel(config));
+                readLlmModel(config),
+                readStabilityModel(config));
     }
 
     public ConnectionMode mode() {
@@ -135,6 +142,16 @@ public final class ConnectionConfig {
      */
     public String llmModel() {
         return llmModel;
+    }
+
+    /**
+     * BYOK Stable Audio model. Blank, missing, and unknown values use
+     * {@code stable-audio-3}. {@code stable-audio-2.5} keeps that model.
+     *
+     * @return model id
+     */
+    public String stabilityModel() {
+        return stabilityModel;
     }
 
     /**
@@ -194,6 +211,32 @@ public final class ConnectionConfig {
                     MusicConfigDefaults.Connection.LLM_MODEL.getPath(), failure.getMessage());
         }
         return DEFAULT_LLM_MODEL;
+    }
+
+    private static String readStabilityModel(IConfigurationManager config) {
+        try {
+            String raw = config.getConfig(MusicConfigDefaults.Connection.STABILITY_MODEL);
+            return canonicalStabilityModel(raw, false);
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Could not read {}: {}",
+                    MusicConfigDefaults.Connection.STABILITY_MODEL.getPath(), failure.getMessage());
+            return DEFAULT_STABILITY_MODEL;
+        }
+    }
+
+    private static String canonicalStabilityModel(String raw, boolean silent) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_STABILITY_MODEL;
+        }
+        String trimmed = raw.trim();
+        if (DEFAULT_STABILITY_MODEL.equals(trimmed) || STABLE_AUDIO_2_5_MODEL.equals(trimmed)) {
+            return trimmed;
+        }
+        if (!silent) {
+            LOGGER.warn("Unknown {} '{}'; falling back to {}",
+                    MusicConfigDefaults.Connection.STABILITY_MODEL.getPath(), trimmed, DEFAULT_STABILITY_MODEL);
+        }
+        return DEFAULT_STABILITY_MODEL;
     }
 
     private static URI readUrl(IConfigurationManager config, ConfigPath<String> path) {

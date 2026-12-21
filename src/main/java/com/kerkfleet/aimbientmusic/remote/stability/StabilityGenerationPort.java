@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic.remote.stability;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.contract.v1.ContractJson;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
@@ -30,21 +32,39 @@ import com.kerkfleet.aimbientmusic.remote.llm.LlmDirector;
 /**
  * BYOK {@link GenerationPort} that calls Stability text-to-audio and saves WAV.
  *
- * {@link #requestAsync(TrackRequest, String)} never blocks. Success writes the
- * {@code .wav} permanently into {@code tracks/} with a fingerprint sidecar.
+ * The default model posts to Stable Audio 3, expects HTTP 202 with an id, and
+ * polls until HTTP 200 audio bytes. Stable Audio 2.5, when configured, keeps
+ * the synchronous text-to-audio response. {@link #requestAsync(TrackRequest, String)}
+ * never blocks. Poll waits run on the remote executor. Success writes the
+ * {@code .wav} once into {@code tracks/} with a fingerprint sidecar.
  * Audio and metadata are sent only to the configured Stability URI.
  */
 public final class StabilityGenerationPort implements GenerationPort, AutoCloseable {
 
     private static final Logger LOGGER = LogManager.getLogger(StabilityGenerationPort.class);
 
+    /** Bound for the whole Stable Audio 3 poll loop, measured on the poll clock. */
+    static final long POLL_TIMEOUT_MILLIS = 180_000L;
+
+    /** First wait after an in-progress poll. The first poll itself is immediate. */
+    static final long POLL_INITIAL_BACKOFF_MILLIS = 1_000L;
+
+    /** Cap for the doubled poll backoff. */
+    static final long POLL_MAX_BACKOFF_MILLIS = 8_000L;
+
     private final RemoteHttpTransport transport;
+    private final URI stabilityBase;
     private final URI endpoint;
+    private final String model;
+    private final boolean async;
     private final String apiKey;
     private final StabilityTrackStore store;
     private final LocalTrackLibrary library;
     private final LlmDirector llmDirector;
+    private final StabilityPollClock pollClock;
+    private final long pollTimeoutMillis;
     private final Map<String, CompletableFuture<?>> inFlight = new ConcurrentHashMap<>();
+    private final Map<String, Thread> pollThreads = new ConcurrentHashMap<>();
 
     private volatile boolean sessionUnavailable;
     private volatile boolean closed;
@@ -52,7 +72,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     };
 
     /**
-     * Production port.
+     * Production port. Uses Stable Audio 3.
      *
      * @param transport       HTTP transport
      * @param stabilityBase   Stability API origin or full text-to-audio URL
@@ -70,7 +90,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     }
 
     /**
-     * Production port with an optional LLM director.
+     * Production port with an optional LLM director. Uses Stable Audio 3.
      *
      * @param transport       HTTP transport
      * @param stabilityBase   Stability API origin or full text-to-audio URL
@@ -86,12 +106,70 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             Path tracksDirectory,
             LocalTrackLibrary library,
             LlmDirector llmDirector) {
+        this(transport, stabilityBase, apiKey, tracksDirectory, library, llmDirector,
+                StabilityUris.MODEL_STABLE_AUDIO_3);
+    }
+
+    /**
+     * Production port for a configured model.
+     *
+     * {@link StabilityUris#MODEL_STABLE_AUDIO_2_5} keeps the synchronous call.
+     * Any other value uses Stable Audio 3.
+     *
+     * @param transport       HTTP transport
+     * @param stabilityBase   Stability API origin or full text-to-audio URL
+     * @param apiKey          player Stability key, or blank
+     * @param tracksDirectory {@code tracks/} directory
+     * @param library         local library to reindex after a save
+     * @param llmDirector     optional director, or null to use the cleaned builder
+     * @param stabilityModel  configured model id
+     */
+    public StabilityGenerationPort(
+            RemoteHttpTransport transport,
+            URI stabilityBase,
+            String apiKey,
+            Path tracksDirectory,
+            LocalTrackLibrary library,
+            LlmDirector llmDirector,
+            String stabilityModel) {
+        this(transport, stabilityBase, apiKey, tracksDirectory, library, llmDirector, stabilityModel,
+                SystemStabilityPollClock.INSTANCE, POLL_TIMEOUT_MILLIS);
+    }
+
+    /**
+     * Port with an injected poll clock. Tests advance the clock instead of waiting.
+     *
+     * @param transport          HTTP transport
+     * @param stabilityBase      Stability API origin or full text-to-audio URL
+     * @param apiKey             player Stability key, or blank
+     * @param tracksDirectory    {@code tracks/} directory
+     * @param library            local library to reindex after a save
+     * @param llmDirector        optional director, or null
+     * @param stabilityModel     configured model id
+     * @param pollClock          poll clock
+     * @param pollTimeoutMillis  bound for the poll loop
+     */
+    StabilityGenerationPort(
+            RemoteHttpTransport transport,
+            URI stabilityBase,
+            String apiKey,
+            Path tracksDirectory,
+            LocalTrackLibrary library,
+            LlmDirector llmDirector,
+            String stabilityModel,
+            StabilityPollClock pollClock,
+            long pollTimeoutMillis) {
         this.transport = Objects.requireNonNull(transport, "transport cannot be null");
-        this.endpoint = StabilityUris.textToAudio(Objects.requireNonNull(stabilityBase, "stabilityBase"));
+        this.stabilityBase = Objects.requireNonNull(stabilityBase, "stabilityBase");
+        this.model = canonicalModel(stabilityModel);
+        this.async = !StabilityUris.MODEL_STABLE_AUDIO_2_5.equals(this.model);
+        this.endpoint = StabilityUris.textToAudio(this.stabilityBase, this.model);
         this.apiKey = apiKey == null ? "" : apiKey;
         this.store = new StabilityTrackStore(tracksDirectory);
         this.library = library;
         this.llmDirector = llmDirector;
+        this.pollClock = pollClock == null ? SystemStabilityPollClock.INSTANCE : pollClock;
+        this.pollTimeoutMillis = pollTimeoutMillis > 0L ? pollTimeoutMillis : POLL_TIMEOUT_MILLIS;
     }
 
     /**
@@ -183,7 +261,8 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         }
         int duration = durationSeconds(request.lengthBucket());
         StabilityMultipart multipart = StabilityMultipart.of(
-                StabilityMultipart.textToAudioFields(prompt, duration));
+                StabilityMultipart.textToAudioFields(prompt, duration, model));
+        int maxBytes = async ? RemoteLimits.LLM_JSON_MAX_BYTES : RemoteLimits.AUDIO_MAX_BYTES;
         RemoteRequest generate = RemoteRequest.postMultipart(
                 endpoint,
                 multipart.body(),
@@ -191,7 +270,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
                 "audio/*",
                 apiKey,
                 true,
-                RemoteLimits.AUDIO_MAX_BYTES);
+                maxBytes);
         CompletableFuture<RemoteResponse> sent = transport.send(generate);
         http.set(sent);
         if (completion.isCancelled()) {
@@ -199,7 +278,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             return;
         }
         sent.whenComplete((response, error) -> finishGenerate(
-                requestId, completion, request, response, error));
+                requestId, completion, request, http, response, error));
     }
 
     @Override
@@ -207,6 +286,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         if (requestId == null) {
             return;
         }
+        interruptPoll(requestId);
         CompletableFuture<?> future = inFlight.remove(requestId);
         if (future != null) {
             future.cancel(true);
@@ -238,6 +318,10 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     @Override
     public void close() {
         closed = true;
+        for (Thread sleeping : pollThreads.values().toArray(Thread[]::new)) {
+            sleeping.interrupt();
+        }
+        pollThreads.clear();
         for (String requestId : inFlight.keySet().toArray(String[]::new)) {
             CompletableFuture<?> future = inFlight.remove(requestId);
             if (future != null) {
@@ -270,40 +354,293 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         return 120;
     }
 
+    static String canonicalModel(String configured) {
+        if (configured == null) {
+            return StabilityUris.MODEL_STABLE_AUDIO_3;
+        }
+        String trimmed = configured.trim();
+        if (StabilityUris.MODEL_STABLE_AUDIO_2_5.equals(trimmed)) {
+            return StabilityUris.MODEL_STABLE_AUDIO_2_5;
+        }
+        return StabilityUris.MODEL_STABLE_AUDIO_3;
+    }
+
     private void finishGenerate(
             String requestId,
             CompletableFuture<Void> completion,
             TrackRequest request,
+            AtomicReference<CompletableFuture<?>> http,
             RemoteResponse response,
             Throwable error) {
+        boolean handedOff = false;
+        try {
+            handedOff = handlePost(requestId, completion, request, http, response, error);
+        } finally {
+            if (!handedOff) {
+                complete(requestId, completion);
+            }
+        }
+    }
+
+    private boolean handlePost(
+            String requestId,
+            CompletableFuture<Void> completion,
+            TrackRequest request,
+            AtomicReference<CompletableFuture<?>> http,
+            RemoteResponse response,
+            Throwable error) {
+        if (closed || completion.isCancelled()) {
+            return false;
+        }
+        if (error != null || response == null) {
+            logTransportFailure(error);
+            return false;
+        }
+        int status = response.statusCode();
+        if (isAuthOrCredit(status)) {
+            markSessionUnavailable();
+            return false;
+        }
+        if (async) {
+            if (status != 202) {
+                LOGGER.debug("Stability generate returned HTTP {}", Integer.valueOf(status));
+                return false;
+            }
+            String id = generationId(response.body());
+            if (id == null) {
+                LOGGER.debug("Stability generate response did not include an id");
+                return false;
+            }
+            long deadline = pollClock.millis() + pollTimeoutMillis;
+            return enqueuePoll(requestId, completion, request, http, id, deadline, POLL_INITIAL_BACKOFF_MILLIS);
+        }
+        if (status < 200 || status >= 300) {
+            LOGGER.debug("Stability generate returned HTTP {}", Integer.valueOf(status));
+            return false;
+        }
+        saveWav(request, response.body());
+        return false;
+    }
+
+    private void onPoll(
+            String requestId,
+            CompletableFuture<Void> completion,
+            TrackRequest request,
+            AtomicReference<CompletableFuture<?>> http,
+            String generationId,
+            long deadline,
+            long backoffMillis,
+            RemoteResponse response,
+            Throwable error) {
+        boolean handedOff = false;
         try {
             if (closed || completion.isCancelled()) {
                 return;
             }
             if (error != null || response == null) {
-                if (exceededSizeCap(error)) {
-                    LOGGER.warn("Stability WAV response exceeded the size cap; nothing was saved");
-                } else {
-                    LOGGER.debug("Stability generate request failed: {}", SecretRedactor.redact(error));
-                }
+                logTransportFailure(error);
                 return;
             }
             int status = response.statusCode();
-            if (status == 401 || status == 403 || status == 402) {
-                sessionUnavailable = true;
-                LOGGER.debug("Stability BYOK generation is unavailable for this session");
+            if (isAuthOrCredit(status)) {
+                markSessionUnavailable();
                 return;
             }
-            if (status < 200 || status >= 300) {
-                LOGGER.debug("Stability generate returned HTTP {}", Integer.valueOf(status));
+            if (status == 202) {
+                handedOff = scheduleBackoff(
+                        requestId, completion, request, http, generationId, deadline, backoffMillis);
                 return;
             }
-            Path saved = store.persist(response.body(), request.context());
-            if (saved != null && library != null) {
-                library.scanNow();
+            if (status != 200) {
+                LOGGER.debug("Stability poll returned HTTP {}", Integer.valueOf(status));
+                return;
             }
+            saveWav(request, response.body());
         } finally {
+            if (!handedOff) {
+                complete(requestId, completion);
+            }
+        }
+    }
+
+    private boolean enqueuePoll(
+            String requestId,
+            CompletableFuture<Void> completion,
+            TrackRequest request,
+            AtomicReference<CompletableFuture<?>> http,
+            String generationId,
+            long deadline,
+            long backoffMillis) {
+        if (closed || completion.isCancelled()) {
+            return false;
+        }
+        if (pollClock.millis() >= deadline) {
+            LOGGER.debug("Stability poll timed out");
+            return false;
+        }
+        RemoteRequest poll;
+        try {
+            poll = RemoteRequest.authorizedAudioGet(
+                    StabilityUris.audioResult(stabilityBase, generationId), apiKey);
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not build Stability poll URI: {}", ex.getMessage());
+            return false;
+        }
+        CompletableFuture<RemoteResponse> sent;
+        try {
+            sent = transport.send(poll);
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not dispatch Stability poll: {}", ex.getMessage());
+            return false;
+        }
+        http.set(sent);
+        if (completion.isCancelled() || closed) {
+            sent.cancel(true);
+            return false;
+        }
+        sent.whenComplete((response, error) -> onPoll(
+                requestId,
+                completion,
+                request,
+                http,
+                generationId,
+                deadline,
+                backoffMillis,
+                response,
+                error));
+        return true;
+    }
+
+    private boolean scheduleBackoff(
+            String requestId,
+            CompletableFuture<Void> completion,
+            TrackRequest request,
+            AtomicReference<CompletableFuture<?>> http,
+            String generationId,
+            long deadline,
+            long backoffMillis) {
+        long now = pollClock.millis();
+        if (now >= deadline) {
+            LOGGER.debug("Stability poll timed out");
+            return false;
+        }
+        long delay = Math.min(backoffMillis, deadline - now);
+        long nextBackoff = nextBackoff(backoffMillis);
+        try {
+            transport.execute(() -> waitThenPoll(
+                    requestId, completion, request, http, generationId, deadline, delay, nextBackoff));
+            return true;
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not schedule Stability poll: {}", ex.getMessage());
+            return false;
+        }
+    }
+
+    private void waitThenPoll(
+            String requestId,
+            CompletableFuture<Void> completion,
+            TrackRequest request,
+            AtomicReference<CompletableFuture<?>> http,
+            String generationId,
+            long deadline,
+            long delayMillis,
+            long nextBackoff) {
+        pollThreads.put(requestId, Thread.currentThread());
+        try {
+            if (delayMillis > 0L) {
+                LOGGER.debug("Stability poll backoff {} ms", Long.valueOf(delayMillis));
+                pollClock.sleep(delayMillis);
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            LOGGER.debug("Stability poll wait interrupted");
             complete(requestId, completion);
+            return;
+        } finally {
+            pollThreads.remove(requestId, Thread.currentThread());
+        }
+        if (!enqueuePoll(requestId, completion, request, http, generationId, deadline, nextBackoff)) {
+            complete(requestId, completion);
+        }
+    }
+
+    private static long nextBackoff(long backoffMillis) {
+        if (backoffMillis >= POLL_MAX_BACKOFF_MILLIS) {
+            return POLL_MAX_BACKOFF_MILLIS;
+        }
+        long doubled = backoffMillis * 2L;
+        if (doubled <= 0L || doubled > POLL_MAX_BACKOFF_MILLIS) {
+            return POLL_MAX_BACKOFF_MILLIS;
+        }
+        return doubled;
+    }
+
+    private void saveWav(TrackRequest request, byte[] body) {
+        Path saved = store.persist(body, request.context());
+        if (saved != null && library != null) {
+            library.scanNow();
+        }
+    }
+
+    private void logTransportFailure(Throwable error) {
+        if (exceededSizeCap(error)) {
+            LOGGER.warn("Stability WAV response exceeded the size cap; nothing was saved");
+            return;
+        }
+        LOGGER.debug("Stability generate request failed: {}", SecretRedactor.redact(error));
+    }
+
+    private void markSessionUnavailable() {
+        sessionUnavailable = true;
+        LOGGER.debug("Stability BYOK generation is unavailable for this session");
+    }
+
+    private static boolean isAuthOrCredit(int status) {
+        return status == 401 || status == 403 || status == 402;
+    }
+
+    private static String generationId(byte[] body) {
+        if (body == null || body.length == 0) {
+            return null;
+        }
+        try {
+            Object parsed = ContractJson.parse(new String(body, StandardCharsets.UTF_8));
+            if (!(parsed instanceof Map<?, ?> map)) {
+                return null;
+            }
+            Object id = map.get("id");
+            if (!(id instanceof String value) || !safeGenerationId(value)) {
+                return null;
+            }
+            return value;
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Stability generate id could not be read: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private static boolean safeGenerationId(String id) {
+        if (id.isEmpty() || id.length() > 128) {
+            return false;
+        }
+        for (int index = 0; index < id.length(); index++) {
+            char ch = id.charAt(index);
+            boolean ok = (ch >= '0' && ch <= '9')
+                    || (ch >= 'a' && ch <= 'z')
+                    || (ch >= 'A' && ch <= 'Z')
+                    || ch == '-'
+                    || ch == '_';
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void interruptPoll(String requestId) {
+        Thread sleeping = pollThreads.remove(requestId);
+        if (sleeping != null) {
+            sleeping.interrupt();
         }
     }
 

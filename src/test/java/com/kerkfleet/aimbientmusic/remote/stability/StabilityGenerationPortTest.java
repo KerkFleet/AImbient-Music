@@ -59,13 +59,15 @@ class StabilityGenerationPortTest {
                 harness.port.requestAsync(request, "req-fields");
                 await(harness.port, "req-fields");
                 assertEquals(1, server.requests.get());
-                assertEquals(0, server.otherRequests.get());
+                assertEquals(1, server.polls.get());
+                assertEquals(StabilityUris.STABLE_AUDIO_3_TEXT_TO_AUDIO_PATH, server.lastPostPath.get());
                 assertEquals("Bearer " + KEY, server.lastAuthorization.get());
                 assertEquals("audio/*", server.lastAccept.get());
                 assertTrue(server.lastContentType.get().startsWith("multipart/form-data"));
                 String body = server.lastBody.get();
                 assertTrue(body.contains("name=\"model\""));
-                assertTrue(body.contains("stable-audio-2.5"));
+                assertTrue(body.contains("stable-audio-3"));
+                assertFalse(body.contains("stable-audio-2.5"));
                 assertTrue(body.contains("name=\"output_format\""));
                 assertTrue(body.contains("wav"));
                 assertTrue(body.contains("name=\"duration\""));
@@ -269,6 +271,134 @@ class StabilityGenerationPortTest {
     }
 
     @Test
+    @DisplayName("Default Stable Audio 3 posts, polls 202, then saves one WAV from 200")
+    void stableAudio3PollsThenSavesOneWav() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            byte[] wav = SyntheticWav.bytes(52_000L);
+            server.wav(200, wav);
+            server.leadingPollStatuses(202);
+            FakePollClock clock = new FakePollClock();
+            Harness harness = open(server, KEY, StabilityUris.MODEL_STABLE_AUDIO_3, clock);
+            ThreadCapture backoff = ThreadCapture.attach(StabilityGenerationPort.class);
+            ThreadCapture http = ThreadCapture.attach(RemoteHttpTransport.class);
+            try {
+                String caller = Thread.currentThread().getName();
+                harness.port.requestAsync(request(TrackLengthBucket.MEDIUM, false), "sa3");
+                assertTrue(harness.port.await("sa3", 15, TimeUnit.SECONDS));
+                assertEquals(List.of(
+                        "POST " + StabilityUris.STABLE_AUDIO_3_TEXT_TO_AUDIO_PATH,
+                        "GET " + StabilityHttpFixture.RESULT_PATH,
+                        "GET " + StabilityHttpFixture.RESULT_PATH), server.calls);
+                assertEquals(1, server.requests.get());
+                assertEquals(2, server.polls.get());
+                assertEquals("Bearer " + KEY, server.pollAuthorization.get());
+                assertEquals("audio/*", server.pollAccept.get());
+                String body = server.lastBody.get();
+                assertTrue(body.contains("name=\"model\""));
+                assertTrue(body.contains("stable-audio-3"));
+                assertFalse(body.contains("stable-audio-2.5"));
+                assertEquals(StabilityGenerationPort.POLL_INITIAL_BACKOFF_MILLIS, clock.millis());
+                Path saved = onlyWav(harness.tracks);
+                assertEquals(52_000L, WavPcmHeader.parse(saved).durationMillis());
+                assertOffCaller(backoff.remoteHttpThreads(), caller);
+                assertOffCaller(http.remoteHttpThreads(), caller);
+            } finally {
+                backoff.close();
+                http.close();
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Stable Audio 3 poll timeout is a generation failure")
+    void pollTimeoutIsAGenerationFailure() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(200L));
+            server.pollInProgressForever();
+            FakePollClock clock = new FakePollClock();
+            Harness harness = open(server, KEY, StabilityUris.MODEL_STABLE_AUDIO_3, clock);
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "sa3-timeout");
+                assertTrue(harness.port.await("sa3-timeout", 30, TimeUnit.SECONDS));
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                assertEquals(StabilityGenerationPort.POLL_TIMEOUT_MILLIS, clock.millis());
+                assertTrue(server.polls.get() > 1);
+                assertNoWav(harness.tracks);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Stable Audio 3 poll error is a generation failure")
+    void pollErrorIsAGenerationFailure() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(200L));
+            server.leadingPollStatuses(500);
+            FakePollClock clock = new FakePollClock();
+            Harness harness = open(server, KEY, StabilityUris.MODEL_STABLE_AUDIO_3, clock);
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "sa3-error");
+                assertTrue(harness.port.await("sa3-error", 15, TimeUnit.SECONDS));
+                assertEquals(1, server.requests.get());
+                assertEquals(1, server.polls.get());
+                assertEquals(0L, clock.millis());
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                assertNoWav(harness.tracks);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Stable Audio 3 poll auth failure makes the session unavailable")
+    void pollAuthFailureMakesSessionUnavailable() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(200L));
+            server.leadingPollStatuses(401);
+            Harness harness = open(server, KEY, StabilityUris.MODEL_STABLE_AUDIO_3, new FakePollClock());
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "sa3-auth");
+                assertTrue(harness.port.await("sa3-auth", 15, TimeUnit.SECONDS));
+                assertEquals(GenerationAvailability.UNAVAILABLE, harness.port.availability());
+                assertEquals(1, server.polls.get());
+                assertNoWav(harness.tracks);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Configured Stable Audio 2.5 keeps the single text-to-audio response")
+    void stableAudio25KeepsSynchronousResponse() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            byte[] wav = SyntheticWav.bytes(400L);
+            server.stableAudio25(wav);
+            FakePollClock clock = new FakePollClock();
+            Harness harness = open(server, KEY, StabilityUris.MODEL_STABLE_AUDIO_2_5, clock);
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.MEDIUM, false), "sa25");
+                assertTrue(harness.port.await("sa25", 15, TimeUnit.SECONDS));
+                assertEquals(List.of("POST " + StabilityUris.TEXT_TO_AUDIO_PATH), server.calls);
+                assertEquals(1, server.requests.get());
+                assertEquals(0, server.polls.get());
+                assertEquals(0, server.otherRequests.get());
+                String body = server.lastBody.get();
+                assertTrue(body.contains("stable-audio-2.5"));
+                assertFalse(body.contains("stable-audio-3"));
+                assertEquals(0L, clock.millis());
+                assertEquals(400L, WavPcmHeader.parse(onlyWav(harness.tracks)).durationMillis());
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Cancel stops an in-flight BYOK generate request")
     void cancelStopsInFlightGenerate() throws Exception {
         try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
@@ -302,13 +432,32 @@ class StabilityGenerationPortTest {
     }
 
     private Harness open(StabilityHttpFixture server, String key) throws Exception {
+        return open(server, key, StabilityUris.MODEL_STABLE_AUDIO_3, null);
+    }
+
+    private Harness open(
+            StabilityHttpFixture server,
+            String key,
+            String model,
+            StabilityPollClock clock) throws Exception {
         Path tracks = tempDir.resolve("tracks-" + key.hashCode() + "-" + server.baseUrl().hashCode());
         Files.createDirectories(tracks);
         LocalTrackLibrary library = new LocalTrackLibrary(tracks);
         library.scanNow();
         RemoteHttpTransport transport = new RemoteHttpTransport();
-        StabilityGenerationPort port = new StabilityGenerationPort(
-                transport, URI.create(server.baseUrl()), key, tracks, library);
+        StabilityGenerationPort port = clock == null
+                ? new StabilityGenerationPort(
+                        transport, URI.create(server.baseUrl()), key, tracks, library, null, model)
+                : new StabilityGenerationPort(
+                        transport,
+                        URI.create(server.baseUrl()),
+                        key,
+                        tracks,
+                        library,
+                        null,
+                        model,
+                        clock,
+                        StabilityGenerationPort.POLL_TIMEOUT_MILLIS);
         return new Harness(tracks, library, transport, port);
     }
 
@@ -352,6 +501,20 @@ class StabilityGenerationPortTest {
         port.await(requestId, 10, TimeUnit.SECONDS);
     }
 
+    private static void assertOffCaller(List<String> threads, String caller) {
+        assertFalse(threads.isEmpty());
+        for (String thread : threads) {
+            assertFalse(caller.equals(thread));
+            assertTrue(thread.startsWith("aimbient-remote-"));
+        }
+    }
+
+    private static void assertNoWav(Path tracks) throws Exception {
+        try (Stream<Path> files = Files.list(tracks)) {
+            assertEquals(0L, files.filter(StabilityGenerationPortTest::isWav).count());
+        }
+    }
+
     private static Path onlyWav(Path tracks) throws Exception {
         try (Stream<Path> files = Files.list(tracks)) {
             List<Path> wavs = files.filter(StabilityGenerationPortTest::isWav).toList();
@@ -369,6 +532,25 @@ class StabilityGenerationPortTest {
         Path fileName = wav.getFileName();
         String name = fileName == null ? "" : fileName.toString();
         return name.endsWith(".wav") ? name.substring(0, name.length() - 4) : name;
+    }
+
+    private static final class FakePollClock implements StabilityPollClock {
+        private long now;
+
+        @Override
+        public long millis() {
+            return now;
+        }
+
+        @Override
+        public void sleep(long delayMillis) throws InterruptedException {
+            if (Thread.interrupted()) {
+                throw new InterruptedException("poll cancelled");
+            }
+            if (delayMillis > 0L) {
+                now += delayMillis;
+            }
+        }
     }
 
     private static final class Harness {
@@ -420,7 +602,8 @@ class StabilityGenerationPortTest {
         @Override
         public synchronized void append(LogEvent event) {
             String message = event.getMessage().getFormattedMessage();
-            if (message.startsWith("Remote GET") || message.startsWith("Remote POST")) {
+            if (message.startsWith("Remote GET") || message.startsWith("Remote POST")
+                    || message.startsWith("Stability poll backoff")) {
                 threads.add(event.getThreadName());
             }
         }

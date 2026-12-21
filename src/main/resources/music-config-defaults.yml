@@ -139,6 +139,10 @@ connection:
   llm_base_url: "https://api.openai.com/v1/chat/completions"
   # Optional LLM model. Used only when the credentials LLM key is set.
   llm_model: "gpt-6-luna"
+  # Optional BYOK Stable Audio model. stable-audio-3 starts a generation and
+  # downloads the finished WAV. stable-audio-2.5 keeps that model's single response.
+  stability:
+    model: "stable-audio-3"
 
 # Local track library. Cached remote or generated tracks are evicted first.
 # Pinned and local (user-provided) tracks are never evicted.

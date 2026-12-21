@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.kerkfleet.aimbientmusic.foundation.eventbus.IMusicEventBus;
+import com.kerkfleet.aimbientmusic.remote.stability.StabilityUris;
 
 /**
  * YAML coverage for connection mode, URLs, and cache caps (Spec DW-1).
@@ -71,6 +72,14 @@ class ConnectionConfigTest {
         assertFalse(defaults.contains("llm_api_key"));
         assertTrue(defaults.contains("llm_base_url:"));
         assertTrue(defaults.contains("llm_model:"));
+        assertEquals(ConnectionConfig.DEFAULT_STABILITY_MODEL, connection.stabilityModel());
+        assertEquals(StabilityUris.MODEL_STABLE_AUDIO_3, ConnectionConfig.DEFAULT_STABILITY_MODEL);
+        assertEquals(StabilityUris.MODEL_STABLE_AUDIO_2_5, ConnectionConfig.STABLE_AUDIO_2_5_MODEL);
+        assertEquals("stable-audio-3",
+                configManager.getConfig(MusicConfigDefaults.Connection.STABILITY_MODEL));
+        assertTrue(defaults.contains("stability:"));
+        assertTrue(defaults.contains("model: \"stable-audio-3\""));
+        assertFalse(defaults.contains("connection.stability.model"));
     }
 
     @Test
@@ -101,6 +110,62 @@ class ConnectionConfigTest {
         ConnectionConfig connection = ConnectionConfig.load(configManager);
         assertEquals("http://127.0.0.1:9/v1/chat/completions", connection.llmBaseUrl().toString());
         assertEquals("local-test-model", connection.llmModel());
+    }
+
+    @Test
+    @DisplayName("Missing Stable Audio model uses stable-audio-3")
+    void missingStabilityModelUsesDefault() throws IOException {
+        Files.writeString(configFile, """
+                connection:
+                  mode: byok_stability
+                """);
+        configManager = newManager();
+        try (LogCapture logs = LogCapture.attach(ConnectionConfig.class)) {
+            assertEquals("stable-audio-3", ConnectionConfig.load(configManager).stabilityModel());
+            assertFalse(logs.joined().contains("Unknown connection.stability.model"));
+        }
+    }
+
+    @Test
+    @DisplayName("Unknown Stable Audio model falls back to stable-audio-3 with one WARN")
+    void unknownStabilityModelFallsBack() throws IOException {
+        Files.writeString(configFile, """
+                connection:
+                  mode: byok_stability
+                  stability:
+                    model: "stable-audio-9"
+                """);
+        configManager = newManager();
+        try (LogCapture logs = LogCapture.attach(ConnectionConfig.class)) {
+            assertEquals("stable-audio-3", ConnectionConfig.load(configManager).stabilityModel());
+            assertEquals(1, logs.warnCount());
+            assertTrue(logs.joined().contains("Unknown connection.stability.model"));
+        }
+    }
+
+    @Test
+    @DisplayName("Custom stable-audio-2.5 survives a later save")
+    void customStabilityModelSurvivesLaterSave() throws IOException {
+        Files.writeString(configFile, """
+                connection:
+                  mode: byok_stability
+                  stability:
+                    model: "stable-audio-2.5"
+                """);
+        configManager = newManager();
+        assertEquals("stable-audio-2.5", ConnectionConfig.load(configManager).stabilityModel());
+        configManager.updateConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY, 40);
+
+        String saved = Files.readString(configFile);
+        assertTrue(saved.contains("stability:"), saved);
+        assertTrue(saved.contains("stable-audio-2.5"), saved);
+        assertFalse(saved.contains("connection.stability.model"), saved);
+        assertTrue(saved.contains("generation_frequency: 40"), saved);
+
+        configManager.shutdown();
+        configManager = newManager();
+        assertEquals("stable-audio-2.5", ConnectionConfig.load(configManager).stabilityModel());
+        assertEquals(40, configManager.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY));
     }
 
     @Test

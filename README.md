@@ -86,6 +86,8 @@ Hosted with an empty account token uses the Free Music Pack. Paid Hosted is an o
 
 Optional `llm_api_key` in the credentials file enables a BYOK LLM music director. Leave it blank to keep the cleaned deterministic prompt. `connection.llm_base_url` and `connection.llm_model` set the chat-completions endpoint and model. A Stability key alone is enough for BYOK generation. If the LLM call times out or returns unusable text, generation continues with the cleaned prompt.
 
+`connection.stability.model` chooses the BYOK model. The default `stable-audio-3` asks the remote API to start generation and then downloads the finished WAV. Set `stable-audio-2.5` to keep that model's single text-to-audio response.
+
 Offline players can drop `.ogg` or `.wav` files into `config/aimbient-music/tracks` through **Open Config Folder**. To install the whole Free Music Pack before the first online launch, download `aimbient-free-music-pack.zip`, unzip it, and copy the `.ogg` files into that tracks folder. This mod has no in-game zip downloader.
 
 Keep `config/aimbient-music-credentials.yml` private. Modpack authors must exclude that file from exports.

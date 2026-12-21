@@ -33,10 +33,10 @@ final class StabilityMultipart {
         return new StabilityMultipart(boundary, text.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    static Map<String, String> textToAudioFields(String prompt, int durationSeconds) {
+    static Map<String, String> textToAudioFields(String prompt, int durationSeconds, String model) {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("prompt", prompt);
-        fields.put("model", "stable-audio-2.5");
+        fields.put("model", model == null || model.isBlank() ? StabilityUris.MODEL_STABLE_AUDIO_3 : model);
         fields.put("duration", Integer.toString(durationSeconds));
         fields.put("output_format", "wav");
         return fields;

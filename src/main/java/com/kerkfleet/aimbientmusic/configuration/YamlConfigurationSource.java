@@ -506,6 +506,8 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 "session_cache_mb",
                 "llm_base_url",
                 "llm_model",
+                "stability",
+                "model",
                 "max_cache_mb");
         Map<String, Integer> order = new HashMap<>();
         for (int index = 0; index < keys.size(); index++) {
