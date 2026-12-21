@@ -9,6 +9,7 @@ package com.kerkfleet.aimbientmusic.client.audio.openal;
  * @param buffersPerSlot   streaming buffers per slot
  * @param bufferMillis     target duration of one streaming buffer
  * @param sliderRefreshMillis how often Master/Music sliders are re-read
+ * @param volumeMaster     configured {@code music_system.audio.volume.master}, default 1
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -19,7 +20,8 @@ public record StreamingSettings(
         long duckDurationMillis,
         int buffersPerSlot,
         int bufferMillis,
-        long sliderRefreshMillis) {
+        long sliderRefreshMillis,
+        float volumeMaster) {
 
     /**
      * Spec defaults: equal-power curve, 25% duck over 0.5 s, 4 x 0.25 s buffers.
@@ -33,7 +35,8 @@ public record StreamingSettings(
                 500L,
                 4,
                 250,
-                1000L);
+                1000L,
+                1.0f);
     }
 
     /**
@@ -46,6 +49,14 @@ public record StreamingSettings(
         buffersPerSlot = Math.max(2, buffersPerSlot);
         bufferMillis = Math.max(20, bufferMillis);
         sliderRefreshMillis = Math.max(1L, sliderRefreshMillis);
+        volumeMaster = clampVolume(volumeMaster);
+    }
+
+    private static float clampVolume(float value) {
+        if (!Float.isFinite(value)) {
+            return 1.0f;
+        }
+        return clamp01(value);
     }
 
     private static float clamp01(float value) {
