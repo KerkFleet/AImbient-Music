@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -17,11 +18,13 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Flow;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPInputStream;
 
@@ -94,10 +97,10 @@ public final class RemoteHttpTransport implements AutoCloseable {
             result.completeExceptionally(failure("Remote URL is not allowed"));
             return result;
         }
-        AtomicReference<CompletableFuture<HttpResponse<InputStream>>> httpFuture = new AtomicReference<>();
+        AtomicReference<CompletableFuture<HttpResponse<byte[]>>> httpFuture = new AtomicReference<>();
         result.whenComplete((ignored, error) -> {
             if (result.isCancelled()) {
-                CompletableFuture<HttpResponse<InputStream>> started = httpFuture.get();
+                CompletableFuture<HttpResponse<byte[]>> started = httpFuture.get();
                 if (started != null) {
                     started.cancel(true);
                 }
@@ -114,7 +117,7 @@ public final class RemoteHttpTransport implements AutoCloseable {
     private void startSend(
             RemoteRequest request,
             CompletableFuture<RemoteResponse> result,
-            AtomicReference<CompletableFuture<HttpResponse<InputStream>>> httpFuture) {
+            AtomicReference<CompletableFuture<HttpResponse<byte[]>>> httpFuture) {
         if (result.isDone() || closed) {
             if (!result.isDone()) {
                 result.completeExceptionally(new CancellationException("Remote session ended"));
@@ -129,9 +132,9 @@ public final class RemoteHttpTransport implements AutoCloseable {
             return;
         }
         LOGGER.debug("Remote {} {}", request.method(), request.uri());
-        CompletableFuture<HttpResponse<InputStream>> started;
+        CompletableFuture<HttpResponse<byte[]>> started;
         try {
-            started = client.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofInputStream());
+            started = client.sendAsync(httpRequest, info -> bodySubscriber(info, request.maxBytes()));
         } catch (RuntimeException ex) {
             result.completeExceptionally(failure("Remote request was not sent", ex));
             return;
@@ -244,14 +247,12 @@ public final class RemoteHttpTransport implements AutoCloseable {
     private void finishSend(
             RemoteRequest request,
             CompletableFuture<RemoteResponse> result,
-            HttpResponse<InputStream> response,
+            HttpResponse<byte[]> response,
             Throwable error) {
         if (result.isDone()) {
-            closeQuietly(response);
             return;
         }
         if (isCancellation(error) || closed) {
-            closeQuietly(response);
             result.completeExceptionally(new CancellationException("Remote request cancelled"));
             return;
         }
@@ -259,8 +260,8 @@ public final class RemoteHttpTransport implements AutoCloseable {
             result.completeExceptionally(failure("Remote request failed", error));
             return;
         }
-        try (InputStream raw = response.body()) {
-            byte[] decoded = readCapped(raw, response, request.maxBytes());
+        try {
+            byte[] decoded = decodeCapped(response.body(), response, request.maxBytes());
             String etag = response.headers().firstValue("ETag").orElse(null);
             String retryAfter = response.headers().firstValue("Retry-After").orElse(null);
             LOGGER.debug("Remote HTTP {} returned {} bytes",
@@ -314,6 +315,17 @@ public final class RemoteHttpTransport implements AutoCloseable {
         }
     }
 
+    private static byte[] decodeCapped(byte[] raw, HttpResponse<?> response, int maxBytes) throws IOException {
+        byte[] body = raw == null ? new byte[0] : raw;
+        if (!isGzip(response)) {
+            if (body.length > maxBytes) {
+                throw new IllegalStateException("Remote response exceeded size cap");
+            }
+            return body;
+        }
+        return readCapped(new ByteArrayInputStream(body), response, maxBytes);
+    }
+
     private static byte[] readCapped(InputStream raw, HttpResponse<?> response, int maxBytes)
             throws IOException {
         InputStream decoded = decode(raw, response);
@@ -334,9 +346,13 @@ public final class RemoteHttpTransport implements AutoCloseable {
         return out.toByteArray();
     }
 
-    private static InputStream decode(InputStream raw, HttpResponse<?> response) throws IOException {
+    private static boolean isGzip(HttpResponse<?> response) {
         String encoding = AsciiText.lower(response.headers().firstValue("Content-Encoding").orElse(""));
-        if (encoding.contains("gzip")) {
+        return encoding.contains("gzip");
+    }
+
+    private static InputStream decode(InputStream raw, HttpResponse<?> response) throws IOException {
+        if (isGzip(response)) {
             return new GZIPInputStream(raw);
         }
         return raw == null ? new ByteArrayInputStream(new byte[0]) : raw;
@@ -401,22 +417,57 @@ public final class RemoteHttpTransport implements AutoCloseable {
         return new IllegalStateException(SecretRedactor.redact(message) + ": " + redactedCause);
     }
 
-    private static void closeQuietly(HttpResponse<InputStream> response) {
-        if (response == null || response.body() == null) {
-            return;
-        }
-        try {
-            response.body().close();
-        } catch (IOException ignored) {
-            LOGGER.debug("Could not close remote response body");
-        }
-    }
-
     private static void deleteQuietly(Path path) {
         try {
             Files.deleteIfExists(path);
         } catch (IOException ignored) {
             LOGGER.debug("Could not delete partial download");
+        }
+    }
+
+    private static HttpResponse.BodySubscriber<byte[]> bodySubscriber(
+            HttpResponse.ResponseInfo info,
+            int maxBytes) {
+        long advertised = info.headers().firstValueAsLong("Content-Length").orElse(-1L);
+        if (advertised > maxBytes) {
+            return new RejectingSubscriber();
+        }
+        return HttpResponse.BodySubscribers.ofByteArray();
+    }
+
+    /**
+     * Fails a response whose Content-Length is already over the cap.
+     *
+     * The body is not read, so an oversized WAV does not stall the client window.
+     */
+    private static final class RejectingSubscriber implements HttpResponse.BodySubscriber<byte[]> {
+
+        private final CompletableFuture<byte[]> future = new CompletableFuture<>();
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            future.completeExceptionally(new IllegalStateException("Remote response exceeded size cap"));
+            subscription.cancel();
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> item) {
+            future.completeExceptionally(new IllegalStateException("Remote response exceeded size cap"));
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            future.completeExceptionally(new IllegalStateException("Remote response exceeded size cap", throwable));
+        }
+
+        @Override
+        public void onComplete() {
+            future.completeExceptionally(new IllegalStateException("Remote response exceeded size cap"));
+        }
+
+        @Override
+        public CompletableFuture<byte[]> getBody() {
+            return future;
         }
     }
 }

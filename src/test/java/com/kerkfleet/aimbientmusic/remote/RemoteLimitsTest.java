@@ -27,7 +27,7 @@ class RemoteLimitsTest {
     Path tempDir;
 
     @Test
-    @DisplayName("Spec timeouts and size caps match 5s/15s/120s and 5 MB / 20 MB")
+    @DisplayName("Spec timeouts and size caps match 5s/15s/120s and 5 MB / 100 MB")
     void specLimitsArePinned() {
         assertEquals(Duration.ofSeconds(5), RemoteLimits.CONNECT_TIMEOUT);
         assertEquals(Duration.ofSeconds(15), RemoteLimits.REQUEST_TIMEOUT);
@@ -36,7 +36,7 @@ class RemoteLimitsTest {
         assertEquals(Duration.ofSeconds(120), RemoteLimits.requestTimeout(true));
         assertEquals(Duration.ofSeconds(5), RemoteLimits.LLM_TIMEOUT);
         assertEquals(5 * 1024 * 1024, RemoteLimits.CATALOG_JSON_MAX_BYTES);
-        assertEquals(20 * 1024 * 1024, RemoteLimits.AUDIO_MAX_BYTES);
+        assertEquals(100 * 1024 * 1024, RemoteLimits.AUDIO_MAX_BYTES);
         assertEquals(64 * 1024, RemoteLimits.LLM_JSON_MAX_BYTES);
     }
 
