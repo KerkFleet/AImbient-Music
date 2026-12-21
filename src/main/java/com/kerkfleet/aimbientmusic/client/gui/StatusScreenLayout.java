@@ -15,9 +15,11 @@ public final class StatusScreenLayout {
     public static final int BUTTON_PITCH = 22;
     public static final int BUTTON_WIDTH = 220;
     public static final int BUTTON_TEXT_PADDING = 4;
-    public static final int BUTTON_COUNT = 7;
-    public static final int DONE_BUTTON_INDEX = 6;
-    public static final int YIELD_BUTTON_INDEX = 4;
+    public static final int BUTTON_COUNT = 6;
+    public static final int GENERATION_FREQUENCY_BUTTON_INDEX = 2;
+    public static final int YIELD_BUTTON_INDEX = 3;
+    public static final int CONFIG_FOLDER_BUTTON_INDEX = 4;
+    public static final int DONE_BUTTON_INDEX = 5;
     public static final int MAX_STATUS_MESSAGES = 4;
 
     private StatusScreenLayout() {

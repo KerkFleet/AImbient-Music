@@ -34,7 +34,6 @@ import com.kerkfleet.aimbientmusic.core.trigger.MusicDirectorState;
 import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
 import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
-import com.kerkfleet.aimbientmusic.domain.models.InterruptionStyle;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
 import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
@@ -124,13 +123,11 @@ class MusicSystemManagerWiringTest {
         when(config.hasConfig(any())).thenReturn(false);
         when(config.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY)).thenReturn("sparse");
         when(config.getConfig(MusicConfigDefaults.Player.TRACK_LENGTH)).thenReturn("long");
-        when(config.getConfig(MusicConfigDefaults.Player.INTERRUPTION_STYLE)).thenReturn("responsive");
         when(config.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY)).thenReturn(25);
 
         DirectorSettings mapped = MusicSystemManager.directorSettings(config);
         assertEquals(MusicFrequency.SPARSE, mapped.musicFrequency());
         assertEquals(TrackLengthPreference.LONG, mapped.trackLength());
-        assertEquals(InterruptionStyle.RESPONSIVE, mapped.interruptionStyle());
         assertEquals(25, mapped.generationFrequency());
 
         MutableClock clock = new MutableClock(0L);
@@ -138,12 +135,11 @@ class MusicSystemManagerWiringTest {
                 config, clock, new Random(SEED), new FakeLibrary(), new FakeAudio(), new NoGeneration());
         assertEquals(MusicFrequency.SPARSE, manager.getDirector().settings().musicFrequency());
         assertEquals(TrackLengthPreference.LONG, manager.getDirector().settings().trackLength());
-        assertEquals(InterruptionStyle.RESPONSIVE, manager.getDirector().settings().interruptionStyle());
         assertEquals(25, manager.getDirector().settings().generationFrequency());
 
-        when(config.getConfig(MusicConfigDefaults.Player.INTERRUPTION_STYLE)).thenReturn("gentle");
+        when(config.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY)).thenReturn("continuous");
         manager.onTick(plains());
-        assertEquals(InterruptionStyle.GENTLE, manager.getDirector().settings().interruptionStyle());
+        assertEquals(MusicFrequency.CONTINUOUS, manager.getDirector().settings().musicFrequency());
     }
 
     @Test

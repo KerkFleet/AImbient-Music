@@ -17,14 +17,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
-import com.kerkfleet.aimbientmusic.domain.models.InterruptionStyle;
 import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
 import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.IMusicEventBus;
 
 /**
- * YAML coverage for the four player-facing settings (Spec DW-12 and DW-28).
+ * YAML coverage for the player-facing settings.
  */
 class PlayerSettingsConfigTest {
 
@@ -51,7 +50,7 @@ class PlayerSettingsConfigTest {
     }
 
     @Test
-    @DisplayName("Fresh config defaults Generation Frequency to 100% and the other three settings")
+    @DisplayName("Fresh config defaults Generation Frequency to 100% and the other settings")
     void freshConfigUsesSpecDefaults() {
         configManager = newManager();
 
@@ -59,24 +58,21 @@ class PlayerSettingsConfigTest {
 
         assertEquals(MusicFrequency.BALANCED, settings.musicFrequency());
         assertEquals(TrackLengthPreference.DYNAMIC, settings.trackLength());
-        assertEquals(InterruptionStyle.BALANCED, settings.interruptionStyle());
         assertEquals(100, settings.generationFrequency());
         assertTrue(settings.requestsGeneration());
         assertEquals("balanced", configManager.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY));
         assertEquals("dynamic", configManager.getConfig(MusicConfigDefaults.Player.TRACK_LENGTH));
-        assertEquals("balanced", configManager.getConfig(MusicConfigDefaults.Player.INTERRUPTION_STYLE));
         assertEquals(100, configManager.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY));
     }
 
     @Test
-    @DisplayName("All four settings load from YAML")
-    void loadsAllFourSettingsFromYaml() throws IOException {
+    @DisplayName("Player settings load from YAML")
+    void loadsPlayerSettingsFromYaml() throws IOException {
         Files.writeString(configFile, """
                 music_system:
                   player_settings:
                     music_frequency: sparse
                     track_length: long
-                    interruption_style: responsive
                     generation_frequency: 37
                 """);
         configManager = newManager();
@@ -85,7 +81,6 @@ class PlayerSettingsConfigTest {
 
         assertEquals(MusicFrequency.SPARSE, settings.musicFrequency());
         assertEquals(TrackLengthPreference.LONG, settings.trackLength());
-        assertEquals(InterruptionStyle.RESPONSIVE, settings.interruptionStyle());
         assertEquals(37, settings.generationFrequency());
     }
 
@@ -97,7 +92,6 @@ class PlayerSettingsConfigTest {
                   player_settings:
                     music_frequency: loud
                     track_length: tiny
-                    interruption_style: chaotic
                     generation_frequency: 150
                 """);
         configManager = newManager();
@@ -106,7 +100,6 @@ class PlayerSettingsConfigTest {
 
         assertEquals(MusicFrequency.BALANCED, settings.musicFrequency());
         assertEquals(TrackLengthPreference.DYNAMIC, settings.trackLength());
-        assertEquals(InterruptionStyle.BALANCED, settings.interruptionStyle());
         assertEquals(100, settings.generationFrequency());
     }
 
@@ -134,12 +127,10 @@ class PlayerSettingsConfigTest {
 
         PlayerSettings afterFrequency = PlayerSettings.cycleMusicFrequency(configManager);
         PlayerSettings afterLength = PlayerSettings.cycleTrackLength(configManager);
-        PlayerSettings afterStyle = PlayerSettings.cycleInterruptionStyle(configManager);
         PlayerSettings afterGeneration = PlayerSettings.cycleGenerationFrequency(configManager);
 
         assertEquals(MusicFrequency.FREQUENT, afterFrequency.musicFrequency());
         assertEquals(TrackLengthPreference.LONG, afterLength.trackLength());
-        assertEquals(InterruptionStyle.RESPONSIVE, afterStyle.interruptionStyle());
         assertEquals(0, afterGeneration.generationFrequency());
 
         configManager.shutdown();
@@ -148,7 +139,6 @@ class PlayerSettingsConfigTest {
 
         assertEquals(MusicFrequency.FREQUENT, reloaded.musicFrequency());
         assertEquals(TrackLengthPreference.LONG, reloaded.trackLength());
-        assertEquals(InterruptionStyle.RESPONSIVE, reloaded.interruptionStyle());
         assertEquals(0, reloaded.generationFrequency());
         assertFalse(reloaded.requestsGeneration());
     }
@@ -192,7 +182,36 @@ class PlayerSettingsConfigTest {
         assertEquals(50, first.generationFrequency());
         assertEquals(first.musicFrequency(), second.musicFrequency());
         assertEquals(TrackLengthPreference.DYNAMIC, first.trackLength());
-        assertEquals(InterruptionStyle.BALANCED, first.interruptionStyle());
+    }
+
+    @Test
+    @DisplayName("A retired player key with a known value is ignored")
+    void retiredPlayerKeyWithKnownValueIsIgnored() throws IOException {
+        Files.writeString(configFile, playerYaml("responsive"));
+        assertRetiredPlayerKeyLoadsOtherSettings();
+    }
+
+    @Test
+    @DisplayName("A retired player key with an unknown value is ignored")
+    void retiredPlayerKeyWithUnknownValueIsIgnored() throws IOException {
+        Files.writeString(configFile, playerYaml("chaotic"));
+        assertRetiredPlayerKeyLoadsOtherSettings();
+    }
+
+    @Test
+    @DisplayName("Bundled defaults omit the retired player key")
+    void bundledDefaultsOmitRetiredPlayerKey() throws IOException {
+        String leaf = retiredPlayerLeaf();
+        String source = Files.readString(Path.of("src/main/resources/music-config-defaults.yml"));
+        String bundled;
+        try (InputStream input = PlayerSettingsConfigTest.class.getResourceAsStream("/music-config-defaults.yml")) {
+            if (input == null) {
+                throw new IOException("Bundled defaults resource is missing");
+            }
+            bundled = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        assertFalse(source.contains(leaf), leaf);
+        assertFalse(bundled.contains(leaf), leaf);
     }
 
     @Test
@@ -206,6 +225,57 @@ class PlayerSettingsConfigTest {
 
     private YamlConfigurationManager newManager() {
         return new YamlConfigurationManager(configFile, defaultsFile, mock(IMusicEventBus.class));
+    }
+
+    private void assertRetiredPlayerKeyLoadsOtherSettings() {
+        try (LogCapture player = LogCapture.attach(PlayerSettings.class);
+                LogCapture manager = LogCapture.attach(YamlConfigurationManager.class);
+                LogCapture source = LogCapture.attach(YamlConfigurationSource.class)) {
+            configManager = newManager();
+            PlayerSettings first = PlayerSettings.load(configManager);
+            PlayerSettings second = PlayerSettings.load(configManager);
+
+            assertEquals(MusicFrequency.SPARSE, first.musicFrequency());
+            assertEquals(TrackLengthPreference.LONG, first.trackLength());
+            assertEquals(37, first.generationFrequency());
+            assertEquals(first.musicFrequency(), second.musicFrequency());
+            assertEquals(first.trackLength(), second.trackLength());
+            assertEquals(first.generationFrequency(), second.generationFrequency());
+            assertTrue(first.requestsGeneration());
+            assertNoWarnOrError(player);
+            assertNoWarnOrError(manager);
+            assertNoWarnOrError(source);
+            long debugs = player.messages().stream().filter(line -> line.startsWith("DEBUG:")).count();
+            assertEquals(1L, debugs);
+        }
+    }
+
+    private static void assertNoWarnOrError(LogCapture capture) {
+        for (String line : capture.messages()) {
+            assertFalse(line.startsWith("WARN:"), line);
+            assertFalse(line.startsWith("ERROR:"), line);
+        }
+    }
+
+    private static String playerYaml(String retiredValue) {
+        return """
+                music_system:
+                  player_settings:
+                    music_frequency: sparse
+                    track_length: long
+                    generation_frequency: 37
+                    %s: %s
+                """.formatted(retiredPlayerLeaf(), retiredValue);
+    }
+
+    private static String retiredPlayerLeaf() {
+        String prefix = "music_system.player_settings.";
+        for (String key : PlayerSettings.ignoredLegacyKeys()) {
+            if (key.startsWith(prefix)) {
+                return key.substring(prefix.length());
+            }
+        }
+        throw new IllegalStateException("missing retired player key");
     }
 
     private static void copyBundledDefaults(Path destination) throws IOException {

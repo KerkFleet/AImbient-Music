@@ -29,20 +29,6 @@ class SeamTypesTest {
     }
 
     @Test
-    @DisplayName("InterruptionStyle keeps the spec constants")
-    void interruptionStyleConstants() {
-        assertArrayEquals(
-                new InterruptionStyle[] {
-                    InterruptionStyle.GENTLE,
-                    InterruptionStyle.BALANCED,
-                    InterruptionStyle.RESPONSIVE
-                },
-                InterruptionStyle.values());
-        assertEquals(InterruptionStyle.BALANCED, InterruptionStyle.parse("balanced").orElseThrow());
-        assertEquals(InterruptionStyle.GENTLE, InterruptionStyle.RESPONSIVE.next());
-    }
-
-    @Test
     @DisplayName("TransitionMode, FadeReason, PlaybackEndReason, and GenerationAvailability keep spec constants")
     void remainingEnumConstants() {
         assertArrayEquals(

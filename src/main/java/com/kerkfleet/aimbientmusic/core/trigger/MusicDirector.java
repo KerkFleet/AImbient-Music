@@ -13,7 +13,6 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
-import com.kerkfleet.aimbientmusic.domain.models.InterruptionStyle;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackEndReason;
@@ -188,15 +187,13 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     /**
-     * Queues settings. Interruption Style applies immediately; other values
-     * apply at the next transition.
+     * Queues settings. They apply at the next transition.
      *
      * @param next new settings
      */
     public void updateSettings(DirectorSettings next) {
         Objects.requireNonNull(next, "settings cannot be null");
         pendingSettings = next;
-        settings = settings.withInterruptionStyle(next.interruptionStyle());
     }
 
     /**
@@ -229,7 +226,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     /**
-     * Settings currently in effect, including a pending Interruption Style.
+     * Settings currently in effect. Queued updates apply at the next transition.
      *
      * @return active settings
      */
@@ -508,17 +505,12 @@ public final class MusicDirector implements PlaybackListener {
             looping = false;
             audio.setLooping(false);
         }
-        if ((state == MusicDirectorState.PLAYING || pendingStart != null) && shouldFadeOnCombatExit()) {
+        if (state == MusicDirectorState.PLAYING || pendingStart != null) {
             pendingStart = null;
             audio.fadeOutAndStop(CROSSFADE_MILLIS, FadeReason.TRACK_END);
             currentTrack = null;
             enterCooldown(false);
         }
-    }
-
-    private boolean shouldFadeOnCombatExit() {
-        InterruptionStyle style = settings.interruptionStyle();
-        return style == InterruptionStyle.BALANCED || style == InterruptionStyle.RESPONSIVE;
     }
 
     private void maybePreempt(TriggerPlan plan) {
@@ -528,14 +520,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private boolean shouldCrossfade(TriggerPlan plan) {
-        InterruptionStyle style = settings.interruptionStyle();
-        if (style == InterruptionStyle.GENTLE) {
-            return false;
-        }
-        if (plan.priority == PlaybackPriority.COMBAT || plan.priority == PlaybackPriority.BOSS) {
-            return style == InterruptionStyle.BALANCED || style == InterruptionStyle.RESPONSIVE;
-        }
-        return style == InterruptionStyle.RESPONSIVE;
+        return plan.priority == PlaybackPriority.COMBAT || plan.priority == PlaybackPriority.BOSS;
     }
 
     private void tryStartFromIdleOrCooldown(PlaybackPriority priority, boolean hard) {

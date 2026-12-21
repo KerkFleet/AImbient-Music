@@ -563,8 +563,6 @@ music_system:
     music_frequency: balanced
     # short, dynamic, long
     track_length: dynamic
-    # gentle, balanced, responsive
-    interruption_style: balanced
     # 0-100. 0 means library reuse only and never requests generation.
     generation_frequency: 100
 

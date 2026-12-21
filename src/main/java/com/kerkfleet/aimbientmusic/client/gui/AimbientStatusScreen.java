@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
 /**
  * Status screen. It reads config and can open the config folder.
  * The music pipeline does not depend on this screen being opened.
- * Cycle buttons persist the four player settings to YAML immediately.
+ * Cycle buttons persist the player settings to YAML immediately.
  */
 public class AimbientStatusScreen extends Screen {
 
@@ -28,7 +28,6 @@ public class AimbientStatusScreen extends Screen {
     private Button yieldButton;
     private Button musicFrequencyButton;
     private Button trackLengthButton;
-    private Button interruptionStyleButton;
     private Button generationFrequencyButton;
 
     public AimbientStatusScreen(Screen parent) {
@@ -49,15 +48,12 @@ public class AimbientStatusScreen extends Screen {
         this.trackLengthButton = cycleButton(buttonX, StatusScreenLayout.buttonY(messages, 1),
                 buttonWidth, trackLengthLabel(),
                 button -> cycleSetting(PlayerSettings::cycleTrackLength));
-        this.interruptionStyleButton = cycleButton(buttonX, StatusScreenLayout.buttonY(messages, 2),
-                buttonWidth, interruptionStyleLabel(),
-                button -> cycleSetting(PlayerSettings::cycleInterruptionStyle));
-        this.generationFrequencyButton = cycleButton(buttonX, StatusScreenLayout.buttonY(messages, 3),
+        this.generationFrequencyButton = cycleButton(buttonX,
+                StatusScreenLayout.buttonY(messages, StatusScreenLayout.GENERATION_FREQUENCY_BUTTON_INDEX),
                 buttonWidth, generationFrequencyLabel(),
                 button -> cycleSetting(PlayerSettings::cycleGenerationFrequency));
         addRenderableWidget(musicFrequencyButton);
         addRenderableWidget(trackLengthButton);
-        addRenderableWidget(interruptionStyleButton);
         addRenderableWidget(generationFrequencyButton);
         this.yieldButton = Button.builder(Component.translatable(snapshot.yieldToggleKey()), button -> onToggleYield())
                 .bounds(buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.YIELD_BUTTON_INDEX),
@@ -66,7 +62,8 @@ public class AimbientStatusScreen extends Screen {
         addRenderableWidget(yieldButton);
         addRenderableWidget(Button.builder(Component.translatable("aimbientmusic.config.openFolder"),
                 button -> onOpenFolder())
-                .bounds(buttonX, StatusScreenLayout.buttonY(messages, 5), buttonWidth, buttonHeight)
+                .bounds(buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX),
+                        buttonWidth, buttonHeight)
                 .build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
                 .bounds(buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.DONE_BUTTON_INDEX),
@@ -176,9 +173,6 @@ public class AimbientStatusScreen extends Screen {
         if (trackLengthButton != null) {
             trackLengthButton.setMessage(trackLengthLabel());
         }
-        if (interruptionStyleButton != null) {
-            interruptionStyleButton.setMessage(interruptionStyleLabel());
-        }
         if (generationFrequencyButton != null) {
             generationFrequencyButton.setMessage(generationFrequencyLabel());
         }
@@ -192,11 +186,6 @@ public class AimbientStatusScreen extends Screen {
     private Component trackLengthLabel() {
         return Component.translatable("aimbientmusic.status.trackLength",
                 PlayerSettings.displayLabel(playerSettings.trackLength().yamlValue()));
-    }
-
-    private Component interruptionStyleLabel() {
-        return Component.translatable("aimbientmusic.status.interruptionStyle",
-                PlayerSettings.displayLabel(playerSettings.interruptionStyle().yamlValue()));
     }
 
     private Component generationFrequencyLabel() {

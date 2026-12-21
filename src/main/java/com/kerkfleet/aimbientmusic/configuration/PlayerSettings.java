@@ -8,15 +8,14 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.domain.AsciiText;
-import com.kerkfleet.aimbientmusic.domain.models.InterruptionStyle;
 import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
 
 /**
- * Validated snapshot of the four player-facing settings.
+ * Validated snapshot of the player-facing settings.
  *
- * Invalid YAML values fall back to the defaults with a warning. Old pipeline
- * keys are ignored here and logged once at debug. Generation Frequency is stored
+ * Invalid YAML values fall back to the defaults with a warning. Retired keys
+ * are ignored here and logged once at debug. Generation Frequency is stored
  * only; this class never requests generation or spends credits.
  */
 public final class PlayerSettings {
@@ -31,25 +30,24 @@ public final class PlayerSettings {
     private static final List<String> OLD_PIPELINE_KEYS = List.of(
             "music_system.algorithm.pipeline.enabled_stages",
             "music_system.strategies.probability.type",
-            "music_system.strategies.track_selection.generation.new_generation_probability");
+            "music_system.strategies.track_selection.generation.new_generation_probability",
+            "music_system.player_settings.interruption_style");
 
     private static final AtomicBoolean OLD_PIPELINE_KEYS_LOGGED = new AtomicBoolean(false);
 
     private final MusicFrequency musicFrequency;
     private final TrackLengthPreference trackLength;
-    private final InterruptionStyle interruptionStyle;
     private final int generationFrequency;
 
     private PlayerSettings(MusicFrequency musicFrequency, TrackLengthPreference trackLength,
-            InterruptionStyle interruptionStyle, int generationFrequency) {
+            int generationFrequency) {
         this.musicFrequency = musicFrequency;
         this.trackLength = trackLength;
-        this.interruptionStyle = interruptionStyle;
         this.generationFrequency = generationFrequency;
     }
 
     /**
-     * Spec defaults: Balanced, Dynamic, Balanced, and Generation Frequency 100%.
+     * Defaults: Balanced, Dynamic, and Generation Frequency 100%.
      *
      * @return default player settings
      */
@@ -57,12 +55,11 @@ public final class PlayerSettings {
         return new PlayerSettings(
                 MusicFrequency.BALANCED,
                 TrackLengthPreference.DYNAMIC,
-                InterruptionStyle.BALANCED,
                 DEFAULT_GENERATION_FREQUENCY);
     }
 
     /**
-     * Loads the four settings from YAML. Missing or invalid values use defaults.
+     * Loads player settings from YAML. Missing or invalid values use defaults.
      *
      * @param config configuration manager, may be null
      * @return validated settings
@@ -75,8 +72,16 @@ public final class PlayerSettings {
         return new PlayerSettings(
                 readMusicFrequency(config),
                 readTrackLength(config),
-                readInterruptionStyle(config),
                 readGenerationFrequency(config));
+    }
+
+    /**
+     * Retired YAML keys ignored while loading player settings.
+     *
+     * @return keys that log at most once at debug
+     */
+    static List<String> ignoredLegacyKeys() {
+        return OLD_PIPELINE_KEYS;
     }
 
     public MusicFrequency musicFrequency() {
@@ -85,10 +90,6 @@ public final class PlayerSettings {
 
     public TrackLengthPreference trackLength() {
         return trackLength;
-    }
-
-    public InterruptionStyle interruptionStyle() {
-        return interruptionStyle;
     }
 
     public int generationFrequency() {
@@ -127,19 +128,6 @@ public final class PlayerSettings {
         Objects.requireNonNull(config, "config cannot be null");
         TrackLengthPreference next = load(config).trackLength.next();
         config.updateConfig(MusicConfigDefaults.Player.TRACK_LENGTH, next.yamlValue());
-        return load(config);
-    }
-
-    /**
-     * Cycles Interruption Style and persists the new value.
-     *
-     * @param config configuration manager
-     * @return settings after the cycle
-     */
-    public static PlayerSettings cycleInterruptionStyle(IConfigurationManager config) {
-        Objects.requireNonNull(config, "config cannot be null");
-        InterruptionStyle next = load(config).interruptionStyle.next();
-        config.updateConfig(MusicConfigDefaults.Player.INTERRUPTION_STYLE, next.yamlValue());
         return load(config);
     }
 
@@ -184,15 +172,6 @@ public final class PlayerSettings {
             warnInvalid(MusicConfigDefaults.Player.TRACK_LENGTH.getPath(), raw,
                     TrackLengthPreference.DYNAMIC.yamlValue());
             return TrackLengthPreference.DYNAMIC;
-        });
-    }
-
-    private static InterruptionStyle readInterruptionStyle(IConfigurationManager config) {
-        String raw = readString(config, MusicConfigDefaults.Player.INTERRUPTION_STYLE);
-        return InterruptionStyle.parse(raw).orElseGet(() -> {
-            warnInvalid(MusicConfigDefaults.Player.INTERRUPTION_STYLE.getPath(), raw,
-                    InterruptionStyle.BALANCED.yamlValue());
-            return InterruptionStyle.BALANCED;
         });
     }
 
