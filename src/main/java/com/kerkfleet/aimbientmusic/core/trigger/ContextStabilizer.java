@@ -19,6 +19,10 @@ import java.util.logging.Logger;
  * cancels the candidate. The settled snapshot is always a real observation,
  * never a mix of old and new fields.
  *
+ * Environment changes, including surface and underwater, reuse the underground
+ * candidate: one jittered 4-7 s pause-aware dwell. Returning to the settled
+ * environment before that dwell ends cancels the candidate and emits nothing.
+ *
  * @author KerkFleet
  * @since 1.0.0
  */
@@ -58,6 +62,7 @@ public final class ContextStabilizer {
     private ContextSnapshot lastObserved;
     private String sessionId;
     private String acceptedBiome;
+    private String acceptedEnvironment;
     private boolean acceptedUnderground;
     private String acceptedActivity;
     private String acceptedDimension;
@@ -154,6 +159,7 @@ public final class ContextStabilizer {
         sessionId = snapshot.sessionId();
         settled = snapshot;
         acceptedBiome = snapshot.biomeId();
+        acceptedEnvironment = snapshot.environment();
         acceptedUnderground = snapshot.underground();
         acceptedActivity = snapshot.activity();
         acceptedDimension = snapshot.dimension();
@@ -183,6 +189,7 @@ public final class ContextStabilizer {
     private void adoptDimensionBaseline(ContextSnapshot snapshot, List<StabilizedTrigger> triggers) {
         acceptedDimension = snapshot.dimension();
         acceptedBiome = snapshot.biomeId();
+        acceptedEnvironment = snapshot.environment();
         acceptedUnderground = snapshot.underground();
         acceptedActivity = snapshot.activity();
         acceptedTimeOfDay = snapshot.timeOfDay();
@@ -221,21 +228,21 @@ public final class ContextStabilizer {
 
     private void updateUnderground(
             ContextSnapshot snapshot, boolean paused, List<StabilizedTrigger> triggers) {
-        boolean observed = snapshot.underground();
-        if (observed == acceptedUnderground) {
+        String observed = snapshot.environment();
+        if (observed.equals(acceptedEnvironment)) {
             undergroundCandidate = null;
             return;
         }
-        String observedKey = Boolean.toString(observed);
-        if (undergroundCandidate == null || !observedKey.equals(undergroundCandidate.value)) {
+        if (undergroundCandidate == null || !observed.equals(undergroundCandidate.value)) {
             undergroundCandidate = new DwellCandidate(
-                    observedKey,
+                    observed,
                     drawInclusive(UNDERGROUND_DWELL_MIN_MILLIS, UNDERGROUND_DWELL_MAX_MILLIS),
                     clock);
         }
         undergroundCandidate.timer.tick(paused);
         if (!paused && undergroundCandidate.timer.hasReached(undergroundCandidate.dwellMillis)) {
-            acceptedUnderground = observed;
+            acceptedEnvironment = observed;
+            acceptedUnderground = snapshot.underground();
             undergroundCandidate = null;
             triggers.add(StabilizedTrigger.UNDERGROUND_CHANGE);
         }
@@ -377,6 +384,7 @@ public final class ContextStabilizer {
     private boolean observationMatchesAccepted(ContextSnapshot snapshot) {
         return snapshot.dimension().equals(acceptedDimension)
                 && snapshot.biomeId().equals(acceptedBiome)
+                && snapshot.environment().equals(acceptedEnvironment)
                 && snapshot.underground() == acceptedUnderground
                 && snapshot.activity().equals(acceptedActivity)
                 && snapshot.timeOfDay().equals(acceptedTimeOfDay)
