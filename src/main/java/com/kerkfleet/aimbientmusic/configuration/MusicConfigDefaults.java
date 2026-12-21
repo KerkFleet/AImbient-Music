@@ -1688,6 +1688,17 @@ public final class MusicConfigDefaults {
                                 String.class,
                                 "gpt-6-luna",
                                 "Optional BYOK LLM model name");
+
+                /**
+                 * Optional BYOK Stable Audio model.
+                 * {@code stable-audio-3} is the default. {@code stable-audio-2.5} keeps
+                 * the synchronous text-to-audio call.
+                 */
+                public static final ConfigPath<String> STABILITY_MODEL = ConfigPath.of(
+                                "connection.stability.model",
+                                String.class,
+                                "stable-audio-3",
+                                "Optional BYOK Stable Audio model (stable-audio-3 or stable-audio-2.5)");
         }
 
         /**

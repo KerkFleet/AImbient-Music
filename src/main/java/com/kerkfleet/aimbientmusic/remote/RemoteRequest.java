@@ -97,6 +97,30 @@ public final class RemoteRequest {
     }
 
     /**
+     * Authenticated audio GET. Generation calls use the 120 s timeout and the
+     * audio size cap. Stable Audio 3 polls use this when the result is WAV bytes.
+     *
+     * @param uri         result URL
+     * @param bearerToken player API key
+     * @return request
+     */
+    public static RemoteRequest authorizedAudioGet(URI uri, String bearerToken) {
+        return new RemoteRequest(
+                uri,
+                "GET",
+                null,
+                null,
+                null,
+                "audio/*",
+                bearerToken,
+                true,
+                RemoteLimits.AUDIO_MAX_BYTES,
+                null,
+                null,
+                null);
+    }
+
+    /**
      * JSON POST. Generation calls use the 120 s timeout.
      *
      * @param uri            target

@@ -250,7 +250,8 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                 && nextCredentials.stabilityApiKey().equals(credentials.stabilityApiKey())
                 && nextCredentials.llmApiKey().equals(credentials.llmApiKey())
                 && next.llmBaseUrl().equals(connection.llmBaseUrl())
-                && next.llmModel().equals(connection.llmModel())) {
+                && next.llmModel().equals(connection.llmModel())
+                && next.stabilityModel().equals(connection.stabilityModel())) {
             connection = next;
             credentials = nextCredentials;
             return;
@@ -319,7 +320,8 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                     credentials.stabilityApiKey(),
                     localLibraryTracks(),
                     localLibrary,
-                    director);
+                    director,
+                    connection.stabilityModel());
             inner = stabilityGeneration;
         } else if (connection.serverUrl().isPresent()) {
             hostedGeneration = new HostedGenerationPort(
