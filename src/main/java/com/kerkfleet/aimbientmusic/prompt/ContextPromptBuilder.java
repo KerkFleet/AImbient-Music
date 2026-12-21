@@ -16,13 +16,12 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
  *
  * Same fingerprint, length bucket, loop flag, and inside-structure input always
  * produce the same prompt. Ids are sanitized and mapped through fixed
- * vocabulary tables. Player free text is never copied into the prompt. Output
- * never contains {@code unknown} or {@code unspecified} placeholders.
+ * vocabulary and musical palettes. Player free text is never copied into the
+ * prompt. Output never contains {@code unknown}, {@code unspecified},
+ * {@code surface terrain}, or {@code rain climate}. The opening palette
+ * says {@code instrumental} once.
  */
 public final class ContextPromptBuilder {
-
-    private static final double COLD_BELOW = 0.15d;
-    private static final double WARM_AT_OR_ABOVE = 0.95d;
 
     private ContextPromptBuilder() {
     }
@@ -79,18 +78,8 @@ public final class ContextPromptBuilder {
         boolean combat = context.inCombat();
         boolean boss = context.nearBoss();
         StringBuilder prompt = new StringBuilder();
-        prompt.append("Instrumental");
-        if (combat || boss) {
-            prompt.append(" loop-friendly driving");
-            if (boss) {
-                prompt.append(" boss");
-            } else {
-                prompt.append(" combat");
-            }
-            prompt.append(" music");
-        } else {
-            prompt.append(" calm instrumental ambience");
-        }
+        prompt.append("Instrumental ");
+        prompt.append(FallbackPromptPalette.describe(context));
         appendSentence(prompt, locationParts(context));
         appendSentence(prompt, atmosphereParts(context, insideStructure));
         prompt.append(". ");
@@ -134,7 +123,6 @@ public final class ContextPromptBuilder {
         if (mappedBiome || PromptVocabulary.highestSignalTagPhrase(context.biomeTags()).isEmpty()) {
             add(parts, mappedTags(context.biomeTags()));
         }
-        add(parts, terrainPhrase(context));
         if (context.highAltitude()) {
             add(parts, "high altitude");
         }
@@ -149,11 +137,7 @@ public final class ContextPromptBuilder {
 
     private static List<String> atmosphereParts(ContextFingerprint context, boolean insideStructure) {
         List<String> parts = new ArrayList<>();
-        add(parts, PromptVocabulary.knownOrHumanized(PromptVocabulary.TIMES, context.timeOfDay()));
-        add(parts, PromptVocabulary.knownOrHumanized(PromptVocabulary.WEATHERS, context.weather()));
         add(parts, PromptVocabulary.knownOrHumanized(PromptVocabulary.ACTIVITIES, context.activity()));
-        add(parts, temperaturePhrase(context.biomeTemperature()));
-        add(parts, precipitationPhrase(context.biomePrecipitation()));
         if (context.bossBarActive()) {
             add(parts, "boss bar");
         }
@@ -163,43 +147,6 @@ public final class ContextPromptBuilder {
             add(parts, (insideStructure ? "inside " : "near ") + structure);
         }
         return parts;
-    }
-
-    private static String terrainPhrase(ContextFingerprint context) {
-        if (ContextFingerprint.ENVIRONMENT_UNDERWATER.equals(context.environment())) {
-            return "underwater";
-        }
-        if (context.underground()
-                || ContextFingerprint.ENVIRONMENT_CAVE.equals(context.environment())) {
-            return "underground cavern";
-        }
-        return "surface terrain";
-    }
-
-    private static String temperaturePhrase(Double temperature) {
-        if (temperature == null || temperature.isNaN()) {
-            return "";
-        }
-        if (temperature < COLD_BELOW) {
-            return "cold air";
-        }
-        if (temperature >= WARM_AT_OR_ABOVE) {
-            return "warm air";
-        }
-        return "temperate air";
-    }
-
-    private static String precipitationPhrase(String precipitation) {
-        if ("none".equals(precipitation)) {
-            return "dry climate";
-        }
-        if ("rain".equals(precipitation)) {
-            return "rain climate";
-        }
-        if ("snow".equals(precipitation)) {
-            return "snow climate";
-        }
-        return "";
     }
 
     private static String lookupStructure(String raw) {

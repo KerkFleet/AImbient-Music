@@ -129,18 +129,18 @@ final class PromptVocabulary {
             Map.entry("snowy", "snowy"),
             Map.entry("is_cave", "cave"),
             Map.entry("is_underground", "underground"),
-            Map.entry("is_hot", "hot climate"),
-            Map.entry("is_hot_overworld", "hot climate"),
+            Map.entry("is_hot", "heated frame drums"),
+            Map.entry("is_hot_overworld", "heated frame drums"),
             Map.entry("is_hot_nether", "hot nether"),
-            Map.entry("is_cold", "cold climate"),
-            Map.entry("is_cold_overworld", "cold climate"),
+            Map.entry("is_cold", "icy glass tones"),
+            Map.entry("is_cold_overworld", "icy glass tones"),
             Map.entry("is_cold_end", "cold end"),
             Map.entry("is_sparse", "sparse woodland"),
             Map.entry("is_dense", "dense vegetation"),
-            Map.entry("is_wet", "wet climate"),
-            Map.entry("is_wet_overworld", "wet climate"),
-            Map.entry("is_dry", "dry climate"),
-            Map.entry("is_dry_overworld", "dry climate"),
+            Map.entry("is_wet", "damp bowed strings"),
+            Map.entry("is_wet_overworld", "damp bowed strings"),
+            Map.entry("is_dry", "dry plucked strings"),
+            Map.entry("is_dry_overworld", "dry plucked strings"),
             Map.entry("is_dry_nether", "dry nether"),
             Map.entry("is_dry_end", "dry end"),
             Map.entry("is_coniferous", "coniferous forest"),
@@ -152,12 +152,12 @@ final class PromptVocabulary {
             Map.entry("is_magical", "magical grove"),
             Map.entry("is_rare", "rare biome"),
             Map.entry("is_plateau", "plateau"),
-            Map.entry("is_sandy", "sandy terrain"),
+            Map.entry("is_sandy", "sparse oud tones"),
             Map.entry("is_wasteland", "wasteland"),
             Map.entry("is_water", "water"),
             Map.entry("is_floral", "floral meadow"),
             Map.entry("is_windswept", "windswept hills"),
-            Map.entry("is_frozen", "frozen terrain"),
+            Map.entry("is_frozen", "frozen celesta tones"),
             Map.entry("is_slope", "mountain slope"));
 
     static final List<String> TAG_SIGNAL_ORDER = List.of(
@@ -230,18 +230,6 @@ final class PromptVocabulary {
             "is_dry_nether",
             "is_cold_end",
             "is_dry_end");
-
-    static final Map<String, String> TIMES = Map.of(
-            "dawn", "dawn light",
-            "day", "daylight",
-            "dusk", "dusk glow",
-            "night", "night stillness");
-
-    static final Map<String, String> WEATHERS = Map.of(
-            "clear", "clear skies",
-            "rain", "falling rain",
-            "snow", "falling snow",
-            "thunderstorm", "thunderstorm");
 
     static final Map<String, String> ACTIVITIES = Map.ofEntries(
             Map.entry("exploring", "exploring"),
