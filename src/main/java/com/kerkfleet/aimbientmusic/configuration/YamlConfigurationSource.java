@@ -10,11 +10,16 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -31,7 +36,9 @@ import com.kerkfleet.aimbientmusic.domain.exceptions.ConfigurationException;
  * 
  * This implementation reads and writes configuration data from YAML files,
  * supports hot-reloading, and maintains default values from a separate
- * defaults file. Part of the Configuration Layer.
+ * defaults file. Saves are grouped nested YAML. Flat dotted keys and nested
+ * maps both load. Keys that are not in the defaults file are omitted on save.
+ * Part of the Configuration Layer.
  * 
  * @author KerkFleet
  * @since 1.0.0
@@ -39,6 +46,12 @@ import com.kerkfleet.aimbientmusic.domain.exceptions.ConfigurationException;
 public final class YamlConfigurationSource implements ConfigurationSource {
 
     private static final Logger LOGGER = LogManager.getLogger(YamlConfigurationSource.class);
+
+    /**
+     * Sibling order for grouped output. Keys missing from this list sort
+     * alphabetically after the known groups.
+     */
+    private static final Map<String, Integer> KEY_ORDER = keyOrder();
 
     private final Path configFile;
     private final Path defaultsFile;
@@ -68,11 +81,15 @@ public final class YamlConfigurationSource implements ConfigurationSource {
         }
         this.backupDirectory = parent.resolve("backups");
 
-        // Configure YAML parser for safe loading
+        // Block style keeps groups nested. A wide line and unicode scalars
+        // keep the saved text stable across a load/save round-trip.
         DumperOptions options = new DumperOptions();
         options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+        options.setPrettyFlow(false);
         options.setIndent(2);
-        options.setPrettyFlow(true);
+        options.setWidth(1000);
+        options.setSplitLines(false);
+        options.setAllowUnicode(true);
 
         SafeConstructor constructor = new SafeConstructor(new org.yaml.snakeyaml.LoaderOptions());
         org.yaml.snakeyaml.representer.Representer representer = new org.yaml.snakeyaml.representer.Representer(
@@ -192,9 +209,10 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 Files.createDirectories(parent);
             }
 
-            // Write configuration to file
+            // Write known keys as grouped nested YAML. Retired and unknown keys
+            // stay out of the file and are not logged.
             try (Writer writer = Files.newBufferedWriter(configFile, StandardCharsets.UTF_8)) {
-                yaml.dump(configData, writer);
+                yaml.dump(nest(keysToPersist()), writer);
             }
 
             // Update last modified time
@@ -372,7 +390,133 @@ public final class YamlConfigurationSource implements ConfigurationSource {
     }
 
     /**
+     * Keys written to disk. When defaults are loaded, keys absent from that
+     * file are retired or unknown and are left out. An empty defaults file
+     * keeps every loaded key so a missing defaults resource does not wipe a
+     * user file.
+     */
+    private Map<String, Object> keysToPersist() {
+        Map<String, Object> persisted = new LinkedHashMap<>();
+        boolean keepAll = defaultsData.isEmpty();
+        for (Map.Entry<String, Object> entry : configData.entrySet()) {
+            if (keepAll || defaultsData.containsKey(entry.getKey())) {
+                persisted.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return persisted;
+    }
+
+    /**
+     * Rebuilds a dot-key map as nested maps with a stable group order.
+     */
+    private Map<String, Object> nest(Map<String, Object> flat) {
+        Map<String, Object> root = newOrderedMap();
+        Map<Object, Map<String, Object>> nestedNodes = new IdentityHashMap<>();
+        nestedNodes.put(root, root);
+        for (Map.Entry<String, Object> entry : flat.entrySet()) {
+            String path = entry.getKey();
+            if (path == null || path.isEmpty()) {
+                continue;
+            }
+            String[] parts = path.split("\\.", -1);
+            Map<String, Object> cursor = root;
+            boolean skip = false;
+            for (int index = 0; index < parts.length - 1; index++) {
+                String part = parts[index];
+                if (part.isEmpty()) {
+                    skip = true;
+                    break;
+                }
+                Object existing = cursor.get(part);
+                Map<String, Object> child = nestedNodes.get(existing);
+                if (child == null) {
+                    child = newOrderedMap();
+                    cursor.put(part, child);
+                    nestedNodes.put(child, child);
+                }
+                cursor = child;
+            }
+            if (skip) {
+                continue;
+            }
+            String leaf = parts[parts.length - 1];
+            if (leaf.isEmpty() || nestedNodes.containsKey(cursor.get(leaf))) {
+                continue;
+            }
+            cursor.put(leaf, entry.getValue());
+        }
+        return root;
+    }
+
+    private static Map<String, Object> newOrderedMap() {
+        return new TreeMap<>(YamlConfigurationSource::compareKeys);
+    }
+
+    private static int compareKeys(String left, String right) {
+        int leftOrder = KEY_ORDER.getOrDefault(left, Integer.MAX_VALUE);
+        int rightOrder = KEY_ORDER.getOrDefault(right, Integer.MAX_VALUE);
+        if (leftOrder != rightOrder) {
+            return Integer.compare(leftOrder, rightOrder);
+        }
+        return left.compareTo(right);
+    }
+
+    private static Map<String, Integer> keyOrder() {
+        List<String> keys = List.of(
+                "music_system",
+                "connection",
+                "library",
+                "player_settings",
+                "audio",
+                "debug",
+                "algorithm",
+                "volume",
+                "playback",
+                "combat_detection",
+                "biome_categorization",
+                "music_frequency",
+                "track_length",
+                "generation_frequency",
+                "master",
+                "crossfade_curve",
+                "duck_level",
+                "duck_duration_ms",
+                "disable_vanilla_music",
+                "boss_proximity_radius_blocks",
+                "enable_logging",
+                "forest_tags",
+                "plains_tags",
+                "mountain_tags",
+                "desert_tags",
+                "jungle_tags",
+                "savanna_tags",
+                "water_tags",
+                "frozen_tags",
+                "swamp_tags",
+                "cave_tags",
+                "temperature_threshold",
+                "enable_temperature_fallback",
+                "nether_category_override",
+                "end_category_override",
+                "log_categorization_decisions",
+                "mode",
+                "server_url",
+                "free_pack_catalog_url",
+                "free_pack_cache_mb",
+                "session_cache_mb",
+                "llm_base_url",
+                "llm_model",
+                "max_cache_mb");
+        Map<String, Integer> order = new HashMap<>();
+        for (int index = 0; index < keys.size(); index++) {
+            order.put(keys.get(index), index);
+        }
+        return Map.copyOf(order);
+    }
+
+    /**
      * Flattens a nested map into a flat map with dot-separated keys.
+     * A dotted scalar key is kept as one path so older flat files still load.
      */
     private void flattenMap(Map<?, ?> nested, String prefix, Map<String, Object> flat) {
         for (Map.Entry<?, ?> entry : nested.entrySet()) {
