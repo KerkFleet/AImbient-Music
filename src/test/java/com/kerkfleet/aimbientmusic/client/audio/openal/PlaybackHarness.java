@@ -27,13 +27,20 @@ final class PlaybackHarness implements AutoCloseable {
     }
 
     PlaybackHarness(StreamingSettings settings) {
+        this(settings, VorbisStreamDecoder.factory());
+    }
+
+    PlaybackHarness(StreamingSettings settings, VorbisDecoderFactory decoderFactory) {
         this.clock = new FakeClock(1_000L);
         this.al = new FakeOpenAlBinding(clock);
         this.volume = new MutableVolumeSource(1.0f, 1.0f);
         this.listener = new RecordingListener();
+        VorbisDecoderFactory decoders = decoderFactory == null
+                ? VorbisStreamDecoder.factory()
+                : decoderFactory;
         this.playback = new OpenAlStreamingPlayback(
                 al,
-                VorbisStreamDecoder.factory(),
+                decoders,
                 volume,
                 clock,
                 settings,

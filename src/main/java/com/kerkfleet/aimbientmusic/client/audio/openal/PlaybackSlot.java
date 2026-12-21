@@ -33,6 +33,7 @@ final class PlaybackSlot {
     private boolean occupied;
     private boolean decodeFailed;
     private float fadeGain = 1.0f;
+    private float trimGain = 1.0f;
     private int channels;
     private int sampleRate;
     private long framesPlayed;
@@ -57,6 +58,18 @@ final class PlaybackSlot {
 
     void setFadeGain(float fadeGain) {
         this.fadeGain = fadeGain;
+    }
+
+    float trimGain() {
+        return trimGain;
+    }
+
+    void setTrimGain(float trimGain) {
+        if (!Float.isFinite(trimGain) || trimGain < 0.0f) {
+            this.trimGain = 1.0f;
+            return;
+        }
+        this.trimGain = trimGain;
     }
 
     boolean looping() {
@@ -214,6 +227,7 @@ final class PlaybackSlot {
         trackId = null;
         framesPlayed = 0L;
         fadeGain = 1.0f;
+        trimGain = 1.0f;
     }
 
     private void fillFreeBuffers() throws IOException {

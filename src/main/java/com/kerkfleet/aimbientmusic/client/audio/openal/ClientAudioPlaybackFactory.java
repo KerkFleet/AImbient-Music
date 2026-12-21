@@ -8,6 +8,8 @@ import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
  * Dist.CLIENT factory that builds {@link OpenAlStreamingPlayback} from YAML.
  *
  * Decode and OpenAL stay on the streaming thread started by the engine.
+ * {@code music_system.audio.volume.master} is read here and applied with the
+ * Minecraft Master and Music sliders.
  */
 public final class ClientAudioPlaybackFactory {
 
@@ -15,8 +17,8 @@ public final class ClientAudioPlaybackFactory {
     }
 
     /**
-     * Creates started OpenAL playback using Minecraft sliders and YAML fade/duck
-     * settings.
+     * Creates started OpenAL playback using Minecraft sliders and YAML volume,
+     * fade, and duck settings.
      *
      * @param configManager YAML configuration, or null for spec defaults
      * @return live {@link AudioPlaybackPort}
@@ -34,7 +36,7 @@ public final class ClientAudioPlaybackFactory {
     }
 
     /**
-     * Maps YAML crossfade and duck keys onto streaming settings.
+     * Maps YAML master volume, crossfade, and duck keys onto streaming settings.
      *
      * @param configManager YAML configuration, or null for spec defaults
      * @return streaming settings
@@ -53,13 +55,18 @@ public final class ClientAudioPlaybackFactory {
                     MusicConfigDefaults.Audio.PLAYBACK_DUCK_DURATION_MS);
             float duck = duckLevel == null ? defaults.duckLevel() : duckLevel.floatValue();
             long duckMillis = duckDuration == null ? defaults.duckDurationMillis() : duckDuration.longValue();
+            Double volumeMaster = configManager.getConfig(MusicConfigDefaults.Audio.VOLUME_MASTER);
+            float configuredMaster = volumeMaster == null
+                    ? defaults.volumeMaster()
+                    : volumeMaster.floatValue();
             return new StreamingSettings(
                     new CrossfadeCurve(CrossfadeCurve.parse(curveName)),
                     duck,
                     duckMillis,
                     defaults.buffersPerSlot(),
                     defaults.bufferMillis(),
-                    defaults.sliderRefreshMillis());
+                    defaults.sliderRefreshMillis(),
+                    configuredMaster);
         } catch (RuntimeException ex) {
             return defaults;
         }
