@@ -65,6 +65,7 @@ public final class MusicDirector implements PlaybackListener {
     private final PauseAwareTimer entryDelayTimer;
     private final PauseAwareTimer idleTimer;
     private final PauseAwareTimer noMatchRetryTimer;
+    private final PauseAwareTimer ambientFadeTimer;
     private final ConcurrentLinkedQueue<QueuedPlaybackEvent> playbackEvents = new ConcurrentLinkedQueue<>();
 
     private DirectorSettings settings;
@@ -85,6 +86,7 @@ public final class MusicDirector implements PlaybackListener {
     private boolean duskActive;
     private boolean thunderstormActive;
     private boolean skippedAmbientThisTick;
+    private boolean ambientFadeHold;
     private long cooldownDurationMillis;
     private long entryDelayDurationMillis;
     private long settledIdleMillis;
@@ -127,6 +129,7 @@ public final class MusicDirector implements PlaybackListener {
         this.entryDelayTimer = new PauseAwareTimer(clock);
         this.idleTimer = new PauseAwareTimer(clock);
         this.noMatchRetryTimer = new PauseAwareTimer(clock);
+        this.ambientFadeTimer = new PauseAwareTimer(clock);
         this.audio.setListener(this);
     }
 
@@ -354,6 +357,7 @@ public final class MusicDirector implements PlaybackListener {
         ambientArmed = false;
         warmupAmbientArmed = false;
         skippedAmbientThisTick = false;
+        ambientFadeHold = false;
         cooldownDurationMillis = 0L;
         entryDelayDurationMillis = 0L;
         settledIdleMillis = 0L;
@@ -369,6 +373,7 @@ public final class MusicDirector implements PlaybackListener {
         entryDelayTimer.reset();
         idleTimer.reset();
         noMatchRetryTimer.reset();
+        ambientFadeTimer.reset();
         applyPendingSettings();
     }
 
@@ -389,6 +394,12 @@ public final class MusicDirector implements PlaybackListener {
         }
         if (state == MusicDirectorState.IDLE) {
             noMatchRetryTimer.tick(pausedNow);
+        }
+        if (ambientFadeHold) {
+            ambientFadeTimer.tick(pausedNow);
+            if (ambientFadeTimer.hasReached(CROSSFADE_MILLIS)) {
+                ambientFadeHold = false;
+            }
         }
     }
 
@@ -519,6 +530,7 @@ public final class MusicDirector implements PlaybackListener {
         }
         if (isStarkShift(trigger) && !combatOrBossActive) {
             fadeOutToSilenceAndCooldown();
+            beginAmbientFadeHold();
         }
     }
 
@@ -536,6 +548,19 @@ public final class MusicDirector implements PlaybackListener {
     private static boolean isStarkShift(StabilizedTrigger trigger) {
         return trigger == StabilizedTrigger.DIMENSION_CHANGE
                 || trigger == StabilizedTrigger.UNDERGROUND_CHANGE;
+    }
+
+    /**
+     * Keeps the drawn silence gap unchanged and blocks only the next ambient
+     * start until the 3 s fade that just began has elapsed.
+     */
+    private void beginAmbientFadeHold() {
+        ambientFadeHold = true;
+        ambientFadeTimer.reset();
+    }
+
+    private boolean ambientFadeHoldActive() {
+        return ambientFadeHold && !ambientFadeTimer.hasReached(CROSSFADE_MILLIS);
     }
 
     /**
@@ -558,6 +583,9 @@ public final class MusicDirector implements PlaybackListener {
 
     private void tryStartFromIdleOrCooldown(PlaybackPriority priority, boolean hard) {
         if (state == MusicDirectorState.PLAYING || pendingStart != null) {
+            return;
+        }
+        if (ambientFadeHoldActive() && priority == PlaybackPriority.AMBIENT) {
             return;
         }
         if (state == MusicDirectorState.COOLDOWN
@@ -751,7 +779,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void rollAmbientMoment(boolean started) {
-        if (!started) {
+        if (!started || ambientFadeHoldActive()) {
             return;
         }
         if (state != MusicDirectorState.IDLE || pendingStart != null) {
@@ -764,7 +792,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void maybeAmbientIdleStart() {
-        if (!ambientArmed || skippedAmbientThisTick) {
+        if (!ambientArmed || skippedAmbientThisTick || ambientFadeHoldActive()) {
             return;
         }
         if (state != MusicDirectorState.IDLE || pendingStart != null || combatOrBossActive) {
@@ -776,6 +804,9 @@ public final class MusicDirector implements PlaybackListener {
 
     private void maybeNoMatchRetry() {
         if (state != MusicDirectorState.IDLE || pendingStart != null || skippedAmbientThisTick) {
+            return;
+        }
+        if (ambientFadeHoldActive()) {
             return;
         }
         if (noMatchRetryTimer.hasReached(NO_MATCH_RETRY_MILLIS) && currentTrack == null) {

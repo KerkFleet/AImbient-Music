@@ -36,6 +36,7 @@ class MusicDirectorAmbientFadeOnShiftTest {
     private static final long COMBAT_SEED = 55L;
     private static final long BOSS_SEED = 56L;
     private static final long CONTINUOUS_SEED = 57L;
+    private static final long SHORT_GAP_SEED = 38L;
     private static final long BALANCED_SEED = 58L;
     private static final long SPARSE_SEED = 59L;
     private static final long COOLDOWN_SEED = 60L;
@@ -213,6 +214,45 @@ class MusicDirectorAmbientFadeOnShiftTest {
     @DisplayName("Sparse stark fade uses the existing silence-gap draw")
     void sparseStarkFadeUsesExistingDraw() {
         assertSilenceGap(SPARSE_SEED, MusicFrequency.SPARSE);
+    }
+
+    @Test
+    @DisplayName("A silence gap under 3 s waits out the fade before the next ambient start")
+    void shortSilenceGapWaitsForFadeBeforeNextAmbientStart() {
+        DirectorHarness harness = new DirectorHarness(
+                SHORT_GAP_SEED, libraryOnly(MusicFrequency.CONTINUOUS));
+        harness.finishWarmup();
+        harness.completeEntryDelay();
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        int requests = harness.library.requests.size();
+        int plays = harness.audio.plays.size();
+
+        ContextSnapshot nether = nether();
+        harness.observe(nether);
+
+        long gap = harness.director.cooldownDurationMillis();
+        assertEquals(expectedSilenceGap(SHORT_GAP_SEED, MusicFrequency.CONTINUOUS), gap);
+        assertTrue(gap > 0L && gap < MusicDirector.CROSSFADE_MILLIS, "gap " + gap);
+        assertEquals(requests, harness.library.requests.size());
+        assertEquals(plays, harness.audio.plays.size());
+        assertEquals(1, harness.audio.fades.size());
+        assertEquals(MusicDirector.CROSSFADE_MILLIS, harness.audio.fades.get(0).fadeMillis());
+        assertEquals(FadeReason.TRACK_END, harness.audio.fades.get(0).reason());
+
+        harness.hold(nether, MusicDirector.CROSSFADE_MILLIS - 1_000L);
+        assertEquals(requests, harness.library.requests.size());
+        assertEquals(plays, harness.audio.plays.size());
+        assertEquals(gap, harness.director.cooldownDurationMillis());
+        assertEquals(null, harness.audio.currentTrackId);
+
+        harness.hold(nether, 1_000L);
+        assertEquals(requests + 1, harness.library.requests.size());
+        assertEquals(plays, harness.audio.plays.size() - (harness.director.waitingForEntryDelay() ? 0 : 1));
+        TrackRequest next = lastRequest(harness);
+        assertEquals("the_nether", next.context().dimension());
+        assertEquals("minecraft:nether_wastes", next.context().biomeId());
+        assertEquals(PlaybackPriority.AMBIENT, next.priority());
+        assertEquals(gap, harness.director.cooldownDurationMillis());
     }
 
     @Test
