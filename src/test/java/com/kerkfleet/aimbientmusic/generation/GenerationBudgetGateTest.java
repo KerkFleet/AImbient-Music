@@ -28,7 +28,6 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
-import com.kerkfleet.aimbientmusic.domain.models.InterruptionStyle;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackEndReason;
@@ -305,7 +304,6 @@ class GenerationBudgetGateTest {
         DirectorSettings settings = new DirectorSettings(
                 MusicFrequency.CONTINUOUS,
                 TrackLengthPreference.DYNAMIC,
-                InterruptionStyle.BALANCED,
                 25,
                 1.0,
                 0.17,

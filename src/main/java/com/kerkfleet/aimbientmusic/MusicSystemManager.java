@@ -440,7 +440,6 @@ public final class MusicSystemManager {
         return new DirectorSettings(
                 player.musicFrequency(),
                 player.trackLength(),
-                player.interruptionStyle(),
                 player.generationFrequency(),
                 defaults.softTriggerRoll(),
                 defaults.vignetteChance(),

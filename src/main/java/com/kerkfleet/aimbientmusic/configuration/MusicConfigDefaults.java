@@ -1366,13 +1366,6 @@ public final class MusicConfigDefaults {
                                 "dynamic",
                                 "Track Length (short/dynamic/long)");
 
-                /** How higher-priority triggers interrupt the current track. */
-                public static final ConfigPath<String> INTERRUPTION_STYLE = ConfigPath.of(
-                                "music_system.player_settings.interruption_style",
-                                String.class,
-                                "balanced",
-                                "Interruption Style (gentle/balanced/responsive)");
-
                 /**
                  * Chance that a missing local match may request generation, 0-100.
                  * {@code 0} means library reuse only.

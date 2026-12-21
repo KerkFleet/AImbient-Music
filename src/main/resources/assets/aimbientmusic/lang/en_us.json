@@ -47,7 +47,6 @@
     "aimbientmusic.status.yield.toggleOff": "Yield MUSIC to other mods",
     "aimbientmusic.status.musicFrequency": "Music Frequency: %s",
     "aimbientmusic.status.trackLength": "Track Length: %s",
-    "aimbientmusic.status.interruptionStyle": "Interruption Style: %s",
     "aimbientmusic.status.generationFrequency": "Generation Frequency: %s%%",
     "aimbientmusic.config.openFolder": "Open Config Folder",
     "key.categories.aimbientmusic": "AImbient Music",

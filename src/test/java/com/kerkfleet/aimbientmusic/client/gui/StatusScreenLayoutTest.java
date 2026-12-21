@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic.client.gui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -53,12 +54,57 @@ class StatusScreenLayoutTest {
     }
 
     @Test
+    @DisplayName("Status controls are six contiguous buttons with no skipped rows")
+    void statusControlsUseSixContiguousButtons() throws Exception {
+        assertEquals(6, StatusScreenLayout.BUTTON_COUNT);
+        assertEquals(2, StatusScreenLayout.GENERATION_FREQUENCY_BUTTON_INDEX);
+        assertEquals(3, StatusScreenLayout.YIELD_BUTTON_INDEX);
+        assertEquals(4, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        assertEquals(5, StatusScreenLayout.DONE_BUTTON_INDEX);
+        assertEquals(StatusScreenLayout.BUTTON_COUNT - 1, StatusScreenLayout.DONE_BUTTON_INDEX);
+        assertEquals(StatusScreenLayout.YIELD_BUTTON_INDEX + 1, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        assertEquals(StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX + 1, StatusScreenLayout.DONE_BUTTON_INDEX);
+
+        int messages = StatusScreenLayout.MAX_STATUS_MESSAGES;
+        for (int index = 1; index < StatusScreenLayout.BUTTON_COUNT; index++) {
+            int gap = StatusScreenLayout.buttonY(messages, index)
+                    - StatusScreenLayout.buttonY(messages, index - 1);
+            assertEquals(StatusScreenLayout.BUTTON_PITCH, gap, "button " + index + " leaves a gap");
+        }
+
+        String screen = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/gui/AimbientStatusScreen.java"));
+        assertEquals(3, countOccurrences(screen, "= cycleButton("));
+        assertTrue(screen.contains("GENERATION_FREQUENCY_BUTTON_INDEX"));
+        assertTrue(screen.contains("YIELD_BUTTON_INDEX"));
+        assertTrue(screen.contains("CONFIG_FOLDER_BUTTON_INDEX"));
+        assertTrue(screen.contains("DONE_BUTTON_INDEX"));
+        assertFalse(screen.contains("buttonY(messages, 6)"));
+
+        String lang = Files.readString(LANG);
+        assertFalse(lang.contains("Style: %s"));
+    }
+
+    @Test
     @DisplayName("Status screen uses the shared layout bounds")
     void screenUsesSharedLayout() throws Exception {
         String screen = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/gui/AimbientStatusScreen.java"));
         assertTrue(screen.contains("StatusScreenLayout"),
                 "AimbientStatusScreen must place widgets through StatusScreenLayout");
+    }
+
+    private static int countOccurrences(String text, String token) {
+        int count = 0;
+        int from = 0;
+        while (true) {
+            int found = text.indexOf(token, from);
+            if (found < 0) {
+                return count;
+            }
+            count++;
+            from = found + token.length();
+        }
     }
 
     private static String langValue(String key) throws Exception {

@@ -2,7 +2,6 @@ package com.kerkfleet.aimbientmusic.core.trigger;
 
 import java.util.Objects;
 
-import com.kerkfleet.aimbientmusic.domain.models.InterruptionStyle;
 import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
 
@@ -14,7 +13,6 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
  *
  * @param musicFrequency       Sparse / Balanced / Frequent / Continuous
  * @param trackLength          Short / Dynamic / Long
- * @param interruptionStyle    Gentle / Balanced / Responsive
  * @param generationFrequency  0-100; 0 never requests generation
  * @param softTriggerRoll      IDLE soft-trigger play chance, default 0.70
  * @param vignetteChance       ambient Medium/Long step-down chance, default 0.17
@@ -27,7 +25,6 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
 public record DirectorSettings(
         MusicFrequency musicFrequency,
         TrackLengthPreference trackLength,
-        InterruptionStyle interruptionStyle,
         int generationFrequency,
         double softTriggerRoll,
         double vignetteChance,
@@ -46,7 +43,6 @@ public record DirectorSettings(
     public DirectorSettings {
         Objects.requireNonNull(musicFrequency, "musicFrequency cannot be null");
         Objects.requireNonNull(trackLength, "trackLength cannot be null");
-        Objects.requireNonNull(interruptionStyle, "interruptionStyle cannot be null");
         generationFrequency = clamp(generationFrequency, 0, 100);
         softTriggerRoll = clamp(softTriggerRoll, 0.0, 1.0);
         vignetteChance = clamp(vignetteChance, 0.0, 1.0);
@@ -57,15 +53,14 @@ public record DirectorSettings(
     }
 
     /**
-     * Spec defaults used when tests do not override settings.
+     * Defaults used when tests do not override settings.
      *
-     * @return Balanced / Dynamic / Balanced settings
+     * @return Balanced frequency and Dynamic length
      */
     public static DirectorSettings defaults() {
         return new DirectorSettings(
                 MusicFrequency.BALANCED,
                 TrackLengthPreference.DYNAMIC,
-                InterruptionStyle.BALANCED,
                 DEFAULT_GENERATION_FREQUENCY,
                 DEFAULT_SOFT_TRIGGER_ROLL,
                 DEFAULT_VIGNETTE_CHANCE,
@@ -83,7 +78,6 @@ public record DirectorSettings(
         return new DirectorSettings(
                 frequency,
                 trackLength,
-                interruptionStyle,
                 generationFrequency,
                 softTriggerRoll,
                 vignetteChance,
@@ -101,25 +95,6 @@ public record DirectorSettings(
         return new DirectorSettings(
                 musicFrequency,
                 preference,
-                interruptionStyle,
-                generationFrequency,
-                softTriggerRoll,
-                vignetteChance,
-                ambientNudgeChance,
-                warmupMillis);
-    }
-
-    /**
-     * Returns a copy with a different Interruption Style.
-     *
-     * @param style new style
-     * @return updated settings
-     */
-    public DirectorSettings withInterruptionStyle(InterruptionStyle style) {
-        return new DirectorSettings(
-                musicFrequency,
-                trackLength,
-                style,
                 generationFrequency,
                 softTriggerRoll,
                 vignetteChance,
@@ -137,7 +112,6 @@ public record DirectorSettings(
         return new DirectorSettings(
                 musicFrequency,
                 trackLength,
-                interruptionStyle,
                 frequency,
                 softTriggerRoll,
                 vignetteChance,
