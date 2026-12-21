@@ -53,6 +53,7 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
     private PlayRequest pending;
     private boolean paused;
     private boolean openAlUnavailableLogged;
+    private float configuredMaster = 1.0f;
     private float master = 1.0f;
     private float music = 1.0f;
     private float duckGain = 1.0f;
@@ -112,6 +113,7 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
         this.volumeSource = volumeSource == null ? new FixedVolumeSource(1.0f, 1.0f) : volumeSource;
         this.clock = clock == null ? new SystemPlaybackClock() : clock;
         this.settings = settings == null ? StreamingSettings.defaults() : settings;
+        this.configuredMaster = this.settings.volumeMaster();
         this.manualPump = manualPump;
         this.slotA = new PlaybackSlot(this.al, this.settings.buffersPerSlot(), this.settings.bufferMillis());
         this.slotB = new PlaybackSlot(this.al, this.settings.buffersPerSlot(), this.settings.bufferMillis());
@@ -228,12 +230,24 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
     }
 
     /**
-     * Effective gain multiplier Master × Music × duck, excluding per-slot fade.
+     * Effective gain multiplier: configured master × Minecraft Master × Music × duck.
+     * Excludes per-slot fade and per-track loudness trim.
      *
      * @return shared gain
      */
     public float sharedGain() {
-        return master * music * duckGain;
+        return configuredMaster * master * music * duckGain;
+    }
+
+    /**
+     * Loudness trim last applied to a slot, for tests. Index 0 is slot A, 1 is slot B.
+     *
+     * @param index slot index
+     * @return trim gain, or 1 when that slot is empty
+     */
+    public float slotTrimGain(int index) {
+        PlaybackSlot slot = index == 0 ? slotA : slotB;
+        return slot.occupied() ? slot.trimGain() : 1.0f;
     }
 
     @Override
@@ -361,7 +375,9 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
         VorbisDecoder decoder = decoderFactory.create();
         try {
             decoder.open(request.track.file());
+            float trim = WavLoudnessTrim.gainFor(request.track.file());
             slot.prepare(request.track.id(), decoder, loop);
+            slot.setTrimGain(trim);
         } catch (IOException | RuntimeException ex) {
             decoder.close();
             slot.release();
@@ -598,12 +614,12 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
     }
 
     private void applySlotGains() {
-        float shared = master * music * duckGain;
+        float shared = sharedGain();
         if (current != null) {
-            current.applyGain(shared * current.fadeGain());
+            current.applyGain(shared * current.fadeGain() * current.trimGain());
         }
         if (incoming != null) {
-            incoming.applyGain(shared * incoming.fadeGain());
+            incoming.applyGain(shared * incoming.fadeGain() * incoming.trimGain());
         }
     }
 

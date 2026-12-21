@@ -11,7 +11,7 @@ import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 
 /**
- * YAML fade and duck keys reach OpenAL streaming settings.
+ * YAML volume, fade, and duck keys reach OpenAL streaming settings.
  */
 class ClientAudioPlaybackFactoryTest {
 
@@ -28,5 +28,19 @@ class ClientAudioPlaybackFactoryTest {
         assertEquals(0.4f, settings.duckLevel());
         assertEquals(750L, settings.duckDurationMillis());
         assertEquals(0.5f, settings.curve().fadeIn(0.5f), 0.0001f);
+        assertEquals(1.0f, settings.volumeMaster(), 0.0001f);
+    }
+
+    @Test
+    @DisplayName("YAML master volume maps onto streaming settings")
+    void yamlMasterVolumeMapsOntoStreamingSettings() {
+        assertEquals(1.0f, ClientAudioPlaybackFactory.settingsFrom(null).volumeMaster(), 0.0001f);
+
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.VOLUME_MASTER)).thenReturn(0.5d);
+
+        StreamingSettings settings = ClientAudioPlaybackFactory.settingsFrom(config);
+
+        assertEquals(0.5f, settings.volumeMaster(), 0.0001f);
     }
 }
