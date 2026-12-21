@@ -27,7 +27,9 @@ import com.kerkfleet.aimbientmusic.domain.models.TransitionMode;
 /**
  * Four-state pacing director. It is the only caller of the library, audio, and
  * generation ports. Every tick evaluates settled context, including while a
- * track is playing, so combat and boss can preempt.
+ * track is playing, so combat and boss can preempt. A settled dimension or
+ * environment change fades ambient playback out over {@link #CROSSFADE_MILLIS},
+ * then uses the normal cooldown. Combat and boss playback are left alone.
  *
  * Listener callbacks are queued and applied on the next {@link #onTick}.
  * Clock and {@link Random} are injected. This class never opens a network
@@ -172,7 +174,7 @@ public final class MusicDirector implements PlaybackListener {
             ambientArmed = true;
         }
 
-        if (state == MusicDirectorState.LOADING_OR_GENERATING) {
+        if (state == MusicDirectorState.LOADING_OR_GENERATING && !hasHardStart(tick)) {
             handleLoadingTick();
         }
         if (state == MusicDirectorState.COOLDOWN && cooldownTimer.hasReached(cooldownDurationMillis)) {
@@ -487,7 +489,7 @@ public final class MusicDirector implements PlaybackListener {
             return;
         }
         if (state == MusicDirectorState.PLAYING || pendingStart != null) {
-            maybePreempt(plan);
+            maybePreempt(trigger, plan);
             return;
         }
         if (state == MusicDirectorState.LOADING_OR_GENERATING && plan.hard) {
@@ -506,17 +508,48 @@ public final class MusicDirector implements PlaybackListener {
             audio.setLooping(false);
         }
         if (state == MusicDirectorState.PLAYING || pendingStart != null) {
-            pendingStart = null;
-            audio.fadeOutAndStop(CROSSFADE_MILLIS, FadeReason.TRACK_END);
-            currentTrack = null;
-            enterCooldown(false);
+            fadeOutToSilenceAndCooldown();
         }
     }
 
-    private void maybePreempt(TriggerPlan plan) {
+    private void maybePreempt(StabilizedTrigger trigger, TriggerPlan plan) {
         if (shouldCrossfade(plan)) {
             startTrack(plan.priority, plan.loop, plan.hard, TransitionMode.CROSSFADE);
+            return;
         }
+        if (isStarkShift(trigger) && !combatOrBossActive) {
+            fadeOutToSilenceAndCooldown();
+        }
+    }
+
+    /**
+     * Stops the current or pending ambient start and opens the normal silence gap.
+     * Same sequence combat and boss endings use.
+     */
+    private void fadeOutToSilenceAndCooldown() {
+        pendingStart = null;
+        audio.fadeOutAndStop(CROSSFADE_MILLIS, FadeReason.TRACK_END);
+        currentTrack = null;
+        enterCooldown(false);
+    }
+
+    private static boolean isStarkShift(StabilizedTrigger trigger) {
+        return trigger == StabilizedTrigger.DIMENSION_CHANGE
+                || trigger == StabilizedTrigger.UNDERGROUND_CHANGE;
+    }
+
+    /**
+     * Hard starts replace an in-flight load. Resolving that load first would
+     * schedule the old context and then fade it on the same tick.
+     */
+    private static boolean hasHardStart(StabilizerTick tick) {
+        for (StabilizedTrigger trigger : tick.triggers()) {
+            TriggerPlan plan = planFor(trigger);
+            if (plan != null && plan.hard) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean shouldCrossfade(TriggerPlan plan) {
