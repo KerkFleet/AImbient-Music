@@ -23,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.kerkfleet.aimbientmusic.configuration.LogCapture;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
@@ -176,18 +177,46 @@ class StabilityGenerationPortTest {
     }
 
     @Test
-    @DisplayName("Oversize Stability responses are rejected and not saved")
+    @DisplayName("Stereo WAV responses of about 20.2 MB, 30.3 MB, and 64 MB are saved")
+    void largeWavResponsesAreSaved() throws Exception {
+        int aboutTwentyMegabytes = SyntheticWav.stereoPcmFileBytes(120);
+        int aboutThirtyMegabytes = SyntheticWav.stereoPcmFileBytes(180);
+        int sixtyFourMegabytes = 64 * 1024 * 1024;
+        assertEquals(21_168_044, aboutTwentyMegabytes);
+        assertEquals(31_752_044, aboutThirtyMegabytes);
+        assertTrue(aboutTwentyMegabytes > 20 * 1024 * 1024);
+        assertTrue(aboutThirtyMegabytes > aboutTwentyMegabytes);
+        assertTrue(sixtyFourMegabytes > aboutThirtyMegabytes);
+        assertTrue(sixtyFourMegabytes <= 100 * 1024 * 1024);
+        saveStereoWav(aboutTwentyMegabytes, 120_000L);
+        saveStereoWav(aboutThirtyMegabytes, 180_000L);
+        saveStereoWav(sixtyFourMegabytes, null);
+    }
+
+    @Test
+    @DisplayName("Oversize Stability responses are rejected with one warning and not saved")
     void oversizeResponseIsRejected() throws Exception {
         try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
-            byte[] huge = new byte[RemoteLimits.AUDIO_MAX_BYTES + 1];
+            assertEquals(100 * 1024 * 1024, RemoteLimits.AUDIO_MAX_BYTES);
+            byte[] huge = new byte[100 * 1024 * 1024 + 1];
             server.wav(200, huge);
             Harness harness = open(server, KEY);
-            try {
+            try (LogCapture stabilityLogs = LogCapture.attach(StabilityGenerationPort.class);
+                    LogCapture transportLogs = LogCapture.attach(RemoteHttpTransport.class);
+                    LogCapture storeLogs = LogCapture.attach(StabilityTrackStore.class)) {
                 harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "huge");
-                await(harness.port, "huge");
+                assertTrue(harness.port.await("huge", 60, TimeUnit.SECONDS));
                 try (Stream<Path> files = Files.list(harness.tracks)) {
                     assertTrue(files.noneMatch(StabilityGenerationPortTest::isWav));
                 }
+                long warnings = stabilityLogs.warnCount()
+                        + transportLogs.warnCount()
+                        + storeLogs.warnCount();
+                assertEquals(1L, warnings);
+                assertTrue(stabilityLogs.joined().contains("exceeded the size cap"));
+                assertFalse(stabilityLogs.joined().contains(KEY));
+                assertFalse(transportLogs.joined().contains(KEY));
+                assertFalse(storeLogs.joined().contains(KEY));
             } finally {
                 harness.close();
             }
@@ -296,6 +325,27 @@ class StabilityGenerationPortTest {
                 false,
                 null);
         return new TrackRequest(context, bucket, PlaybackPriority.AMBIENT, loop);
+    }
+
+    private void saveStereoWav(int totalBytes, Long expectedDurationMillis) throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.stereoSilence(totalBytes));
+            Harness harness = open(server, KEY);
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.LONG, false), "large-wav");
+                assertTrue(harness.port.await("large-wav", 60, TimeUnit.SECONDS));
+                Path saved = onlyWav(harness.tracks);
+                assertEquals(totalBytes, Files.size(saved));
+                WavPcmHeader header = WavPcmHeader.parse(saved);
+                assertTrue(header.dataSize() > 0);
+                if (expectedDurationMillis != null) {
+                    assertEquals(expectedDurationMillis.longValue(), header.durationMillis());
+                }
+                assertEquals(1, harness.library.indexedTracks().size());
+            } finally {
+                harness.close();
+            }
+        }
     }
 
     private static void await(StabilityGenerationPort port, String requestId) {

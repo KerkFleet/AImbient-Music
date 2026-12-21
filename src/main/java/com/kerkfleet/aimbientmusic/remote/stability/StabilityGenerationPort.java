@@ -2,6 +2,7 @@ package com.kerkfleet.aimbientmusic.remote.stability;
 
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -247,6 +248,18 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         inFlight.clear();
     }
 
+    private static boolean exceededSizeCap(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.toLowerCase(Locale.ROOT).contains("exceeded size cap")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
     static int durationSeconds(TrackLengthBucket bucket) {
         if (bucket == TrackLengthBucket.SHORT) {
             return 60;
@@ -268,7 +281,11 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
                 return;
             }
             if (error != null || response == null) {
-                LOGGER.debug("Stability generate request failed: {}", SecretRedactor.redact(error));
+                if (exceededSizeCap(error)) {
+                    LOGGER.warn("Stability WAV response exceeded the size cap; nothing was saved");
+                } else {
+                    LOGGER.debug("Stability generate request failed: {}", SecretRedactor.redact(error));
+                }
                 return;
             }
             int status = response.statusCode();
