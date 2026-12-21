@@ -13,7 +13,7 @@ public final class RemoteLimits {
     public static final Duration LLM_TIMEOUT = Duration.ofSeconds(5);
 
     public static final int CATALOG_JSON_MAX_BYTES = 5 * 1024 * 1024;
-    public static final int AUDIO_MAX_BYTES = 20 * 1024 * 1024;
+    public static final int AUDIO_MAX_BYTES = 100 * 1024 * 1024;
     public static final int LLM_JSON_MAX_BYTES = 64 * 1024;
 
     public static final int EXECUTOR_THREADS = 2;
