@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
@@ -27,28 +28,36 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
  */
 class ContextPromptBuilderTest {
 
-    private static final String PRE_CHANGE_AMBIENT =
-            "Instrumental calm instrumental ambience. overworld landscape, cherry grove, "
-                    + "forest overworld, surface terrain. dusk glow, clear skies, exploring. "
-                    + "Short piece around one minute. Seamless loop, no fade-out. "
+    private static final String AMBIENT_PALETTE =
+            "Instrumental calm ambient scored with nylon guitar, soft piano, and cello, "
+                    + "airy strings, wistful dusk mood, clear bell tones, 64 to 76 BPM, "
+                    + "D major peaceful mood, clean studio recording. overworld landscape, "
+                    + "cherry grove, forest overworld. exploring. Short piece around one minute. "
+                    + "Seamless loop, no fade-out. No vocals, no lyrics, no speech.";
+
+    private static final String COMBAT_PALETTE =
+            "Instrumental loop-friendly driving combat scored with nylon guitar, soft piano, "
+                    + "and cello, airy strings, still night mood, rainy brushed piano, "
+                    + "124 to 138 BPM, D major tense mood, clean studio recording. "
+                    + "overworld landscape, temperate forest, forest. exploring. "
+                    + "Medium piece around two minutes. Seamless loop, no fade-out. "
                     + "No vocals, no lyrics, no speech.";
 
-    private static final String PRE_CHANGE_COMBAT =
-            "Instrumental loop-friendly driving combat music. overworld landscape, "
-                    + "temperate forest, forest, surface terrain. night stillness, falling rain, "
-                    + "exploring. Medium piece around two minutes. Seamless loop, no fade-out. "
-                    + "No vocals, no lyrics, no speech.";
-
-    private static final String PRE_CHANGE_BOSS =
-            "Instrumental loop-friendly driving boss music. nether caverns, nether wastes, "
-                    + "nether, surface terrain. daylight, clear skies, combat, near nether fortress. "
+    private static final String BOSS_PALETTE =
+            "Instrumental loop-friendly driving boss scored with low brass, taiko, and dark "
+                    + "synth pads, airy strings, bright day mood, clear bell tones, "
+                    + "96 to 112 BPM, C minor ominous mood, clean studio recording. "
+                    + "nether caverns, nether wastes, nether. combat, near nether fortress. "
                     + "Long piece around three minutes. Seamless loop, no fade-out. "
                     + "No vocals, no lyrics, no speech.";
 
-    private static final String PRE_CHANGE_CAVE =
-            "Instrumental calm instrumental ambience. overworld landscape, temperate forest, "
-                    + "forest, underground cavern. night stillness, clear skies, mining, near mineshaft. "
-                    + "Medium piece around two minutes. Gentle ending. No vocals, no lyrics, no speech.";
+    private static final String CAVE_PALETTE =
+            "Instrumental calm ambient scored with nylon guitar, soft piano, and cello, "
+                    + "low drones and soft echoes, still night mood, clear bell tones, "
+                    + "64 to 76 BPM, D major peaceful mood, clean studio recording. "
+                    + "overworld landscape, temperate forest, forest. mining, near mineshaft. "
+                    + "Medium piece around two minutes. Gentle ending. "
+                    + "No vocals, no lyrics, no speech.";
 
     @Test
     @DisplayName("Same fingerprint, bucket, and loop produce the same instrumental prompt")
@@ -57,17 +66,20 @@ class ContextPromptBuilderTest {
         String first = ContextPromptBuilder.build(fingerprint, TrackLengthBucket.SHORT, true);
         String second = ContextPromptBuilder.build(fingerprint, TrackLengthBucket.SHORT, true);
         assertEquals(first, second);
-        assertEquals(PRE_CHANGE_AMBIENT, first);
+        assertEquals(AMBIENT_PALETTE, first);
         assertTrue(first.contains("Instrumental"));
-        assertTrue(first.contains("calm instrumental ambience"));
+        assertTrue(first.contains("nylon guitar"));
+        assertTrue(first.contains("64 to 76 BPM"));
+        assertTrue(first.contains("peaceful mood"));
+        assertTrue(first.contains("clean studio recording"));
         assertTrue(first.contains("No vocals"));
         assertTrue(first.contains("no lyrics"));
         assertInstrumentalAndSanitized(first);
     }
 
     @Test
-    @DisplayName("Mapped prompts without new fields equal the pre-change prompt")
-    void mappedPromptsWithoutNewFieldsEqualPreChangePrompt() {
+    @DisplayName("Combat, boss, and cave prompts use fixed musical palettes")
+    void combatBossAndCavePromptsUseMusicalPalettes() {
         ContextFingerprint combat = new ContextFingerprint(
                 "minecraft:overworld",
                 "minecraft:forest",
@@ -102,13 +114,13 @@ class ContextPromptBuilderTest {
                 false,
                 "minecraft:mineshaft");
         assertEquals(
-                PRE_CHANGE_COMBAT,
+                COMBAT_PALETTE,
                 ContextPromptBuilder.build(combat, TrackLengthBucket.MEDIUM, false));
         assertEquals(
-                PRE_CHANGE_BOSS,
+                BOSS_PALETTE,
                 ContextPromptBuilder.build(boss, TrackLengthBucket.LONG, true));
         assertEquals(
-                PRE_CHANGE_CAVE,
+                CAVE_PALETTE,
                 ContextPromptBuilder.build(cave, TrackLengthBucket.MEDIUM, false));
     }
 
@@ -203,18 +215,22 @@ class ContextPromptBuilderTest {
                 true,
                 true);
         String prompt = ContextPromptBuilder.build(full, TrackLengthBucket.MEDIUM, true);
-        assertTrue(prompt.contains("underwater"));
+        assertTrue(prompt.contains("muffled underwater harp"));
         assertFalse(prompt.contains("surface terrain"));
         assertTrue(prompt.contains("sailing"));
         assertTrue(prompt.contains("high altitude"));
         assertTrue(prompt.contains("sheltered indoors"));
         assertTrue(prompt.contains("deep underground"));
-        assertTrue(prompt.contains("temperate air"));
-        assertTrue(prompt.contains("dry climate"));
+        assertTrue(prompt.contains("even tempered piano"));
+        assertTrue(prompt.contains("dry plucked strings"));
+        assertFalse(prompt.contains("temperate air"));
+        assertFalse(prompt.contains("dry climate"));
         assertTrue(prompt.contains("boss bar"));
         assertTrue(prompt.contains("elder guardian"));
         assertTrue(prompt.contains("loop-friendly driving"));
         assertTrue(prompt.contains("boss"));
+        assertTrue(prompt.contains("96 to 112 BPM"));
+        assertTrue(prompt.contains("ominous mood"));
         assertInstrumentalAndSanitized(prompt);
 
         ContextFingerprint fishing = withActivity(ambient(), "fishing");
@@ -225,16 +241,17 @@ class ContextPromptBuilderTest {
                 .contains("sleeping"));
         assertTrue(ContextPromptBuilder.build(
                 temperatureFingerprint(0.0d), TrackLengthBucket.SHORT, false)
-                .contains("cold air"));
+                .contains("icy glass tones"));
         assertTrue(ContextPromptBuilder.build(
                 temperatureFingerprint(1.2d), TrackLengthBucket.SHORT, false)
-                .contains("warm air"));
-        assertTrue(ContextPromptBuilder.build(
-                precipitationFingerprint("rain"), TrackLengthBucket.SHORT, false)
-                .contains("rain climate"));
+                .contains("sunlit warm guitar"));
+        String rainClimate = ContextPromptBuilder.build(
+                precipitationFingerprint("rain"), TrackLengthBucket.SHORT, false);
+        assertTrue(rainClimate.contains("showery finger piano"));
+        assertFalse(rainClimate.contains("rain climate"));
         assertTrue(ContextPromptBuilder.build(
                 precipitationFingerprint("snow"), TrackLengthBucket.SHORT, false)
-                .contains("snow climate"));
+                .contains("flurried celesta"));
         ContextFingerprint cave = new ContextFingerprint(
                 "minecraft:overworld",
                 "minecraft:lush_caves",
@@ -255,9 +272,22 @@ class ContextPromptBuilderTest {
                 false,
                 false);
         String cavePrompt = ContextPromptBuilder.build(cave, TrackLengthBucket.MEDIUM, false);
-        assertTrue(cavePrompt.contains("underground cavern"));
+        assertTrue(cavePrompt.contains("low drones and soft echoes"));
+        assertTrue(cavePrompt.contains("deep drones, soft timpani, and distant piano"));
+        assertFalse(cavePrompt.contains("underground cavern"));
         assertTrue(cavePrompt.contains("lush caves"));
         assertInstrumentalAndSanitized(cavePrompt);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("paletteCases")
+    @DisplayName("Lane, biome, environment, time, and weather map to instrument, tempo, and mood cues")
+    void paletteCuesMatchContext(String label, ContextFingerprint fingerprint, List<String> cues) {
+        String prompt = ContextPromptBuilder.build(fingerprint, TrackLengthBucket.MEDIUM, false);
+        assertInstrumentalAndSanitized(prompt);
+        for (String cue : cues) {
+            assertTrue(prompt.contains(cue), label + " missing [" + cue + "]: " + prompt);
+        }
     }
 
     @ParameterizedTest
@@ -413,7 +443,7 @@ class ContextPromptBuilderTest {
                 false,
                 null);
         String derived = ContextPromptBuilder.build(swimming, TrackLengthBucket.MEDIUM, false);
-        assertTrue(derived.contains("underwater"), derived);
+        assertTrue(derived.contains("muffled underwater harp"), derived);
         assertFalse(derived.contains("surface terrain"), derived);
 
         ContextFingerprint explicit = new ContextFingerprint(
@@ -436,7 +466,7 @@ class ContextPromptBuilderTest {
                 false,
                 false);
         String prompt = ContextPromptBuilder.build(explicit, TrackLengthBucket.MEDIUM, false);
-        assertTrue(prompt.contains("underwater"), prompt);
+        assertTrue(prompt.contains("muffled underwater harp"), prompt);
         assertFalse(prompt.contains("surface terrain"), prompt);
         assertInstrumentalAndSanitized(prompt);
     }
@@ -489,6 +519,114 @@ class ContextPromptBuilderTest {
         String prompt = ContextPromptBuilder.build(fingerprint, TrackLengthBucket.MEDIUM, false);
         assertTrue(prompt.contains("twilight forest"), prompt);
         assertInstrumentalAndSanitized(prompt);
+    }
+
+    static Stream<Arguments> paletteCases() {
+        return Stream.of(
+                palette("ambient-forest-dusk", ambient(),
+                        "calm ambient",
+                        "nylon guitar, soft piano, and cello",
+                        "airy strings",
+                        "wistful dusk mood",
+                        "clear bell tones",
+                        "64 to 76 BPM",
+                        "D major peaceful mood",
+                        "clean studio recording"),
+                palette("combat-night-rain", combatForest(),
+                        "loop-friendly driving combat",
+                        "still night mood",
+                        "rainy brushed piano",
+                        "124 to 138 BPM",
+                        "D major tense mood"),
+                palette("boss-nether-day", bossNether(),
+                        "loop-friendly driving boss",
+                        "low brass, taiko, and dark synth pads",
+                        "bright day mood",
+                        "96 to 112 BPM",
+                        "C minor ominous mood"),
+                palette("jungle", biomeFingerprint("minecraft:jungle", Set.of()),
+                        "marimba, hand drums, and bamboo flute",
+                        "E minor peaceful mood",
+                        "bright day mood"),
+                palette("plains", biomeFingerprint("minecraft:plains", Set.of()),
+                        "acoustic guitar, felt piano, and light strings",
+                        "G major peaceful mood"),
+                palette("savanna", biomeFingerprint("minecraft:savanna", Set.of()),
+                        "kalimba, djembe, and warm guitar",
+                        "A major peaceful mood"),
+                palette("desert", biomeFingerprint("minecraft:desert", Set.of()),
+                        "oud, frame drum, and sparse piano",
+                        "D minor peaceful mood"),
+                palette("frozen-snow", new ContextFingerprint(
+                        "minecraft:overworld",
+                        "minecraft:snowy_plains",
+                        Set.of("minecraft:is_snowy"),
+                        false,
+                        "day",
+                        "snow",
+                        "exploring",
+                        false,
+                        false,
+                        null),
+                        "celesta, glass tones, and muted strings",
+                        "snowy celesta shimmer",
+                        "B flat major peaceful mood"),
+                palette("mountain", biomeFingerprint("minecraft:jagged_peaks", Set.of("minecraft:is_mountain")),
+                        "french horn, alpine flute, and wide strings",
+                        "E major peaceful mood",
+                        "airy strings"),
+                palette("ocean-surface", biomeFingerprint("minecraft:ocean", Set.of("minecraft:is_ocean")),
+                        "harp, soft piano, and gentle pads",
+                        "A minor peaceful mood",
+                        "airy strings"),
+                palette("swamp", biomeFingerprint("minecraft:swamp", Set.of()),
+                        "low clarinet, bowed bass, and damp piano",
+                        "F minor peaceful mood"),
+                palette("cave", caveFingerprint(),
+                        "deep drones, soft timpani, and distant piano",
+                        "low drones and soft echoes",
+                        "D minor peaceful mood"),
+                palette("underwater", swimmingOcean(),
+                        "muffled underwater harp",
+                        "harp, soft piano, and gentle pads"),
+                palette("end", endHighlands(),
+                        "crystal bells, hanging chimes, and soft synth pads",
+                        "F sharp minor peaceful mood"),
+                palette("dawn", plainsAt("dawn", "clear"),
+                        "hopeful dawn mood",
+                        "clear bell tones"),
+                palette("thunderstorm", plainsAt("day", "thunderstorm"),
+                        "bright day mood",
+                        "stormy low drums"),
+                palette("forest-tag", biomeFingerprint("biomesoplenty:mystic_grove", Set.of("forge:is_forest")),
+                        "nylon guitar, soft piano, and cello",
+                        "forest"),
+                palette("dry-tag", biomeFingerprint("examplemod:zzz", Set.of("forge:is_dry")),
+                        "dry plucked strings",
+                        "soft piano, warm pads, and light strings"),
+                palette("hot-tag", biomeFingerprint("examplemod:zzz", Set.of("forge:is_hot")),
+                        "heated frame drums"),
+                palette("sandy-tag", biomeFingerprint("examplemod:zzz", Set.of("forge:is_sandy")),
+                        "sparse oud tones"),
+                palette("frozen-tag", biomeFingerprint("examplemod:zzz", Set.of("forge:is_frozen")),
+                        "frozen celesta tones",
+                        "celesta, glass tones, and muted strings"),
+                palette("blank", new ContextFingerprint(
+                        "", "", Set.of(), false, "", "", "", false, false, null),
+                        "calm ambient",
+                        "soft piano, warm pads, and light strings",
+                        "airy strings",
+                        "64 to 76 BPM",
+                        "C major peaceful mood",
+                        "clean studio recording"),
+                palette("temperate", temperatureFingerprint(0.7d),
+                        "even tempered piano",
+                        "acoustic guitar, felt piano, and light strings"),
+                palette("cold", temperatureFingerprint(-0.2d), "icy glass tones"),
+                palette("warm", temperatureFingerprint(1.5d), "sunlit warm guitar"),
+                palette("precip-rain", precipitationFingerprint("rain"), "showery finger piano"),
+                palette("precip-snow", precipitationFingerprint("snow"), "flurried celesta"),
+                palette("precip-none", precipitationFingerprint("none"), "dry plucked strings"));
     }
 
     static Stream<Arguments> leakCases() {
@@ -765,13 +903,138 @@ class ContextPromptBuilderTest {
                 deepUnderground);
     }
 
+    private static Arguments palette(String label, ContextFingerprint fingerprint, String... cues) {
+        return Arguments.of(label, fingerprint, List.of(cues));
+    }
+
+    private static ContextFingerprint combatForest() {
+        return new ContextFingerprint(
+                "minecraft:overworld",
+                "minecraft:forest",
+                Set.of("minecraft:is_forest"),
+                false,
+                "night",
+                "rain",
+                "exploring",
+                true,
+                false,
+                null);
+    }
+
+    private static ContextFingerprint bossNether() {
+        return new ContextFingerprint(
+                "minecraft:the_nether",
+                "minecraft:nether_wastes",
+                Set.of("minecraft:is_nether"),
+                false,
+                "day",
+                "clear",
+                "combat",
+                false,
+                true,
+                "minecraft:fortress");
+    }
+
+    private static ContextFingerprint caveFingerprint() {
+        return new ContextFingerprint(
+                "minecraft:overworld",
+                "minecraft:dripstone_caves",
+                Set.of("forge:is_cave"),
+                true,
+                "night",
+                "clear",
+                "mining",
+                false,
+                false,
+                null);
+    }
+
+    private static ContextFingerprint swimmingOcean() {
+        return new ContextFingerprint(
+                "minecraft:overworld",
+                "minecraft:ocean",
+                Set.of("minecraft:is_ocean"),
+                false,
+                "day",
+                "clear",
+                "swimming",
+                false,
+                false,
+                null);
+    }
+
+    private static ContextFingerprint endHighlands() {
+        return new ContextFingerprint(
+                "minecraft:the_end",
+                "minecraft:end_highlands",
+                Set.of("minecraft:is_end"),
+                false,
+                "night",
+                "clear",
+                "exploring",
+                false,
+                false,
+                null);
+    }
+
+    private static ContextFingerprint plainsAt(String time, String weather) {
+        return new ContextFingerprint(
+                "minecraft:overworld",
+                "minecraft:plains",
+                Set.of(),
+                false,
+                time,
+                weather,
+                "exploring",
+                false,
+                false,
+                null);
+    }
+
     private static void assertInstrumentalAndSanitized(String prompt) {
-        String folded = prompt.toLowerCase(Locale.ROOT);
+        String folded = AsciiText.lower(prompt);
         assertTrue(prompt.contains("Instrumental"), prompt);
         assertTrue(folded.contains("no vocals"), prompt);
         assertTrue(folded.contains("no lyrics"), prompt);
         assertTrue(folded.contains("no speech"), prompt);
-        assertFalse(folded.contains("unknown"), prompt);
-        assertFalse(folded.contains("unspecified"), prompt);
+        assertTrue(prompt.contains("BPM"), prompt);
+        assertTrue(folded.contains("mood"), prompt);
+        assertTrue(prompt.contains("clean studio recording"), prompt);
+        for (String banned : List.of(
+                "unknown",
+                "unspecified",
+                "surface terrain",
+                "rain climate",
+                "snow climate",
+                "dry climate",
+                "hot climate",
+                "wet climate",
+                "cold climate",
+                "temperate air",
+                "cold air",
+                "warm air",
+                "underground cavern",
+                "sandy terrain",
+                "frozen terrain",
+                "calm instrumental")) {
+            assertFalse(folded.contains(banned), banned + ": " + prompt);
+        }
+        int period = prompt.indexOf('.');
+        String opening = period < 0 ? folded : folded.substring(0, period);
+        assertEquals(1, countOccurrences(opening, "instrumental"), prompt);
+    }
+
+    private static int countOccurrences(String text, String needle) {
+        int count = 0;
+        int index = 0;
+        while (index >= 0) {
+            index = text.indexOf(needle, index);
+            if (index < 0) {
+                break;
+            }
+            count++;
+            index += needle.length();
+        }
+        return count;
     }
 }
