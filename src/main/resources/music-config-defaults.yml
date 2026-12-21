@@ -1,161 +1,49 @@
-# AImbient Music Default Configuration
-# This file defines the default behavior for the AI music system
-# DO NOT MODIFY - Copy to config/aimbient-music.yml to customize
+# AImbient Music default configuration.
+# On first launch this file is copied to config/aimbient-music.yml.
+# Edit that copy. Unknown and retired keys are ignored.
 
 music_system:
-  # Main algorithm configuration
+  # Player-facing settings. Editable in-game on the AImbient Music status screen.
+  player_settings:
+    # sparse, balanced, frequent, continuous
+    music_frequency: balanced
+    # short, dynamic, long
+    track_length: dynamic
+    # 0-100. 0 means library reuse only and never requests generation.
+    generation_frequency: 100
+
+  # Playback loudness and vanilla music.
+  audio:
+    volume:
+      # 0.0-1.0
+      master: 1.0
+    playback:
+      # Disable vanilla music when this music plays
+      disable_vanilla_music: true
+
+  # Development and debugging
+  debug:
+    enable_logging: false
+
+  # Maps Minecraft biome tags to biome categories.
   algorithm:
-    # Pipeline configuration
-    pipeline:
-      # Stages to execute in order (DO NOT CHANGE ORDER)
-      enabled_stages:
-        - "context_validation"
-        - "debounce_filter" 
-        - "trigger_detection"
-        - "state_validation"
-        - "cooldown_check"
-        - "probability_roll"
-        - "track_selection"
-        - "audio_processing"
-      
-      # Pipeline execution settings
-      retry_attempts: 3
-      timeout_ms: 5000
-      continue_on_error: false
-      
-    # Context gathering settings
-    context:
-      # How often to check for context changes (seconds)
-      check_frequency: 1.0
-      # Cache context for efficiency
-      enable_caching: true
-      cache_duration_seconds: 5
-    
-    # Context comparison configuration
-    context_comparison:
-      # Which property changes are considered "trigger-worthy"
-      # Trigger-worthy changes can initiate the music algorithm pipeline
-      trigger_properties:
-        biome_category: true      # Major biome changes (e.g., Forest → Desert)
-        dimension: true            # Dimension changes (Overworld → Nether)
-        height_band: true          # Significant height changes
-        in_combat: true            # Entering/exiting combat
-        nearby_structure: true     # Discovering structures
-        time_of_day: true          # Day/dusk/night/dawn boundaries
-        weather: true              # Weather changes
-        health_level: true         # Entering critical health
-        near_boss: true            # Boss proximity
-        underground: false         # Going underground/surfacing  
-        current_activity: false    # Activity changes (building, mining, etc.)
-    
-    # Combat detection algorithm configuration
-    combat_detection:
-      # Rule 1: 5+ mobs targeting = IMMEDIATE COMBAT
-      rule1_mob_count_threshold: 5
-      
-      # Rule 2: 3-4 mobs targeting + (weapon out OR damage taken) = COMBAT
-      rule2_min_mob_count: 3
-      rule2_max_mob_count: 4
-      
-      # Rule 3: 1-2 mobs targeting + multiple damage exchanges = COMBAT
-      rule3_min_mob_count: 1
-      rule3_max_mob_count: 2
-      
-      # Additional combat detection settings
-      damage_exchange_count_threshold: 2
-      damage_exchange_time_window_seconds: 5.0
-      
-      # Boss proximity detection
-      boss_proximity_radius_blocks: 32.0
-    
-    # Height band configuration
-    height_bands:
-      # Bedrock band: Y < -32
-      bedrock:
-        max_y: -32
-        musical_context: "Deep underground, void proximity"
-      
-      # Deepslate band: -32 ≤ Y < 0
-      deepslate:
-        min_y: -32
-        max_y: 0
-        musical_context: "Deepslate layer, deep caves"
-      
-      # Stone band: 0 ≤ Y < 63
-      stone:
-        min_y: 0
-        max_y: 63
-        musical_context: "Stone layer, underground"
-      
-      # Surface band: 63 ≤ Y ≤ 100
-      surface:
-        min_y: 63
-        max_y: 100
-        musical_context: "Sea level, surface world"
-      
-      # Mountains band: 100 < Y ≤ 250
-      mountains:
-        min_y: 100
-        max_y: 250
-        musical_context: "Mountain heights, elevated terrain"
-      
-      # Sky band: Y > 250
-      sky:
-        min_y: 250
-        musical_context: "Sky building, extreme heights"
-    
-    # Underground detection - Multi-factor analysis
-    # Uses weighted scoring from multiple factors for accurate detection
-    underground_detection:
-      # Factor weights (must sum to approximately 1.0 for best results)
-      weights:
-        # Sky visibility (strongest indicator)
-        sky_visibility: 0.5
-        # Y-level relative to sea level
-        y_level: 0.25
-        # Light level (darker = more likely underground)
-        light_level: 0.15
-        # Cave biome detection (dripstone caves, lush caves, deep dark)
-        biome: 0.1
-        # Dimension with ceiling (Nether)
-        dimension: 0.1
-      
-      # Detection thresholds
-      # Minimum confidence score to consider player underground (0.0-1.0)
-      confidence_threshold: 0.6
-      # Minimum confidence for significant underground status change (prevents flicker)
-      change_min_confidence: 0.7
-      
-      # Light level thresholds
-      # Very dark areas (0-7) strongly indicate underground
-      dark_light_threshold: 7
-      # Moderate light areas (8-11) may be underground with torches
-      ambient_light_threshold: 11
-    
-    # Health detection
-    health:
-      # Critical health threshold (30% as specified in algorithm)
-      critical_health_percentage: 0.3
-    
-    # Biome categorization configuration
-    # Maps Minecraft biome tags to our BiomeCategory enum for trigger detection
     biome_categorization:
-      # Forest biomes (Algorithm: FORESTS)
+      # Forest biomes
       forest_tags:
         - "minecraft:is_forest"
         - "forge:is_forest"
         - "forge:is_coniferous"
         - "forge:is_birch"
-      
-      # Plains and grassland biomes (Algorithm: GRASSLANDS)
+
+      # Plains and grassland biomes
       plains_tags:
         - "minecraft:is_plains"
         - "forge:is_plains"
         - "minecraft:is_meadow"
         - "forge:is_meadow"
         - "minecraft:is_sparse"
-      
-      # Mountain and elevated terrain (Algorithm: MOUNTAINOUS)
+
+      # Mountain and elevated terrain
       mountain_tags:
         - "minecraft:is_mountain"
         - "forge:is_mountain"
@@ -163,8 +51,8 @@ music_system:
         - "forge:is_peak"
         - "minecraft:is_windswept"
         - "forge:is_windswept"
-      
-      # Desert and arid regions (Algorithm: DESERTS_AND_BADLANDS)
+
+      # Desert and arid regions
       desert_tags:
         - "minecraft:is_desert"
         - "forge:is_desert"
@@ -172,8 +60,8 @@ music_system:
         - "forge:is_hot"
         - "minecraft:is_badlands"
         - "forge:is_badlands"
-      
-      # Jungle and dense vegetation (Algorithm: JUNGLES_AND_DENSE)
+
+      # Jungle and dense vegetation
       jungle_tags:
         - "minecraft:is_jungle"
         - "forge:is_jungle"
@@ -184,7 +72,7 @@ music_system:
       savanna_tags:
         - "minecraft:is_savanna"
         - "forge:is_savanna"
-      
+
       # Water bodies (oceans, rivers, lakes)
       water_tags:
         - "minecraft:is_ocean"
@@ -192,7 +80,7 @@ music_system:
         - "minecraft:is_river"
         - "forge:is_water"
         - "forge:is_wet"
-      
+
       # Frozen and cold biomes
       frozen_tags:
         - "minecraft:is_taiga"
@@ -201,7 +89,7 @@ music_system:
         - "forge:is_snowy"
         - "minecraft:is_frozen"
         - "forge:is_frozen"
-      
+
       # Swamp and wetland biomes
       swamp_tags:
         - "minecraft:is_swamp"
@@ -209,401 +97,27 @@ music_system:
         - "forge:is_wet"
         - "forge:is_magical"
 
-      # Caves and underground (Algorithm: CAVES_AND_UNDERGROUND)
+      # Caves and underground
       cave_tags:
         - "forge:is_cave"
-      
-      # Fallback categorization settings
+
+      # Fallback when biome tags are not recognized
       temperature_threshold: 0.3
       enable_temperature_fallback: true
-      
+
       # Dimension-specific overrides
       nether_category_override: "nether"
       end_category_override: "end"
-      
+
       # Debug settings
       log_categorization_decisions: false
-  
-  # State machine configuration
-  state_machine:
-    # Initial state when mod loads
-    initial_state: "IDLE.MONITORING"
-    
-    # Maximum time to wait for state transitions (ms)
-    transition_timeout_ms: 10000
-    
-    # States that can be preempted by high-priority triggers
-    allowed_preemptive_states:
-      - "IDLE.MONITORING"
-      - "IDLE.COOLDOWN_WAITING"
-    
-    # Enable state transition logging for debugging
-    log_transitions: false
-  
-  # Strategy configurations
-  strategies:
-    # Context validation strategy
-    context_validation:
-      # Strategy type
-      type: "basic"
-      
-      # Validation strictness
-      strict_mode: false
-      allow_incomplete_with_warnings: true
-      
-      # Performance settings
-      timeout_ms: 1000
-      max_context_age_seconds: 10
-      
-      # Validation ranges
-      min_light_level: 0
-      max_light_level: 15
-      min_height: -64
-      max_height: 320
-      
-      # Required context fields
-      required_fields:
-        - "biomeCategory"
-        - "dimension"
-        - "timeOfDay"
-      
-      # Optional context fields (generate warnings if missing)
-      optional_fields:
-        - "weather"
-        - "currentActivity"
-        - "nearbyStructure"
-    
-    # Debouncing strategy settings
-    debouncing:
-      # Biome changes - Time window to avoid rapid biome boundary crossing
-      biome:
-        type: "time_window"
-        window_seconds: 30.0
-        min_time_between_triggers: 30.0
-      
-      # Height band changes - Time window to avoid rapid elevation changes
-      height_band:
-        type: "time_window"
-        window_seconds: 30.0
-        min_time_between_triggers: 30.0
-      
-      # Combat state changes - Time window to avoid combat flicker
-      combat:
-        type: "time_window"
-        window_seconds: 30.0
-        min_time_between_triggers: 30.0
-      
-      # Dimension changes - Time window (though rare, prevents portal spam)
-      dimension:
-        type: "time_window"
-        window_seconds: 30.0
-        min_time_between_triggers: 5.0
-
-      # Time of day - Time window so boundary ticks and sleep skips do not stack
-      time_of_day:
-        type: "time_window"
-        window_seconds: 30.0
-        min_time_between_triggers: 30.0
-
-      # Weather - Time window so rain flicker does not stack
-      weather:
-        type: "time_window"
-        window_seconds: 30.0
-        min_time_between_triggers: 30.0
-      
-      # Structure discovery - One-time per specific structure type
-      structure:
-        type: "one_time"
-        track_discovered_structures: true
-        max_tracked_structures: 100
-      
-      # Health changes - Hysteresis to avoid health flicker near threshold
-      health:
-        type: "hysteresis"
-        enter_threshold: 0.30
-        exit_threshold: 0.60
-        min_state_duration_seconds: 2.0
-    
-    # Probability calculation strategy
-    probability:
-      type: "adaptive"
-      
-      # Base probability multipliers
-      base_multipliers:
-        # Reduce probability if many recent triggers
-        recent_activity: 0.7
-        # Increase probability if long time since last play
-        time_bonus: 1.3
-        # Maximum bonus multiplier
-        max_bonus: 2.0
-        # Minimum probability floor
-        min_probability: 0.05
-      
-      # Time-based adjustments
-      time_adjustments:
-        # Bonus after this many minutes without music
-        time_bonus_threshold_minutes: 15
-        # How much to increase probability per minute
-        time_bonus_per_minute: 0.1
-    
-    # Track selection strategy
-    track_selection:
-      type: "similarity_based"
-      
-      # Similarity matching settings
-      similarity:
-        # Minimum similarity score to consider a match (0.0-1.0)
-        min_similarity: 0.7
-        # Weight different context factors
-        weights:
-          biome: 0.3
-          weather: 0.15
-          time: 0.15
-          activity: 0.2
-          combat: 0.1
-          dimension: 0.1
-      
-      # New generation settings
-      generation:
-        # Probability of generating new track vs reusing (0.0-1.0)
-        new_generation_probability: 0.3
-        # Fallback to similar if generation fails
-        fallback_to_similar: true
-        # Maximum generation attempts before giving up
-        max_attempts: 3
-    
-    # Cooldown management strategy
-    cooldown:
-      type: "adaptive"
-      
-      # Base cooldown duration in minutes
-      base_duration_minutes: 8
-      
-      # Frequency setting affects cooldown ranges
-      frequency_setting: "normal" # rare, normal, frequent
-      
-      # Frequency-specific ranges (min-max minutes)
-      frequency_ranges:
-        rare: [8, 12]
-        normal: [6, 10] 
-        frequent: [4, 8]
-      
-      # Adaptive adjustments
-      adaptive:
-        # Reduce cooldown if player is very active
-        activity_reduction: 0.8
-        # Increase cooldown if many recent plays
-        saturation_increase: 1.5
-        # Maximum cooldown multiplier
-        max_multiplier: 2.0
-
-      # Wait after generation and the similar-track search both fail.
-      # This is not the play cooldown above.
-      failure_cooldown_seconds: 60
-  
-  # State management configuration
-  state_management:
-    # Context history settings
-    # Number of previous contexts to store for similarity matching (Stage 7)
-    context_history_size: 10
-    
-    # State transition settings
-    # Allow preemptive triggers (combat) to interrupt non-critical states
-    allow_preemption: true
-    
-    # Trigger types that can preempt current processing
-    preemptive_triggers:
-      - "BOSS_COMBAT"
-      - "NORMAL_COMBAT"
-    
-    # Context reset behavior (per Algorithm.md:76)
-    # Reset context after successful music playback
-    reset_on_success: true
-    # Reset context after pipeline errors
-    reset_on_error: true
-
-  # Trigger configuration with probabilities
-  triggers:
-    # Major biome category change
-    biome_change:
-      probability: 0.1
-      preemptive: false
-      debounce_enabled: true
-      description: "Switched between major biome categories"
-    
-    # Significant time period change  
-    time_change:
-      probability: 0.1
-      preemptive: false
-      debounce_enabled: true
-      description: "Day/night/dusk transition"
-    
-    # Major height band change
-    height_change:
-      probability: 0.1
-      preemptive: false
-      debounce_enabled: true
-      description: "Moved between height bands"
-    
-    # Entering combat
-    combat_start:
-      probability: 0.5
-      preemptive: true
-      debounce_enabled: true
-      description: "Combat detected"
-    
-    # Boss encounter
-    boss_proximity:
-      probability: 1.0
-      preemptive: true
-      debounce_enabled: false
-      description: "Near boss mob"
-    
-    # Dimension change
-    dimension_change:
-      probability: 0.8
-      preemptive: true
-      debounce_enabled: true
-      description: "Changed dimensions"
-    
-    # Critical health
-    critical_health:
-      probability: 0.7
-      preemptive: true
-      debounce_enabled: true
-      description: "Health dropped below 30%"
-    
-    # Weather change
-    weather_change:
-      probability: 0.1
-      preemptive: false
-      debounce_enabled: true
-      description: "Weather changed significantly"
-    
-    # Structure discovery
-    structure_discovery:
-      probability: 0.2
-      preemptive: false
-      debounce_enabled: true
-      description: "Discovered new structure"
-
-  # Audio system configuration
-  audio:
-    # Volume settings (0.0-1.0)
-    volume:
-      master: 1.0
-      music: 1.0
-      # Relative to Minecraft's music volume
-      relative_to_minecraft: true
-    
-    # Playback settings
-    playback:
-      # Fade in/out duration in seconds
-      fade_in_duration: 2.0
-      fade_out_duration: 1.5
-      # equal_power (default) or linear
-      crossfade_curve: "equal_power"
-      # Ducked gain multiplier and ramp
-      duck_level: 0.25
-      duck_duration_ms: 500
-      # Disable vanilla music when AI music plays
-      disable_vanilla_music: true
-      # Audio format preferences (in order of preference)
-      preferred_formats: ["ogg", "mp3", "wav"]
-    
-    # Audio file management
-    files:
-      # Maximum cached tracks in memory
-      max_cached_tracks: 10
-      # Preload next track for smooth transitions
-      preload_next: true
-      # Audio quality settings
-      quality: "high" # low, medium, high
-      # Compression settings for generated tracks
-      compression: "balanced" # none, fast, balanced, max
-
-  # External server configuration  
-  server:
-    # Default server URL (hosted by mod author)
-    default_url: "https://api.aimbient-music.com"
-    
-    # Current server URL (configurable by user)
-    current_url: "https://api.aimbient-music.com"
-    
-    # API configuration
-    api:
-      # Timeout for API requests (seconds)
-      timeout_seconds: 30
-      # Maximum retry attempts
-      max_retries: 3
-      # Retry delay in seconds
-      retry_delay_seconds: 2
-    
-    # Authentication (populated by subscription system)
-    auth:
-      # API key (set automatically on subscription)
-      api_key: ""
-      # User ID (set automatically)
-      user_id: ""
-      # Subscription tier
-      tier: "free" # free, basic, premium
-    
-    # Request settings
-    requests:
-      # Maximum concurrent generation requests
-      max_concurrent: 1
-      # Request queue size
-      queue_size: 5
-      # Enable request compression
-      compress_requests: true
-
-  # Player-facing settings. Editable in-game on the AImbient Music status screen.
-  player_settings:
-    # sparse, balanced, frequent, continuous
-    music_frequency: balanced
-    # short, dynamic, long
-    track_length: dynamic
-    # 0-100. 0 means library reuse only and never requests generation.
-    generation_frequency: 100
-
-  # Development and debugging
-  debug:
-    # Enable debug logging
-    enable_logging: false
-    
-    # Log specific components
-    log_components:
-      context_gathering: false
-      trigger_detection: false
-      state_machine: false
-      pipeline_execution: false
-      event_flow: false
-      audio_system: false
-    
-    # Performance monitoring
-    performance:
-      # Track execution times
-      enable_timing: false
-      # Log slow operations (ms)
-      slow_operation_threshold: 100
-      # Memory usage monitoring
-      monitor_memory: false
-    
-    # Testing features
-    testing:
-      # Force specific triggers for testing
-      force_triggers: []
-      # Override probabilities for testing
-      override_probabilities: {}
-      # Mock external services
-      mock_generation: false
 
 # Connection mode and remote URLs. Secrets never belong in this file.
 # Put account tokens and API keys in config/aimbient-music-credentials.yml.
 connection:
   # hosted, byok_stability, local_only
   mode: hosted
-  # Hosted API base URL (paid account + generation). Configurable for tests/future use.
+  # Hosted API base URL. Configurable for tests and future use.
   server_url: ""
   # Public static Free Music Pack catalog.
   free_pack_catalog_url: ""
@@ -611,17 +125,12 @@ connection:
   free_pack_cache_mb: 250
   # Session-only cache cap for paid Library Pass tracks (MB).
   session_cache_mb: 200
-  # Optional BYOK LLM chat completions URL. Used only when the credentials LLM key is set.
+  # Optional LLM chat completions URL. Used only when the credentials LLM key is set.
   llm_base_url: "https://api.openai.com/v1/chat/completions"
-  # Optional BYOK LLM model. Used only when the credentials LLM key is set.
+  # Optional LLM model. Used only when the credentials LLM key is set.
   llm_model: "gpt-6-luna"
 
-# Local track library. Cached remote/generated tracks are evicted first.
+# Local track library. Cached remote or generated tracks are evicted first.
 # Pinned and local (user-provided) tracks are never evicted.
 library:
   max_cache_mb: 500
-
-# Version information (do not modify)
-config_version: "1.0.0"
-last_updated: "2024-01-01"
-schema_version: 1
