@@ -3,6 +3,8 @@ package com.kerkfleet.aimbientmusic.remote.stability;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.nio.file.Files;
@@ -23,7 +25,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.LogCapture;
+import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
@@ -43,6 +47,7 @@ import com.kerkfleet.aimbientmusic.remote.RemoteLimits;
 class StabilityGenerationPortTest {
 
     private static final String KEY = "stability-test-key-value";
+    private static final String DUMMY_KEY = "stability-dummy-key-9f3c7a";
 
     @TempDir
     Path tempDir;
@@ -399,6 +404,78 @@ class StabilityGenerationPortTest {
     }
 
     @Test
+    @DisplayName("Debug logging records the Stable Audio 3 request without the key or headers")
+    void debugLoggingRecordsStableAudio3Request() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start();
+                LogCapture portLogs = LogCapture.attach(StabilityGenerationPort.class);
+                LogCapture transportLogs = LogCapture.attach(RemoteHttpTransport.class)) {
+            byte[] wav = SyntheticWav.bytes(400L);
+            server.wav(200, wav);
+            server.leadingPollStatuses(202);
+            TrackRequest request = request(TrackLengthBucket.SHORT, false);
+            String prompt = ContextPromptBuilder.build(request);
+            Harness harness = open(
+                    server,
+                    DUMMY_KEY,
+                    StabilityUris.MODEL_STABLE_AUDIO_3,
+                    new FakePollClock(),
+                    logging(true));
+            try {
+                harness.port.requestAsync(request, "debug-sa3");
+                assertTrue(harness.port.await("debug-sa3", 15, TimeUnit.SECONDS));
+                assertEquals(1, server.requests.get());
+                assertTrue(server.polls.get() >= 1);
+                assertEquals("Bearer " + DUMMY_KEY, server.lastAuthorization.get());
+                assertEquals("Bearer " + DUMMY_KEY, server.pollAuthorization.get());
+                assertTrue(server.lastBody.get().contains(prompt));
+                assertTrue(server.lastBody.get().contains("stable-audio-3"));
+                assertLoggedRequest(portLogs, 60, StabilityUris.MODEL_STABLE_AUDIO_3, prompt);
+                assertSecretsAbsent(portLogs.joined() + "\n" + transportLogs.joined(), server);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Debug logging records a configured stable-audio-2.5 request without the key or headers")
+    void debugLoggingRecordsStableAudio25Request() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start();
+                LogCapture portLogs = LogCapture.attach(StabilityGenerationPort.class);
+                LogCapture transportLogs = LogCapture.attach(RemoteHttpTransport.class)) {
+            server.stableAudio25(SyntheticWav.bytes(400L));
+            TrackRequest request = request(TrackLengthBucket.LONG, false);
+            String prompt = ContextPromptBuilder.build(request);
+            Harness harness = open(
+                    server,
+                    DUMMY_KEY,
+                    StabilityUris.MODEL_STABLE_AUDIO_2_5,
+                    new FakePollClock(),
+                    logging(true));
+            try {
+                harness.port.requestAsync(request, "debug-sa25");
+                assertTrue(harness.port.await("debug-sa25", 15, TimeUnit.SECONDS));
+                assertEquals(List.of("POST " + StabilityUris.TEXT_TO_AUDIO_PATH), server.calls);
+                assertEquals(0, server.polls.get());
+                assertEquals("Bearer " + DUMMY_KEY, server.lastAuthorization.get());
+                assertTrue(server.lastBody.get().contains(prompt));
+                assertTrue(server.lastBody.get().contains("stable-audio-2.5"));
+                assertLoggedRequest(portLogs, 180, StabilityUris.MODEL_STABLE_AUDIO_2_5, prompt);
+                assertSecretsAbsent(portLogs.joined() + "\n" + transportLogs.joined(), server);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Debug logging off omits duration, model, and the resolved prompt")
+    void debugLoggingOffOmitsPromptFields() throws Exception {
+        assertPromptFieldsOmitted(StabilityUris.MODEL_STABLE_AUDIO_3, TrackLengthBucket.MEDIUM);
+        assertPromptFieldsOmitted(StabilityUris.MODEL_STABLE_AUDIO_2_5, TrackLengthBucket.SHORT);
+    }
+
+    @Test
     @DisplayName("Cancel stops an in-flight BYOK generate request")
     void cancelStopsInFlightGenerate() throws Exception {
         try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
@@ -431,8 +508,38 @@ class StabilityGenerationPortTest {
         }
     }
 
+    private void assertPromptFieldsOmitted(String model, TrackLengthBucket bucket) throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start();
+                LogCapture portLogs = LogCapture.attach(StabilityGenerationPort.class);
+                LogCapture transportLogs = LogCapture.attach(RemoteHttpTransport.class)) {
+            if (StabilityUris.MODEL_STABLE_AUDIO_2_5.equals(model)) {
+                server.stableAudio25(SyntheticWav.bytes(200L));
+            } else {
+                server.wav(200, SyntheticWav.bytes(200L));
+            }
+            TrackRequest request = request(bucket, false);
+            String prompt = ContextPromptBuilder.build(request);
+            Harness harness = open(server, DUMMY_KEY, model, new FakePollClock(), logging(false));
+            try {
+                harness.port.requestAsync(request, "debug-off");
+                assertTrue(harness.port.await("debug-off", 15, TimeUnit.SECONDS));
+                assertEquals(1, server.requests.get());
+                assertTrue(server.lastBody.get().contains(prompt));
+                String captured = portLogs.joined() + "\n" + transportLogs.joined();
+                assertTrue(promptLogs(portLogs).isEmpty());
+                assertFalse(captured.contains(prompt));
+                assertFalse(captured.contains("duration="));
+                assertFalse(captured.contains("model="));
+                assertFalse(captured.contains(model));
+                assertSecretsAbsent(captured, server);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
     private Harness open(StabilityHttpFixture server, String key) throws Exception {
-        return open(server, key, StabilityUris.MODEL_STABLE_AUDIO_3, null);
+        return open(server, key, StabilityUris.MODEL_STABLE_AUDIO_3, null, null);
     }
 
     private Harness open(
@@ -440,6 +547,15 @@ class StabilityGenerationPortTest {
             String key,
             String model,
             StabilityPollClock clock) throws Exception {
+        return open(server, key, model, clock, null);
+    }
+
+    private Harness open(
+            StabilityHttpFixture server,
+            String key,
+            String model,
+            StabilityPollClock clock,
+            IConfigurationManager configuration) throws Exception {
         Path tracks = tempDir.resolve("tracks-" + key.hashCode() + "-" + server.baseUrl().hashCode());
         Files.createDirectories(tracks);
         LocalTrackLibrary library = new LocalTrackLibrary(tracks);
@@ -447,7 +563,14 @@ class StabilityGenerationPortTest {
         RemoteHttpTransport transport = new RemoteHttpTransport();
         StabilityGenerationPort port = clock == null
                 ? new StabilityGenerationPort(
-                        transport, URI.create(server.baseUrl()), key, tracks, library, null, model)
+                        transport,
+                        URI.create(server.baseUrl()),
+                        key,
+                        tracks,
+                        library,
+                        null,
+                        model,
+                        configuration)
                 : new StabilityGenerationPort(
                         transport,
                         URI.create(server.baseUrl()),
@@ -457,8 +580,56 @@ class StabilityGenerationPortTest {
                         null,
                         model,
                         clock,
-                        StabilityGenerationPort.POLL_TIMEOUT_MILLIS);
+                        StabilityGenerationPort.POLL_TIMEOUT_MILLIS,
+                        configuration);
         return new Harness(tracks, library, transport, port);
+    }
+
+    private static IConfigurationManager logging(boolean enabled) {
+        IConfigurationManager configuration = mock(IConfigurationManager.class);
+        when(configuration.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(enabled);
+        return configuration;
+    }
+
+    private static void assertLoggedRequest(LogCapture logs, int duration, String model, String prompt) {
+        List<String> lines = promptLogs(logs);
+        assertEquals(1, lines.size());
+        String line = lines.get(0);
+        assertTrue(line.startsWith("DEBUG:"));
+        assertTrue(line.contains("duration=" + duration));
+        assertTrue(line.contains("model=" + model));
+        assertTrue(line.contains("prompt=" + prompt));
+    }
+
+    private static List<String> promptLogs(LogCapture logs) {
+        return logs.messages().stream()
+                .filter(line -> line.contains("BYOK generation request"))
+                .toList();
+    }
+
+    private static void assertSecretsAbsent(String captured, StabilityHttpFixture server) {
+        assertFalse(captured.contains(DUMMY_KEY));
+        assertFalse(captured.contains("Authorization"));
+        assertFalse(captured.contains("Bearer"));
+        assertFalse(captured.contains("Content-Type"));
+        assertFalse(captured.contains("multipart/form-data"));
+        assertFalse(captured.contains("audio/*"));
+        String authorization = server.lastAuthorization.get();
+        if (authorization != null) {
+            assertFalse(captured.contains(authorization));
+        }
+        String contentType = server.lastContentType.get();
+        if (contentType != null) {
+            assertFalse(captured.contains(contentType));
+        }
+        String accept = server.lastAccept.get();
+        if (accept != null) {
+            assertFalse(captured.contains(accept));
+        }
+        String pollAuthorization = server.pollAuthorization.get();
+        if (pollAuthorization != null) {
+            assertFalse(captured.contains(pollAuthorization));
+        }
     }
 
     private static TrackRequest request(TrackLengthBucket bucket, boolean loop) {

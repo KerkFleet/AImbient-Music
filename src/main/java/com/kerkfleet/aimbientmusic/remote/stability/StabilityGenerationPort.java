@@ -3,6 +3,7 @@ package com.kerkfleet.aimbientmusic.remote.stability;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -15,6 +16,8 @@ import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
+import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.contract.v1.ContractJson;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
@@ -38,6 +41,10 @@ import com.kerkfleet.aimbientmusic.remote.llm.LlmDirector;
  * never blocks. Poll waits run on the remote executor. Success writes the
  * {@code .wav} once into {@code tracks/} with a fingerprint sidecar.
  * Audio and metadata are sent only to the configured Stability URI.
+ * When {@code music_system.debug.enable_logging} is true, each outgoing
+ * generation request is logged at debug level with duration, model, and the
+ * resolved prompt. That line is passed through {@link SecretRedactor}.
+ * API keys and request headers are not logged.
  */
 public final class StabilityGenerationPort implements GenerationPort, AutoCloseable {
 
@@ -61,6 +68,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     private final StabilityTrackStore store;
     private final LocalTrackLibrary library;
     private final LlmDirector llmDirector;
+    private final IConfigurationManager configuration;
     private final StabilityPollClock pollClock;
     private final long pollTimeoutMillis;
     private final Map<String, CompletableFuture<?>> inFlight = new ConcurrentHashMap<>();
@@ -133,7 +141,36 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             LlmDirector llmDirector,
             String stabilityModel) {
         this(transport, stabilityBase, apiKey, tracksDirectory, library, llmDirector, stabilityModel,
-                SystemStabilityPollClock.INSTANCE, POLL_TIMEOUT_MILLIS);
+                SystemStabilityPollClock.INSTANCE, POLL_TIMEOUT_MILLIS, null);
+    }
+
+    /**
+     * Production port for a configured model that reads debug logging from configuration.
+     *
+     * {@link StabilityUris#MODEL_STABLE_AUDIO_2_5} keeps the synchronous call.
+     * Any other value uses Stable Audio 3. Prompt logging follows
+     * {@code music_system.debug.enable_logging}.
+     *
+     * @param transport       HTTP transport
+     * @param stabilityBase   Stability API origin or full text-to-audio URL
+     * @param apiKey          player Stability key, or blank
+     * @param tracksDirectory {@code tracks/} directory
+     * @param library         local library to reindex after a save
+     * @param llmDirector     optional director, or null to use the cleaned builder
+     * @param stabilityModel  configured model id
+     * @param configuration   configuration manager, or null to leave prompt logging off
+     */
+    public StabilityGenerationPort(
+            RemoteHttpTransport transport,
+            URI stabilityBase,
+            String apiKey,
+            Path tracksDirectory,
+            LocalTrackLibrary library,
+            LlmDirector llmDirector,
+            String stabilityModel,
+            IConfigurationManager configuration) {
+        this(transport, stabilityBase, apiKey, tracksDirectory, library, llmDirector, stabilityModel,
+                SystemStabilityPollClock.INSTANCE, POLL_TIMEOUT_MILLIS, configuration);
     }
 
     /**
@@ -148,6 +185,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
      * @param stabilityModel     configured model id
      * @param pollClock          poll clock
      * @param pollTimeoutMillis  bound for the poll loop
+     * @param configuration      configuration manager, or null to leave prompt logging off
      */
     StabilityGenerationPort(
             RemoteHttpTransport transport,
@@ -158,7 +196,8 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             LlmDirector llmDirector,
             String stabilityModel,
             StabilityPollClock pollClock,
-            long pollTimeoutMillis) {
+            long pollTimeoutMillis,
+            IConfigurationManager configuration) {
         this.transport = Objects.requireNonNull(transport, "transport cannot be null");
         this.stabilityBase = Objects.requireNonNull(stabilityBase, "stabilityBase");
         this.model = canonicalModel(stabilityModel);
@@ -168,6 +207,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         this.store = new StabilityTrackStore(tracksDirectory);
         this.library = library;
         this.llmDirector = llmDirector;
+        this.configuration = configuration;
         this.pollClock = pollClock == null ? SystemStabilityPollClock.INSTANCE : pollClock;
         this.pollTimeoutMillis = pollTimeoutMillis > 0L ? pollTimeoutMillis : POLL_TIMEOUT_MILLIS;
     }
@@ -260,6 +300,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             return;
         }
         int duration = durationSeconds(request.lengthBucket());
+        logOutgoingRequest(duration, prompt);
         StabilityMultipart multipart = StabilityMultipart.of(
                 StabilityMultipart.textToAudioFields(prompt, duration, model));
         int maxBytes = async ? RemoteLimits.LLM_JSON_MAX_BYTES : RemoteLimits.AUDIO_MAX_BYTES;
@@ -580,6 +621,35 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         if (saved != null && library != null) {
             library.scanNow();
         }
+    }
+
+    private void logOutgoingRequest(int durationSeconds, String prompt) {
+        if (!debugLoggingEnabled()) {
+            return;
+        }
+        String resolved = prompt == null ? "" : prompt;
+        String text = "BYOK generation request duration=" + durationSeconds
+                + " model=" + model
+                + " prompt=" + resolved;
+        LOGGER.debug("{}", SecretRedactor.redact(text, secretValues()));
+    }
+
+    private boolean debugLoggingEnabled() {
+        if (configuration == null) {
+            return false;
+        }
+        try {
+            return Boolean.TRUE.equals(configuration.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING));
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    private List<String> secretValues() {
+        if (apiKey.length() < 4) {
+            return List.of();
+        }
+        return List.of(apiKey);
     }
 
     private void logTransportFailure(Throwable error) {
