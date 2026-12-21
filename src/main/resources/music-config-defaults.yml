@@ -18,6 +18,12 @@ music_system:
       # 0.0-1.0
       master: 1.0
     playback:
+      # equal_power or linear
+      crossfade_curve: equal_power
+      # Relative gain while ducked, 0.0-1.0
+      duck_level: 0.25
+      # Ramp length in milliseconds
+      duck_duration_ms: 500
       # Disable vanilla music when this music plays
       disable_vanilla_music: true
 
@@ -25,8 +31,12 @@ music_system:
   debug:
     enable_logging: false
 
-  # Maps Minecraft biome tags to biome categories.
   algorithm:
+    combat_detection:
+      # Radius for boss proximity detection, in blocks
+      boss_proximity_radius_blocks: 32.0
+
+    # Maps Minecraft biome tags to biome categories.
     biome_categorization:
       # Forest biomes
       forest_tags:

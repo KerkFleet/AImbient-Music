@@ -582,6 +582,53 @@ class YamlConfigurationSourceTest {
         assertFalse(reloaded.getAllPaths().stream().anyMatch(YamlConfigurationSourceTest::isDeadPath));
     }
 
+    @Test
+    @DisplayName("Custom playback and boss radius survive save and reload")
+    void customPlaybackAndBossRadiusSurviveSaveAndReload() throws IOException {
+        Path defaults = tempDir.resolve("playback-defaults.yml");
+        Path config = tempDir.resolve("playback-custom.yml");
+        Files.writeString(defaults, bundledDefaultsText());
+        Files.writeString(config, """
+                music_system:
+                  audio:
+                    playback:
+                      crossfade_curve: linear
+                      duck_level: 0.1
+                      duck_duration_ms: 250
+                  algorithm:
+                    combat_detection:
+                      boss_proximity_radius_blocks: 48
+                  player_settings:
+                    interruption_style: responsive
+                """);
+
+        YamlConfigurationSource source;
+        try (LogCapture logs = LogCapture.attach(YamlConfigurationSource.class)) {
+            source = new YamlConfigurationSource(config, defaults);
+            source.save();
+            assertNoWarnOrError(logs);
+        }
+
+        String saved = Files.readString(config);
+        assertFalse(saved.contains("interruption_style"), saved);
+        assertTrue(saved.contains("crossfade_curve: linear"), saved);
+        assertTrue(saved.contains("duck_level: 0.1"), saved);
+        assertTrue(saved.contains("duck_duration_ms: 250"), saved);
+        assertTrue(saved.contains("boss_proximity_radius_blocks: 48"), saved);
+
+        YamlConfigurationSource reloaded = new YamlConfigurationSource(config, defaults);
+        assertEquals("linear", reloaded.getValue(ConfigPath.of(
+                "music_system.audio.playback.crossfade_curve", String.class)));
+        assertEquals(0.1, reloaded.getValue(ConfigPath.of(
+                "music_system.audio.playback.duck_level", Double.class)));
+        assertEquals(250, reloaded.getValue(ConfigPath.of(
+                "music_system.audio.playback.duck_duration_ms", Integer.class)));
+        assertEquals(48.0, reloaded.getValue(ConfigPath.of(
+                "music_system.algorithm.combat_detection.boss_proximity_radius_blocks", Double.class)));
+        assertNull(reloaded.getValue(ConfigPath.of(
+                "music_system.player_settings.interruption_style", String.class)));
+    }
+
     private static String bundledDefaultsText() throws IOException {
         try (InputStream input = YamlConfigurationSourceTest.class.getResourceAsStream(
                 "/music-config-defaults.yml")) {
@@ -667,7 +714,7 @@ class YamlConfigurationSourceTest {
                 || path.startsWith("music_system.algorithm.underground_detection.")
                 || path.startsWith("music_system.algorithm.context.")
                 || path.startsWith("music_system.algorithm.context_comparison.")
-                || path.startsWith("music_system.algorithm.combat_detection.")
+                || isUnusedCombatDetectionPath(path)
                 || path.startsWith("music_system.algorithm.health.")
                 || path.startsWith("music_system.strategies.")
                 || path.startsWith("music_system.triggers.")
@@ -681,10 +728,13 @@ class YamlConfigurationSourceTest {
                 || path.equals("music_system.audio.volume.music")
                 || path.equals("music_system.audio.volume.relative_to_minecraft")
                 || path.startsWith("music_system.audio.playback.fade_")
-                || path.equals("music_system.audio.playback.crossfade_curve")
-                || path.equals("music_system.audio.playback.duck_level")
-                || path.equals("music_system.audio.playback.duck_duration_ms")
                 || path.equals("music_system.audio.playback.preferred_formats");
+    }
+
+    private static boolean isUnusedCombatDetectionPath(String path) {
+        String prefix = "music_system.algorithm.combat_detection.";
+        return path.startsWith(prefix)
+                && !path.equals(prefix + "boss_proximity_radius_blocks");
     }
 
     private static void assertNoWarnOrError(LogCapture capture) {
