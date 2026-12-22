@@ -169,6 +169,34 @@ class ConnectionConfigTest {
     }
 
     @Test
+    @DisplayName("A save writes hourly_generation_cap under connection.stability")
+    void saveWritesHourlyGenerationCapUnderStability() throws IOException {
+        Files.writeString(configFile, """
+                connection:
+                  mode: byok_stability
+                  stability:
+                    model: "stable-audio-2.5"
+                    hourly_generation_cap: 7
+                """);
+        configManager = newManager();
+        assertEquals(7, configManager.getConfig(MusicConfigDefaults.Connection.HOURLY_GENERATION_CAP));
+        configManager.updateConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY, 40);
+
+        String saved = Files.readString(configFile);
+        assertTrue(saved.contains("stability:"), saved);
+        assertTrue(saved.contains("hourly_generation_cap: 7"), saved);
+        assertFalse(saved.contains("connection.stability.hourly_generation_cap"), saved);
+        int modelAt = saved.indexOf("model:");
+        int capAt = saved.indexOf("hourly_generation_cap:");
+        assertTrue(modelAt >= 0 && capAt > modelAt, saved);
+
+        configManager.shutdown();
+        configManager = newManager();
+        assertEquals(7, configManager.getConfig(MusicConfigDefaults.Connection.HOURLY_GENERATION_CAP));
+        assertEquals("stable-audio-2.5", ConnectionConfig.load(configManager).stabilityModel());
+    }
+
+    @Test
     @DisplayName("byok_stability and local_only parse from YAML")
     void parsesNamedModes() throws IOException {
         Files.writeString(configFile, """

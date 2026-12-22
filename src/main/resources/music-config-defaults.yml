@@ -143,6 +143,8 @@ connection:
   # downloads the finished WAV. stable-audio-2.5 keeps that model's single response.
   stability:
     model: "stable-audio-3"
+    # Maximum BYOK generation requests sent per rolling hour.
+    hourly_generation_cap: 20
 
 # Local track library. Cached remote or generated tracks are evicted first.
 # Pinned and local (user-provided) tracks are never evicted.

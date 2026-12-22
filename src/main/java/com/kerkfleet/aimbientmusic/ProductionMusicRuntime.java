@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 
@@ -26,6 +27,7 @@ import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
 import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
+import com.kerkfleet.aimbientmusic.generation.ByokHourlyGenerationCap;
 import com.kerkfleet.aimbientmusic.generation.CompletingGenerationPort;
 import com.kerkfleet.aimbientmusic.generation.GenerationBudgetGate;
 import com.kerkfleet.aimbientmusic.generation.LastSelectLibrary;
@@ -75,6 +77,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     private FreePackCatalogClient catalogClient;
     private HostedGenerationPort hostedGeneration;
     private StabilityGenerationPort stabilityGeneration;
+    private ByokHourlyGenerationCap byokHourlyCap;
     private GenerationBudgetGate budgetGate;
     private GenerationPort generation;
     private TrackLibraryPort library;
@@ -232,6 +235,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         if (!sessionActive) {
             return;
         }
+        releaseRefusedByokGenerations();
         ensureLibraryScanners();
         if (connection.mode() == ConnectionMode.LOCAL_ONLY) {
             return;
@@ -267,6 +271,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         library = null;
         generation = new NoGeneration();
         budgetGate = null;
+        byokHourlyCap = null;
     }
 
     private void wireFromConfig() {
@@ -323,7 +328,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                     director,
                     connection.stabilityModel(),
                     configManager);
-            inner = stabilityGeneration;
+            inner = byokCap(stabilityGeneration);
         } else if (connection.serverUrl().isPresent()) {
             hostedGeneration = new HostedGenerationPort(
                     transport,
@@ -338,16 +343,72 @@ public final class ProductionMusicRuntime implements AutoCloseable {
             inner = new NoGeneration();
         }
         GenerationBudgetGate[] holder = new GenerationBudgetGate[1];
-        CompletingGenerationPort completing = new CompletingGenerationPort(inner, requestId -> {
+        Consumer<String> finished = requestId -> {
             GenerationBudgetGate gate = holder[0];
             if (gate != null) {
                 gate.complete(requestId);
             }
-        });
+        };
+        if (stabilityGeneration != null) {
+            // The hourly cap sits in front of this port, so the completing
+            // wrapper cannot see the Stability type to attach the listener.
+            stabilityGeneration.setFinishedListener(finished);
+        }
+        CompletingGenerationPort completing = new CompletingGenerationPort(inner, finished);
         IntSupplier frequency = this::effectiveFrequency;
         holder[0] = new GenerationBudgetGate(completing, gateRandom, frequency, lastSelectLibrary);
         budgetGate = holder[0];
         return budgetGate;
+    }
+
+    private GenerationPort byokCap(StabilityGenerationPort port) {
+        if (byokHourlyCap == null) {
+            byokHourlyCap = new ByokHourlyGenerationCap(port, clock, this::byokHourlyGenerationCap);
+        } else {
+            byokHourlyCap.rebind(port);
+        }
+        return byokHourlyCap;
+    }
+
+    private int byokHourlyGenerationCap() {
+        try {
+            if (configManager == null) {
+                return ByokHourlyGenerationCap.DEFAULT_LIMIT;
+            }
+            Integer configured = configManager.getConfig(MusicConfigDefaults.Connection.HOURLY_GENERATION_CAP);
+            if (configured == null || configured.intValue() < 0) {
+                return ByokHourlyGenerationCap.DEFAULT_LIMIT;
+            }
+            return configured.intValue();
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not read BYOK hourly generation cap: {}", ex.getMessage());
+            return ByokHourlyGenerationCap.DEFAULT_LIMIT;
+        }
+    }
+
+    /**
+     * Whether BYOK generation is currently at the rolling-hour cap.
+     *
+     * Hosted and local-only modes stay false. The flag is for a later notice.
+     *
+     * @return true when another BYOK request now would be refused
+     */
+    boolean byokGenerationCapped() {
+        return connection != null
+                && connection.mode() == ConnectionMode.BYOK_STABILITY
+                && byokHourlyCap != null
+                && byokHourlyCap.capped();
+    }
+
+    private void releaseRefusedByokGenerations() {
+        if (connection.mode() != ConnectionMode.BYOK_STABILITY
+                || byokHourlyCap == null
+                || budgetGate == null) {
+            return;
+        }
+        for (String requestId : byokHourlyCap.drainRefusedRequestIds()) {
+            budgetGate.complete(requestId);
+        }
     }
 
     private int effectiveFrequency() {
