@@ -22,7 +22,8 @@ import com.kerkfleet.aimbientmusic.library.WavPcmHeader;
  * Writes BYOK Stability {@code .wav} results into {@code tracks/} with a fingerprint sidecar.
  *
  * Sidecars use the existing {@code TagParser} camelCase JSON keys. Invalid WAV
- * headers are rejected before any library write.
+ * headers and disk write failures return null so the generation port can count
+ * them as failed saves.
  */
 public final class StabilityTrackStore {
 
