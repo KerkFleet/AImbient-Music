@@ -225,7 +225,14 @@ public final class StabilityHttpFixture implements AutoCloseable {
         exchange.getResponseHeaders().add("Content-Type", type);
         exchange.sendResponseHeaders(status, payload.length);
         try (OutputStream out = exchange.getResponseBody()) {
-            out.write(payload);
+            // Write in small chunks so the HTTP server does not allocate a
+            // second buffer the size of a 64 MB WAV body.
+            int offset = 0;
+            while (offset < payload.length) {
+                int chunk = Math.min(8192, payload.length - offset);
+                out.write(payload, offset, chunk);
+                offset += chunk;
+            }
         }
     }
 

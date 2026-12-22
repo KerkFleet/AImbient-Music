@@ -182,8 +182,8 @@ public final class FreePackTrackCache {
         } catch (RuntimeException ex) {
             LOGGER.debug("Could not dispatch free-pack download for {}: {}", entry.trackId(), ex.getMessage());
             retry.recordTransient(entry.trackId());
-            created.complete(Optional.empty());
             inFlight.remove(entry.trackId(), created);
+            created.complete(Optional.empty());
         }
         return created;
     }
@@ -196,12 +196,20 @@ public final class FreePackTrackCache {
             CompletableFuture<Optional<LibraryTrack>> created) {
         transport.download(RemoteRequest.audio(URI.create(entry.url()), expected), destination)
                 .whenComplete((result, error) -> {
+                    Optional<LibraryTrack> stored = Optional.empty();
+                    RuntimeException failure = null;
                     try {
-                        created.complete(finishDownload(entry, destination, result, error));
+                        stored = finishDownload(entry, destination, result, error);
                     } catch (RuntimeException ex) {
-                        created.completeExceptionally(ex);
+                        failure = ex;
                     } finally {
+                        // Clear in-flight before completing so a waiter can retry at once.
                         inFlight.remove(entry.trackId(), created);
+                    }
+                    if (failure != null) {
+                        created.completeExceptionally(failure);
+                    } else {
+                        created.complete(stored);
                     }
                 });
     }

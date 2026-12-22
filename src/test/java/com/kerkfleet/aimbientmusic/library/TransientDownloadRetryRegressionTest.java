@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -269,6 +270,39 @@ class TransientDownloadRetryRegressionTest {
                 assertTrue(harness.freePack.isCoolingDown("timeout-medium"));
             } finally {
                 hold.countDown();
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("A finished download is cleared before a waiter retries")
+    void finishedDownloadClearsInFlightBeforeRetry() throws Exception {
+        byte[] remoteAudio = SyntheticOgg.bytes(100_000L, 40);
+        try (CacheHttpFixture server = CacheHttpFixture.start()) {
+            server.bytes("/retry-clear.ogg", 503, new byte[0]);
+            Harness harness = Harness.open(tempDir);
+            try {
+                CatalogTrackV1 remote = entry(
+                        "retry-clear",
+                        CatalogTier.FREE_PACK,
+                        server.url("/retry-clear.ogg"),
+                        remoteAudio,
+                        100.0d,
+                        TrackLengthBucket.MEDIUM,
+                        forestFingerprint());
+                harness.freePack.start();
+                for (int attempt = 1; attempt <= 20; attempt++) {
+                    if (attempt > 1) {
+                        harness.nanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(
+                                harness.freePack.retryDelayMs("retry-clear")));
+                    }
+                    Optional<LibraryTrack> stored = harness.freePack.download(remote, harness.transport)
+                            .get(10, TimeUnit.SECONDS);
+                    assertTrue(stored.isEmpty());
+                    assertEquals(attempt, server.requests.get());
+                }
+            } finally {
                 harness.close();
             }
         }
