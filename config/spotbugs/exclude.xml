@@ -99,6 +99,7 @@
         <Or>
             <Class name="com.kerkfleet.aimbientmusic.generation.GenerationBudgetGateTest"/>
             <Class name="com.kerkfleet.aimbientmusic.generation.GenerationBudgetGateTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.generation.ByokHourlyGenerationCapTest"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>

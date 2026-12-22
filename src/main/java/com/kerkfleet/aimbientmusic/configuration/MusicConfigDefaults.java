@@ -1699,6 +1699,17 @@ public final class MusicConfigDefaults {
                                 String.class,
                                 "stable-audio-3",
                                 "Optional BYOK Stable Audio model (stable-audio-3 or stable-audio-2.5)");
+
+                /**
+                 * Maximum BYOK generation requests sent per rolling hour.
+                 * The request that reaches this limit is sent. Later requests in
+                 * that hour wait until the window slides.
+                 */
+                public static final ConfigPath<Integer> HOURLY_GENERATION_CAP = ConfigPath.of(
+                                "connection.stability.hourly_generation_cap",
+                                Integer.class,
+                                20,
+                                "Maximum BYOK generation requests sent per rolling hour");
         }
 
         /**
