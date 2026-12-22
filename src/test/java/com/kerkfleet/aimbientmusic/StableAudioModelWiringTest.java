@@ -22,8 +22,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.kerkfleet.aimbientmusic.configuration.LogCapture;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.configuration.YamlConfigurationManager;
+import com.kerkfleet.aimbientmusic.prompt.ContextPromptBuilder;
+import com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
@@ -110,6 +113,72 @@ class StableAudioModelWiringTest {
                 assertEquals(StabilityUris.TEXT_TO_AUDIO_PATH, server.postedPath());
                 assertTrue(server.lastRequestBody().contains("stable-audio-2.5"));
                 assertEquals(0, server.pollCount());
+            } finally {
+                runtime.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Live BYOK wiring logs the Stable Audio 3 prompt when debug logging is on")
+    void liveWiringLogsPromptWhenDebugLoggingIsOn() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start();
+                LogCapture logs = LogCapture.attach(StabilityGenerationPort.class)) {
+            server.wav(200, SyntheticWav.bytes(400L));
+            FixtureRuntime runtime = start(server, """
+                    connection:
+                      mode: byok_stability
+                    music_system:
+                      debug:
+                        enable_logging: true
+                    """);
+            try {
+                TrackRequest request = request();
+                runtime.runtime.generation().requestAsync(request, "wire-debug-on");
+                waitForWav(runtime.tracks);
+                String prompt = ContextPromptBuilder.build(request);
+                String captured = logs.joined();
+                assertTrue(captured.contains("DEBUG:"));
+                assertTrue(captured.contains("duration=60"));
+                assertTrue(captured.contains("model=" + StabilityUris.MODEL_STABLE_AUDIO_3));
+                assertTrue(captured.contains(prompt));
+                assertFalse(captured.contains("wiring-test-key"));
+                assertFalse(captured.contains("Authorization"));
+                assertFalse(captured.contains("Bearer"));
+                assertFalse(captured.contains("Content-Type"));
+            } finally {
+                runtime.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Live BYOK wiring omits the stable-audio-2.5 prompt when debug logging is off")
+    void liveWiringOmitsPromptWhenDebugLoggingIsOff() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start();
+                LogCapture logs = LogCapture.attach(StabilityGenerationPort.class)) {
+            server.stableAudio25(SyntheticWav.bytes(400L));
+            FixtureRuntime runtime = start(server, """
+                    connection:
+                      mode: byok_stability
+                      stability:
+                        model: "stable-audio-2.5"
+                    music_system:
+                      debug:
+                        enable_logging: false
+                    """);
+            try {
+                TrackRequest request = request();
+                runtime.runtime.generation().requestAsync(request, "wire-debug-off");
+                waitForWav(runtime.tracks);
+                String captured = logs.joined();
+                assertFalse(captured.contains(ContextPromptBuilder.build(request)));
+                assertFalse(captured.contains("duration="));
+                assertFalse(captured.contains("model="));
+                assertFalse(captured.contains(StabilityUris.MODEL_STABLE_AUDIO_2_5));
+                assertFalse(captured.contains("wiring-test-key"));
+                assertFalse(captured.contains("Authorization"));
+                assertFalse(captured.contains("Bearer"));
             } finally {
                 runtime.close();
             }

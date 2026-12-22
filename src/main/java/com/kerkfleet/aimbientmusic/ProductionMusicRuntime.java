@@ -321,7 +321,8 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                     localLibraryTracks(),
                     localLibrary,
                     director,
-                    connection.stabilityModel());
+                    connection.stabilityModel(),
+                    configManager);
             inner = stabilityGeneration;
         } else if (connection.serverUrl().isPresent()) {
             hostedGeneration = new HostedGenerationPort(
