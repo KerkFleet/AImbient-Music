@@ -5,6 +5,11 @@ import java.util.Objects;
 
 /**
  * Decoded HTTP response body with status and optional ETag.
+ *
+ * The response keeps the decoded body array and {@link #body()} returns that
+ * same array. Callers must not modify it. Large audio responses are not copied
+ * again, so a WAV under the audio size cap can be saved without extra heap
+ * copies.
  */
 public final class RemoteResponse {
 
@@ -30,7 +35,7 @@ public final class RemoteResponse {
      */
     public RemoteResponse(int statusCode, byte[] body, String etag, String retryAfter) {
         this.statusCode = statusCode;
-        this.body = body == null ? new byte[0] : Arrays.copyOf(body, body.length);
+        this.body = body == null ? new byte[0] : body;
         this.etag = etag;
         this.retryAfter = retryAfter;
     }
@@ -40,12 +45,13 @@ public final class RemoteResponse {
     }
 
     /**
-     * Copy of the decoded body.
+     * Decoded body. The returned array is the response body and must not be
+     * modified.
      *
      * @return body bytes
      */
     public byte[] body() {
-        return Arrays.copyOf(body, body.length);
+        return body;
     }
 
     public String etag() {

@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -45,6 +46,9 @@ import com.kerkfleet.aimbientmusic.remote.llm.LlmDirector;
  * generation request is logged at debug level with duration, model, and the
  * resolved prompt. That line is passed through {@link SecretRedactor}.
  * API keys and request headers are not logged.
+ * After two consecutive failed generations, BYOK pauses for the rest of the
+ * session. HTTP 401, 402, and 403 still pause immediately. {@link #paused()}
+ * is a read-only session flag for a later notice.
  */
 public final class StabilityGenerationPort implements GenerationPort, AutoCloseable {
 
@@ -58,6 +62,9 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
 
     /** Cap for the doubled poll backoff. */
     static final long POLL_MAX_BACKOFF_MILLIS = 8_000L;
+
+    /** Consecutive failed generations that pause BYOK for the rest of the session. */
+    static final int CONSECUTIVE_FAILURE_PAUSE = 2;
 
     private final RemoteHttpTransport transport;
     private final URI stabilityBase;
@@ -74,6 +81,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     private final Map<String, CompletableFuture<?>> inFlight = new ConcurrentHashMap<>();
     private final Map<String, Thread> pollThreads = new ConcurrentHashMap<>();
 
+    private final AtomicInteger consecutiveFailures = new AtomicInteger();
     private volatile boolean sessionUnavailable;
     private volatile boolean closed;
     private volatile Consumer<String> finishedListener = requestId -> {
@@ -231,6 +239,15 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         return GenerationAvailability.AVAILABLE;
     }
 
+    /**
+     * True when BYOK generation is paused for the rest of this session.
+     *
+     * @return paused flag
+     */
+    public boolean paused() {
+        return sessionUnavailable;
+    }
+
     @Override
     public void requestAsync(TrackRequest request, String requestId) {
         if (closed || request == null || requestId == null || requestId.isBlank()) {
@@ -257,6 +274,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
                     requestId, completion, request, http));
         } catch (RuntimeException ex) {
             LOGGER.debug("Could not dispatch Stability generate for {}: {}", requestId, ex.getMessage());
+            recordFailure();
             complete(requestId, completion);
         }
     }
@@ -435,6 +453,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         }
         if (error != null || response == null) {
             logTransportFailure(error);
+            recordFailure();
             return false;
         }
         int status = response.statusCode();
@@ -445,21 +464,29 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         if (async) {
             if (status != 202) {
                 LOGGER.debug("Stability generate returned HTTP {}", Integer.valueOf(status));
+                recordFailure();
                 return false;
             }
             String id = generationId(response.body());
             if (id == null) {
                 LOGGER.debug("Stability generate response did not include an id");
+                recordFailure();
                 return false;
             }
             long deadline = pollClock.millis() + pollTimeoutMillis;
-            return enqueuePoll(requestId, completion, request, http, id, deadline, POLL_INITIAL_BACKOFF_MILLIS);
+            boolean handedOff = enqueuePoll(
+                    requestId, completion, request, http, id, deadline, POLL_INITIAL_BACKOFF_MILLIS);
+            if (!handedOff && !closed && !completion.isCancelled()) {
+                recordFailure();
+            }
+            return handedOff;
         }
         if (status < 200 || status >= 300) {
             LOGGER.debug("Stability generate returned HTTP {}", Integer.valueOf(status));
+            recordFailure();
             return false;
         }
-        saveWav(request, response.body());
+        finishSave(request, response.body());
         return false;
     }
 
@@ -480,6 +507,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             }
             if (error != null || response == null) {
                 logTransportFailure(error);
+                recordFailure();
                 return;
             }
             int status = response.statusCode();
@@ -490,13 +518,17 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             if (status == 202) {
                 handedOff = scheduleBackoff(
                         requestId, completion, request, http, generationId, deadline, backoffMillis);
+                if (!handedOff && !closed && !completion.isCancelled()) {
+                    recordFailure();
+                }
                 return;
             }
             if (status != 200) {
                 LOGGER.debug("Stability poll returned HTTP {}", Integer.valueOf(status));
+                recordFailure();
                 return;
             }
-            saveWav(request, response.body());
+            finishSave(request, response.body());
         } finally {
             if (!handedOff) {
                 complete(requestId, completion);
@@ -601,6 +633,9 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             pollThreads.remove(requestId, Thread.currentThread());
         }
         if (!enqueuePoll(requestId, completion, request, http, generationId, deadline, nextBackoff)) {
+            if (!closed && !completion.isCancelled()) {
+                recordFailure();
+            }
             complete(requestId, completion);
         }
     }
@@ -616,10 +651,25 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         return doubled;
     }
 
-    private void saveWav(TrackRequest request, byte[] body) {
+    private void finishSave(TrackRequest request, byte[] body) {
         Path saved = store.persist(body, request.context());
-        if (saved != null && library != null) {
+        if (saved == null) {
+            recordFailure();
+            return;
+        }
+        consecutiveFailures.set(0);
+        if (library != null) {
             library.scanNow();
+        }
+    }
+
+    private void recordFailure() {
+        if (sessionUnavailable) {
+            return;
+        }
+        int failures = consecutiveFailures.incrementAndGet();
+        if (failures >= CONSECUTIVE_FAILURE_PAUSE) {
+            markSessionUnavailable();
         }
     }
 
@@ -662,7 +712,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
 
     private void markSessionUnavailable() {
         sessionUnavailable = true;
-        LOGGER.debug("Stability BYOK generation is unavailable for this session");
+        LOGGER.debug("Stability BYOK generation is paused for this session");
     }
 
     private static boolean isAuthOrCredit(int status) {

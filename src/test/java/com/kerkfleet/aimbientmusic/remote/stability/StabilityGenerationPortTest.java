@@ -7,9 +7,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -369,6 +372,7 @@ class StabilityGenerationPortTest {
                 harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "sa3-auth");
                 assertTrue(harness.port.await("sa3-auth", 15, TimeUnit.SECONDS));
                 assertEquals(GenerationAvailability.UNAVAILABLE, harness.port.availability());
+                assertTrue(harness.port.paused());
                 assertEquals(1, server.polls.get());
                 assertNoWav(harness.tracks);
             } finally {
@@ -476,6 +480,148 @@ class StabilityGenerationPortTest {
     }
 
     @Test
+    @DisplayName("Two consecutive BYOK failures pause generation for the rest of the session")
+    void twoConsecutiveFailuresPauseByokForTheSession() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(200L));
+            server.leadingPollStatuses(500);
+            Harness harness = open(server, KEY, StabilityUris.MODEL_STABLE_AUDIO_3, new FakePollClock());
+            try {
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "fail-1");
+                await(harness.port, "fail-1");
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                assertFalse(harness.port.paused());
+                assertEquals(1, server.requests.get());
+                server.wav(200, "not-a-wav".getBytes(StandardCharsets.UTF_8));
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "fail-2");
+                await(harness.port, "fail-2");
+                assertEquals(GenerationAvailability.UNAVAILABLE, harness.port.availability());
+                assertTrue(harness.port.paused());
+                int requestsAfterPause = server.requests.get();
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "fail-3");
+                await(harness.port, "fail-3");
+                assertEquals(requestsAfterPause, server.requests.get());
+                assertNoWav(harness.tracks);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("A successful BYOK save resets the consecutive failure count")
+    void successBetweenFailuresResetsTheCount() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(200L));
+            server.leadingPollStatuses(500);
+            Harness harness = open(server, KEY, StabilityUris.MODEL_STABLE_AUDIO_3, new FakePollClock());
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "reset-fail-1");
+                await(harness.port, "reset-fail-1");
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                server.wav(200, SyntheticWav.bytes(400L));
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "reset-ok");
+                await(harness.port, "reset-ok");
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                assertFalse(harness.port.paused());
+                onlyWav(harness.tracks);
+                server.leadingPollStatuses(500);
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "reset-fail-2");
+                await(harness.port, "reset-fail-2");
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                server.leadingPollStatuses(500);
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "reset-fail-3");
+                await(harness.port, "reset-fail-3");
+                assertEquals(GenerationAvailability.UNAVAILABLE, harness.port.availability());
+                assertTrue(harness.port.paused());
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Disk write failures count toward the consecutive BYOK pause")
+    void diskWriteFailuresPauseAfterTwo() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(200L));
+            Harness harness = open(server, KEY);
+            Set<PosixFilePermission> writable = Files.getPosixFilePermissions(harness.tracks);
+            try {
+                Files.setPosixFilePermissions(harness.tracks, readOnlyDirectory());
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "disk-1");
+                await(harness.port, "disk-1");
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "disk-2");
+                await(harness.port, "disk-2");
+                assertEquals(GenerationAvailability.UNAVAILABLE, harness.port.availability());
+                assertTrue(harness.port.paused());
+                int requestsAfterPause = server.requests.get();
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "disk-3");
+                await(harness.port, "disk-3");
+                assertEquals(requestsAfterPause, server.requests.get());
+                assertNoWav(harness.tracks);
+            } finally {
+                Files.setPosixFilePermissions(harness.tracks, writable);
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Full poll timeouts count toward the consecutive BYOK pause")
+    void pollTimeoutsPauseAfterTwo() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.wav(200, SyntheticWav.bytes(200L));
+            server.pollInProgressForever();
+            FakePollClock clock = new FakePollClock();
+            Harness harness = open(server, KEY, StabilityUris.MODEL_STABLE_AUDIO_3, clock);
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "timeout-1");
+                assertTrue(harness.port.await("timeout-1", 30, TimeUnit.SECONDS));
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                assertEquals(StabilityGenerationPort.POLL_TIMEOUT_MILLIS, clock.millis());
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "timeout-2");
+                assertTrue(harness.port.await("timeout-2", 30, TimeUnit.SECONDS));
+                assertEquals(GenerationAvailability.UNAVAILABLE, harness.port.availability());
+                assertTrue(harness.port.paused());
+                int requestsAfterPause = server.requests.get();
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "timeout-3");
+                await(harness.port, "timeout-3");
+                assertEquals(requestsAfterPause, server.requests.get());
+                assertNoWav(harness.tracks);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Oversized audio counts toward the consecutive BYOK pause")
+    void oversizeThenNon2xxPauses() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            byte[] huge = new byte[RemoteLimits.AUDIO_MAX_BYTES + 1];
+            server.wav(200, huge);
+            Harness harness = open(server, KEY);
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "huge-1");
+                assertTrue(harness.port.await("huge-1", 60, TimeUnit.SECONDS));
+                assertEquals(GenerationAvailability.AVAILABLE, harness.port.availability());
+                server.wav(200, SyntheticWav.bytes(200L));
+                server.leadingPollStatuses(500);
+                harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "huge-2");
+                await(harness.port, "huge-2");
+                assertEquals(GenerationAvailability.UNAVAILABLE, harness.port.availability());
+                assertTrue(harness.port.paused());
+                assertNoWav(harness.tracks);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Cancel stops an in-flight BYOK generate request")
     void cancelStopsInFlightGenerate() throws Exception {
         try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
@@ -499,6 +645,7 @@ class StabilityGenerationPortTest {
                 harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "deny-" + status);
                 await(harness.port, "deny-" + status);
                 assertEquals(GenerationAvailability.UNAVAILABLE, harness.port.availability());
+                assertTrue(harness.port.paused());
                 harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "deny-again-" + status);
                 await(harness.port, "deny-again-" + status);
                 assertEquals(1, server.requests.get());
@@ -697,6 +844,16 @@ class StabilityGenerationPortTest {
     private static boolean isWav(Path path) {
         Path fileName = path.getFileName();
         return fileName != null && fileName.toString().endsWith(".wav");
+    }
+
+    private static Set<PosixFilePermission> readOnlyDirectory() {
+        return EnumSet.of(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_EXECUTE,
+                PosixFilePermission.GROUP_READ,
+                PosixFilePermission.GROUP_EXECUTE,
+                PosixFilePermission.OTHERS_READ,
+                PosixFilePermission.OTHERS_EXECUTE);
     }
 
     private static String strip(Path wav) {

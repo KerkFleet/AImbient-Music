@@ -116,6 +116,12 @@
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>
 
+    <!-- Large WAV bodies are not copied again; callers must not modify the array. -->
+    <Match>
+        <Class name="com.kerkfleet.aimbientmusic.remote.RemoteResponse"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
     <!-- Read-only directory fixture uses world-readable POSIX bits on purpose. -->
     <Match>
         <Or>
