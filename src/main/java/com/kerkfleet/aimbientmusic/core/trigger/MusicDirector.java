@@ -231,6 +231,15 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     /**
+     * Priority of the track currently playing or last started.
+     *
+     * @return AMBIENT, ELEVATED, COMBAT, or BOSS
+     */
+    public PlaybackPriority currentPriority() {
+        return currentPriority;
+    }
+
+    /**
      * Last settled snapshot, always a real observation after the first tick.
      *
      * @return settled snapshot, or null before the first tick
@@ -638,6 +647,7 @@ public final class MusicDirector implements PlaybackListener {
         applyPendingSettings();
         TrackRequest request = buildRequest(priority, loop);
         pendingRequest = request;
+        PlaybackPriority previousPriority = currentPriority;
         currentPriority = priority;
         Optional<LibraryTrack> match = library.select(request);
         if (match.isPresent()) {
@@ -650,9 +660,17 @@ public final class MusicDirector implements PlaybackListener {
             return;
         }
         noMatchRetryTimer.reset();
+        if (currentTrackKeepsPlaying()) {
+            currentPriority = previousPriority;
+            return;
+        }
         if (state != MusicDirectorState.COOLDOWN) {
             state = MusicDirectorState.IDLE;
         }
+    }
+
+    private boolean currentTrackKeepsPlaying() {
+        return currentTrack != null && state == MusicDirectorState.PLAYING;
     }
 
     private void schedulePlay(LibraryTrack track, TrackRequest request, boolean hard, TransitionMode mode) {

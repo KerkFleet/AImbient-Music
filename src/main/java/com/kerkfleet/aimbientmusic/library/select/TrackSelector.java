@@ -276,7 +276,7 @@ public final class TrackSelector {
         if (environmentOk && categoryMatch(context, tags)) {
             return 3;
         }
-        if (dimensionOrUntagged(context, tags)) {
+        if (dimensionOrUntagged(context, tags) || genericCombatMatchesAnyDimension(request, tags)) {
             return 4;
         }
         return 0;
@@ -501,6 +501,24 @@ public final class TrackSelector {
             return true;
         }
         return sameDimension(tags == null ? null : tags.dimension(), context.dimension());
+    }
+
+    /**
+     * Blank-dimension combat tracks, including filename-parser generics, match
+     * any dimension. An explicit foreign dimension stays excluded.
+     */
+    private static boolean genericCombatMatchesAnyDimension(
+            TrackRequest request, ContextFingerprint tags) {
+        if (request == null || tags == null) {
+            return false;
+        }
+        if (TrackLane.ofRequest(request) != TrackLane.COMBAT) {
+            return false;
+        }
+        if (TrackLane.ofCandidate(tags) != TrackLane.COMBAT) {
+            return false;
+        }
+        return isBlank(tags.dimension());
     }
 
     private static boolean sameEnvironment(ContextFingerprint context, ContextFingerprint tags) {
