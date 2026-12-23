@@ -113,10 +113,12 @@ final class TagParser {
         String folded = AsciiText.lower(tag);
         boolean combat = "combat".equals(folded);
         boolean boss = "boss".equals(folded);
+        String biomeId = combat ? "" : tag;
+        Set<String> biomeTags = combat ? Set.of() : Set.of(tag);
         ContextFingerprint tags = new ContextFingerprint(
                 "",
-                tag,
-                Set.of(tag),
+                biomeId,
+                biomeTags,
                 false,
                 "",
                 "",
