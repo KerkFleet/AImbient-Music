@@ -24,10 +24,20 @@ public final class StatusSnapshot {
     private final MusicChannelAction channelAction;
     private final String modeLine;
     private final boolean ownsMusic;
+    private final boolean hourlyCapped;
+    private final boolean generationPaused;
 
     private StatusSnapshot(boolean systemReady, boolean configAvailable, boolean disableVanillaMusic,
             boolean debugLogging, boolean knownMusicModLoaded, boolean optedOutOfYielding,
             MusicChannelAction channelAction, String modeLine, boolean ownsMusic) {
+        this(systemReady, configAvailable, disableVanillaMusic, debugLogging, knownMusicModLoaded,
+                optedOutOfYielding, channelAction, modeLine, ownsMusic, false, false);
+    }
+
+    private StatusSnapshot(boolean systemReady, boolean configAvailable, boolean disableVanillaMusic,
+            boolean debugLogging, boolean knownMusicModLoaded, boolean optedOutOfYielding,
+            MusicChannelAction channelAction, String modeLine, boolean ownsMusic,
+            boolean hourlyCapped, boolean generationPaused) {
         this.systemReady = systemReady;
         this.configAvailable = configAvailable;
         this.disableVanillaMusic = disableVanillaMusic;
@@ -39,6 +49,8 @@ public final class StatusSnapshot {
                 ? "Mode: Hosted (Free Music Pack)"
                 : modeLine;
         this.ownsMusic = ownsMusic;
+        this.hourlyCapped = hourlyCapped;
+        this.generationPaused = generationPaused;
     }
 
     public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
@@ -77,6 +89,24 @@ public final class StatusSnapshot {
         return new StatusSnapshot(snapshot.systemReady, snapshot.configAvailable, snapshot.disableVanillaMusic,
                 snapshot.debugLogging, snapshot.knownMusicModLoaded, snapshot.optedOutOfYielding,
                 snapshot.channelAction, snapshot.modeLine, ownsMusic);
+    }
+
+    /**
+     * Status snapshot that also reports BYOK hourly-cap or failure-pause state.
+     * At most one extra line is added so the compact viewport still fits.
+     *
+     * @param hourlyCapped true when BYOK is at the rolling-hour cap
+     * @param generationPaused true when BYOK is paused after repeated failures
+     * @return snapshot
+     */
+    public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
+            boolean knownMusicModLoaded, boolean optedOutOfYielding, String modeLine, boolean ownsMusic,
+            boolean hourlyCapped, boolean generationPaused) {
+        StatusSnapshot snapshot = read(config, systemReady, knownMusicModLoaded, optedOutOfYielding,
+                modeLine, ownsMusic);
+        return new StatusSnapshot(snapshot.systemReady, snapshot.configAvailable, snapshot.disableVanillaMusic,
+                snapshot.debugLogging, snapshot.knownMusicModLoaded, snapshot.optedOutOfYielding,
+                snapshot.channelAction, snapshot.modeLine, ownsMusic, hourlyCapped, generationPaused);
     }
 
     public boolean systemReady() {
@@ -122,8 +152,22 @@ public final class StatusSnapshot {
                     : "aimbientmusic.status.vanillaKept");
             keys.add(MODE_LINE_KEY);
         }
+        String generationKey = generationPauseKey();
+        if (generationKey != null) {
+            keys.add(generationKey);
+        }
         keys.add(yieldMessageKey());
         return List.copyOf(keys);
+    }
+
+    private String generationPauseKey() {
+        if (generationPaused) {
+            return "aimbientmusic.status.byokPaused";
+        }
+        if (hourlyCapped) {
+            return "aimbientmusic.status.byokHourlyCap";
+        }
+        return null;
     }
 
     static final String MODE_LINE_KEY = "aimbientmusic.status.modeLine";

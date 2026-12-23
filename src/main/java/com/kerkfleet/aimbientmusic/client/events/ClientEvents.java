@@ -10,6 +10,8 @@ import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSuppressionPolicy;
 import com.kerkfleet.aimbientmusic.client.audio.openal.MinecraftVolumeSource;
 import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
+import com.kerkfleet.aimbientmusic.client.notice.ByokPauseNotice;
+import com.kerkfleet.aimbientmusic.client.notice.ClientChatNoticeSink;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
 import com.kerkfleet.aimbientmusic.client.trigger.ClientContextAdapter;
 import com.kerkfleet.aimbientmusic.client.trigger.MinecraftClientContextSource;
@@ -46,6 +48,8 @@ public class ClientEvents {
     private static long lastTickTime;
     private static int tickCount;
     private static ClientContextAdapter contextAdapter;
+    private static final ByokPauseNotice BYOK_PAUSE_NOTICE = new ByokPauseNotice();
+    private static final ClientChatNoticeSink BYOK_PAUSE_CHAT = new ClientChatNoticeSink();
 
     private ClientEvents() {
     }
@@ -78,6 +82,9 @@ public class ClientEvents {
             boolean systemReady = systemManager != null
                     && systemManager.isInitialized()
                     && systemManager.hasPlayableMusic();
+            if (playerPresent && levelPresent) {
+                observeByokPauseNotice(systemManager);
+            }
             ClientMusicShell.get().acceptClientTick(
                     playerPresent,
                     levelPresent,
@@ -269,6 +276,17 @@ public class ClientEvents {
         if (contextAdapter != null) {
             contextAdapter.resetSession();
         }
+        BYOK_PAUSE_NOTICE.reset();
+    }
+
+    private static void observeByokPauseNotice(MusicSystemManager systemManager) {
+        if (systemManager == null || !systemManager.isInitialized()) {
+            return;
+        }
+        BYOK_PAUSE_NOTICE.observe(
+                systemManager.byokGenerationCapped(),
+                systemManager.byokGenerationPaused(),
+                BYOK_PAUSE_CHAT);
     }
 
     private static boolean readMusicMuted() {

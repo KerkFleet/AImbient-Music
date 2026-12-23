@@ -389,7 +389,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     /**
      * Whether BYOK generation is currently at the rolling-hour cap.
      *
-     * Hosted and local-only modes stay false. The flag is for a later notice.
+     * Hosted and local-only modes stay false. The client notice reads this flag.
      *
      * @return true when another BYOK request now would be refused
      */
@@ -398,6 +398,20 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                 && connection.mode() == ConnectionMode.BYOK_STABILITY
                 && byokHourlyCap != null
                 && byokHourlyCap.capped();
+    }
+
+    /**
+     * Whether BYOK generation is paused for the rest of this session.
+     *
+     * Hosted and local-only modes stay false. The client notice reads this flag.
+     *
+     * @return true when the consecutive-failure breaker or an auth pause tripped
+     */
+    boolean byokGenerationPaused() {
+        return connection != null
+                && connection.mode() == ConnectionMode.BYOK_STABILITY
+                && stabilityGeneration != null
+                && stabilityGeneration.paused();
     }
 
     private void releaseRefusedByokGenerations() {

@@ -23,7 +23,7 @@ class StatusScreenLayoutTest {
         int messages = StatusScreenLayout.MAX_STATUS_MESSAGES;
         int height = StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT;
 
-        assertEquals(4, messages);
+        assertEquals(5, messages);
         for (int index = 0; index < StatusScreenLayout.BUTTON_COUNT; index++) {
             int top = StatusScreenLayout.buttonY(messages, index);
             int bottom = top + StatusScreenLayout.BUTTON_HEIGHT;
@@ -35,6 +35,8 @@ class StatusScreenLayoutTest {
                 "Done must fit inside a 240-unit viewport");
         assertTrue(StatusScreenLayout.doneBottom(3) <= height,
                 "Done must also fit when config is missing and only three status lines show");
+        assertTrue(StatusScreenLayout.doneBottom(4) <= height,
+                "Done must also fit the four ordinary status lines");
 
         int lastMessageBottom = StatusScreenLayout.MESSAGE_START_Y
                 + (messages - 1) * StatusScreenLayout.MESSAGE_LINE_HEIGHT
@@ -83,6 +85,8 @@ class StatusScreenLayoutTest {
 
         String lang = Files.readString(LANG);
         assertFalse(lang.contains("Style: %s"));
+        assertFalse(screen.contains("Interruption"));
+        assertFalse(screen.contains("interruptionStyle"));
     }
 
     @Test

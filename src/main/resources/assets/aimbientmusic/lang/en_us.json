@@ -48,6 +48,10 @@
     "aimbientmusic.status.musicFrequency": "Music Frequency: %s",
     "aimbientmusic.status.trackLength": "Track Length: %s",
     "aimbientmusic.status.generationFrequency": "Generation Frequency: %s%%",
+    "aimbientmusic.status.byokHourlyCap": "BYOK generation: hourly cap reached",
+    "aimbientmusic.status.byokPaused": "BYOK generation: paused after repeated failures",
+    "aimbientmusic.notice.byokHourlyCap": "BYOK generation reached the hourly cap. Saved tracks keep playing.",
+    "aimbientmusic.notice.byokPaused": "BYOK generation paused after repeated failures. Saved tracks keep playing.",
     "aimbientmusic.config.openFolder": "Open Config Folder",
     "key.categories.aimbientmusic": "AImbient Music",
     "key.aimbientmusic.open_status": "Open AImbient Music Status"
