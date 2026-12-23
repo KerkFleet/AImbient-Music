@@ -20,7 +20,7 @@ public final class StatusScreenLayout {
     public static final int YIELD_BUTTON_INDEX = 3;
     public static final int CONFIG_FOLDER_BUTTON_INDEX = 4;
     public static final int DONE_BUTTON_INDEX = 5;
-    public static final int MAX_STATUS_MESSAGES = 4;
+    public static final int MAX_STATUS_MESSAGES = 5;
 
     private StatusScreenLayout() {
     }

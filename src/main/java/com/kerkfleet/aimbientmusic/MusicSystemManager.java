@@ -636,6 +636,24 @@ public final class MusicSystemManager {
         return "Mode: Hosted (Free Music Pack)";
     }
 
+    /**
+     * Whether BYOK generation is currently at the rolling-hour cap.
+     *
+     * @return true when another BYOK request now would be refused
+     */
+    public boolean byokGenerationCapped() {
+        return productionRuntime != null && productionRuntime.byokGenerationCapped();
+    }
+
+    /**
+     * Whether BYOK generation is paused for the rest of this session.
+     *
+     * @return true when the consecutive-failure breaker or an auth pause tripped
+     */
+    public boolean byokGenerationPaused() {
+        return productionRuntime != null && productionRuntime.byokGenerationPaused();
+    }
+
     ProductionMusicRuntime productionRuntime() {
         return productionRuntime;
     }

@@ -77,4 +77,55 @@ class StatusSnapshotTest {
                 "fallback summary must not say vanilla music is stopped");
         assertEquals(4, snapshot.messageKeys().size());
     }
+
+    @Test
+    @DisplayName("Hourly cap adds one status line and keeps the existing four")
+    void hourlyCapAddsStatusLine() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
+        when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
+
+        StatusSnapshot snapshot = StatusSnapshot.read(
+                config, true, false, false, "Mode: BYOK (Stability)", true, true, false);
+
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.byokHourlyCap"));
+        assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.byokPaused"));
+        assertEquals(5, snapshot.messageKeys().size());
+        assertTrue(snapshot.messageKeys().size() <= StatusScreenLayout.MAX_STATUS_MESSAGES);
+        assertTrue(StatusScreenLayout.doneBottom(snapshot.messageKeys().size())
+                <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);
+    }
+
+    @Test
+    @DisplayName("Failure breaker adds one paused status line and keeps the existing four")
+    void failureBreakerAddsPausedStatusLine() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
+        when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
+
+        StatusSnapshot snapshot = StatusSnapshot.read(
+                config, true, false, false, "Mode: BYOK (Stability)", true, false, true);
+
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.byokPaused"));
+        assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.byokHourlyCap"));
+        assertEquals(5, snapshot.messageKeys().size());
+        assertTrue(StatusScreenLayout.doneBottom(snapshot.messageKeys().size())
+                <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);
+    }
+
+    @Test
+    @DisplayName("When both flags are set, the paused line wins so the compact viewport still fits")
+    void pausedLineWinsWhenCapAndBreakerAreBothSet() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
+        when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
+
+        StatusSnapshot snapshot = StatusSnapshot.read(
+                config, true, false, false, "Mode: BYOK (Stability)", true, true, true);
+
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.byokPaused"));
+        assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.byokHourlyCap"));
+        assertEquals(5, snapshot.messageKeys().size());
+        assertTrue(snapshot.messageKeys().size() <= StatusScreenLayout.MAX_STATUS_MESSAGES);
+    }
 }
