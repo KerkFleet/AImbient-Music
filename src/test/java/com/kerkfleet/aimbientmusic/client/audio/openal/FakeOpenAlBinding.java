@@ -2,9 +2,11 @@ package com.kerkfleet.aimbientmusic.client.audio.openal;
 
 import java.nio.ShortBuffer;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -18,6 +20,7 @@ final class FakeOpenAlBinding implements OpenAlBinding {
     private final Set<Integer> liveBuffers = new HashSet<>();
     private final Map<Integer, Source> sources = new HashMap<>();
     private final Map<Integer, Buffer> buffers = new HashMap<>();
+    private final List<short[]> uploadedPcm = new ArrayList<>();
     private int nextId = 1;
     private boolean available = true;
 
@@ -68,6 +71,29 @@ final class FakeOpenAlBinding implements OpenAlBinding {
         return max;
     }
 
+    void clearUploadedPcm() {
+        uploadedPcm.clear();
+    }
+
+    /**
+     * Concatenated PCM uploaded through {@link #bufferData} since the last clear.
+     *
+     * @return interleaved 16-bit samples
+     */
+    short[] uploadedPcm() {
+        int total = 0;
+        for (short[] chunk : uploadedPcm) {
+            total += chunk.length;
+        }
+        short[] all = new short[total];
+        int offset = 0;
+        for (short[] chunk : uploadedPcm) {
+            System.arraycopy(chunk, 0, all, offset, chunk.length);
+            offset += chunk.length;
+        }
+        return all;
+    }
+
     @Override
     public boolean isAvailable() {
         return available;
@@ -96,7 +122,11 @@ final class FakeOpenAlBinding implements OpenAlBinding {
             return;
         }
         int channels = format == FORMAT_MONO16 ? 1 : 2;
-        target.frames = pcm.remaining() / channels;
+        ShortBuffer view = pcm.duplicate();
+        short[] copy = new short[view.remaining()];
+        view.get(copy);
+        uploadedPcm.add(copy);
+        target.frames = copy.length / channels;
         target.sampleRate = sampleRate;
     }
 

@@ -16,6 +16,10 @@ import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
  * files keep unity gain. The scan reads PCM in chunks on the caller, which
  * is the OpenAL streaming thread.
  *
+ * OpenAL clamps {@code AL_GAIN} at {@code AL_MAX_GAIN} (1.0 by default), so a
+ * boost above unity is applied to decoded PCM with a full-scale clipping guard.
+ * Attenuation at or below unity stays on the OpenAL source gain.
+ *
  * @author KerkFleet
  * @since 1.0.0
  */
@@ -93,5 +97,40 @@ final class WavLoudnessTrim {
                 gain,
                 peakClamped);
         return (float) gain;
+    }
+
+    /**
+     * OpenAL source gain for a loudness trim. Boosts above unity are applied to PCM.
+     *
+     * @param trimGain measured loudness trim
+     * @return trim when it attenuates, otherwise 1
+     */
+    static float openAlGain(float trimGain) {
+        if (!Float.isFinite(trimGain) || trimGain < 0.0f) {
+            return 1.0f;
+        }
+        return trimGain > 1.0f ? 1.0f : trimGain;
+    }
+
+    /**
+     * Multiplies decoded PCM by a boost above unity and clamps to 16-bit full scale.
+     * Gains at or below unity leave the samples unchanged.
+     *
+     * @param pcm  interleaved samples, mutated in place
+     * @param gain loudness trim
+     */
+    static void applyBoost(short[] pcm, float gain) {
+        if (pcm == null || pcm.length == 0 || !Float.isFinite(gain) || gain <= 1.0f) {
+            return;
+        }
+        for (int i = 0; i < pcm.length; i++) {
+            long scaled = Math.round(pcm[i] * (double) gain);
+            if (scaled > Short.MAX_VALUE) {
+                scaled = Short.MAX_VALUE;
+            } else if (scaled < Short.MIN_VALUE) {
+                scaled = Short.MIN_VALUE;
+            }
+            pcm[i] = (short) scaled;
+        }
     }
 }
