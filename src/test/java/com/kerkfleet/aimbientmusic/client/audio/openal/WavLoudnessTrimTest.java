@@ -46,6 +46,34 @@ class WavLoudnessTrimTest {
     }
 
     @Test
+    @DisplayName("Quiet WAV boost raises uploaded PCM amplitude without clipping")
+    void quietWavBoostRaisesUploadedSampleAmplitudeWithoutClipping() throws Exception {
+        Fixture quiet = sine(tempDir.resolve("quiet-boost.wav"), -24.0d);
+
+        try (PlaybackHarness harness = wavHarness()) {
+            harness.playback.play(
+                    PlaybackHarness.track("quiet-boost", "quiet-boost.wav", quiet.file()),
+                    PlaybackHarness.start(0L, 0L, false));
+            harness.playback.pump();
+
+            float trim = harness.playback.slotTrimGain(0);
+            short[] uploaded = harness.al.uploadedPcm();
+            assertTrue(trim > 1.0f, "quiet fixture should request a boost, trim=" + trim);
+            assertTrue(uploaded.length > 0, "playback should upload decoded PCM");
+
+            double uploadedRms = rms(uploaded);
+            double uploadedPeak = peak(uploaded);
+            assertTrue(uploadedRms > quiet.rms() * 1.1d,
+                    "uploaded RMS " + uploadedRms + " should exceed source RMS " + quiet.rms());
+            assertEquals(VANILLA_LOUDNESS_DBFS, db(uploadedRms), 0.25d, "uploaded loudness");
+            assertTrue(uploadedPeak <= 1.0001d, "uploaded peak " + uploadedPeak);
+            assertEquals(quiet.rms() * trim, uploadedRms, quiet.rms() * 0.05d, "boosted RMS");
+            assertTrue(harness.al.maxGain() <= 1.0001f,
+                    "OpenAL AL_GAIN cannot carry a boost above 1.0, gain=" + harness.al.maxGain());
+        }
+    }
+
+    @Test
     @DisplayName("A full-scale transient is peak-clamped so playback does not clip")
     void fullScaleTransientDoesNotClip() throws Exception {
         Fixture impulse = impulse(tempDir.resolve("impulse.wav"));
@@ -56,6 +84,67 @@ class WavLoudnessTrimTest {
             assertTrue(outcome.peak() <= 1.0001d, "peak " + outcome.peak());
             assertTrue(outcome.appliedGain() < unclamped,
                     "peak clamp should lower gain below the RMS target");
+            short[] uploaded = harness.al.uploadedPcm();
+            assertTrue(peak(uploaded) <= 1.0001d, "uploaded peak " + peak(uploaded));
+        }
+    }
+
+    @Test
+    @DisplayName("PCM boost clamps samples that would exceed 16-bit full scale")
+    void pcmBoostClampsSamplesThatWouldExceedFullScale() {
+        short[] pcm = {20_000, -20_000, 32_767, -32_768, 1_000};
+        WavLoudnessTrim.applyBoost(pcm, 2.0f);
+        assertEquals(Short.MAX_VALUE, pcm[0]);
+        assertEquals(Short.MIN_VALUE, pcm[1]);
+        assertEquals(Short.MAX_VALUE, pcm[2]);
+        assertEquals(Short.MIN_VALUE, pcm[3]);
+        assertEquals(2_000, pcm[4]);
+
+        short[] attenuated = {1_000, -1_000};
+        WavLoudnessTrim.applyBoost(attenuated, 0.5f);
+        assertEquals(1_000, attenuated[0], "attenuation stays on OpenAL gain");
+        assertEquals(-1_000, attenuated[1], "attenuation stays on OpenAL gain");
+    }
+
+    @Test
+    @DisplayName("Loud WAV attenuation still uses OpenAL gain and leaves PCM unchanged")
+    void loudWavAttenuationStillUsesOpenAlGain() throws Exception {
+        Fixture loud = sine(tempDir.resolve("loud-attenuate.wav"), -10.0d);
+
+        try (PlaybackHarness harness = wavHarness()) {
+            harness.playback.play(
+                    PlaybackHarness.track("loud-attenuate", "loud-attenuate.wav", loud.file()),
+                    PlaybackHarness.start(0L, 0L, false));
+            harness.playback.pump();
+
+            float trim = harness.playback.slotTrimGain(0);
+            short[] uploaded = harness.al.uploadedPcm();
+            assertTrue(trim < 1.0f, "loud fixture should be attenuated, trim=" + trim);
+            assertEquals(trim, harness.al.maxGain(), 0.0001f);
+            assertEquals(loud.rms(), rms(uploaded), loud.rms() * 0.02d, "PCM stays unboosted");
+            assertEquals(loud.peak(), peak(uploaded), 0.001d, "PCM peak stays original");
+        }
+    }
+
+    @Test
+    @DisplayName("Pause ducking still lowers OpenAL gain after a quiet WAV PCM boost")
+    void pauseDuckingStillLowersGainAfterQuietBoost() throws Exception {
+        Fixture quiet = sine(tempDir.resolve("quiet-duck.wav"), -24.0d);
+
+        try (PlaybackHarness harness = wavHarness()) {
+            harness.playback.play(
+                    PlaybackHarness.track("quiet-duck", "quiet-duck.wav", quiet.file()),
+                    PlaybackHarness.start(0L, 0L, true));
+            harness.playback.pump();
+            assertTrue(harness.playback.slotTrimGain(0) > 1.0f);
+            assertEquals(1.0f, harness.al.maxGain(), 0.0001f);
+            assertTrue(rms(harness.al.uploadedPcm()) > quiet.rms() * 1.1d);
+
+            harness.playback.setDucked(true);
+            harness.playback.pump();
+            harness.advance(500L);
+            assertEquals(StreamingSettings.defaults().duckLevel(), harness.playback.sharedGain(), 0.0001f);
+            assertEquals(StreamingSettings.defaults().duckLevel(), harness.al.maxGain(), 0.0001f);
         }
     }
 
@@ -73,14 +162,19 @@ class WavLoudnessTrimTest {
     }
 
     private static Outcome play(PlaybackHarness harness, String id, Fixture fixture) {
+        harness.al.clearUploadedPcm();
         harness.playback.play(
                 PlaybackHarness.track(id, id + ".wav", fixture.file()),
                 PlaybackHarness.start(0L, 0L, false));
         harness.playback.pump();
         float trim = harness.playback.slotTrimGain(0);
         float shared = harness.playback.sharedGain();
-        assertEquals(shared * trim, harness.al.maxGain(), 0.0001f, id);
-        return new Outcome(db(fixture.rms() * trim), fixture.peak() * trim, trim);
+        float expectedAlGain = shared * WavLoudnessTrim.openAlGain(trim);
+        assertEquals(expectedAlGain, harness.al.maxGain(), 0.0001f, id);
+        short[] uploaded = harness.al.uploadedPcm();
+        assertTrue(uploaded.length > 0, id + " uploaded PCM");
+        double outputGain = harness.al.maxGain();
+        return new Outcome(db(rms(uploaded) * outputGain), peak(uploaded) * outputGain, trim);
     }
 
     private static PlaybackHarness wavHarness() {

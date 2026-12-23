@@ -376,8 +376,7 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
         try {
             decoder.open(request.track.file());
             float trim = WavLoudnessTrim.gainFor(request.track.file());
-            slot.prepare(request.track.id(), decoder, loop);
-            slot.setTrimGain(trim);
+            slot.prepare(request.track.id(), decoder, loop, trim);
         } catch (IOException | RuntimeException ex) {
             decoder.close();
             slot.release();
@@ -616,10 +615,12 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
     private void applySlotGains() {
         float shared = sharedGain();
         if (current != null) {
-            current.applyGain(shared * current.fadeGain() * current.trimGain());
+            current.applyGain(
+                    shared * current.fadeGain() * WavLoudnessTrim.openAlGain(current.trimGain()));
         }
         if (incoming != null) {
-            incoming.applyGain(shared * incoming.fadeGain() * incoming.trimGain());
+            incoming.applyGain(
+                    shared * incoming.fadeGain() * WavLoudnessTrim.openAlGain(incoming.trimGain()));
         }
     }
 

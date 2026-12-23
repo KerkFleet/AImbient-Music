@@ -99,7 +99,8 @@ final class PlaybackSlot {
         return (frames * 1000L) / sampleRate;
     }
 
-    void prepare(String nextTrackId, VorbisDecoder nextDecoder, boolean loop) throws IOException {
+    void prepare(String nextTrackId, VorbisDecoder nextDecoder, boolean loop, float trim)
+            throws IOException {
         release();
         this.trackId = nextTrackId;
         this.decoder = nextDecoder;
@@ -111,6 +112,7 @@ final class PlaybackSlot {
         this.started = false;
         this.framesPlayed = 0L;
         this.fadeGain = 0.0f;
+        setTrimGain(trim);
         this.source = al.genSource();
         this.buffers = new int[buffersPerSlot];
         for (int i = 0; i < buffersPerSlot; i++) {
@@ -257,12 +259,14 @@ final class PlaybackSlot {
         int framesPerBuffer = Math.max(1, (sampleRate * bufferMillis) / 1000);
         short[] pcm = decoder.decodeFrames(framesPerBuffer);
         if (pcm.length > 0) {
+            WavLoudnessTrim.applyBoost(pcm, trimGain);
             return pcm;
         }
         if (looping) {
             decoder.seekStart();
             pcm = decoder.decodeFrames(framesPerBuffer);
             if (pcm.length > 0) {
+                WavLoudnessTrim.applyBoost(pcm, trimGain);
                 return pcm;
             }
         }
