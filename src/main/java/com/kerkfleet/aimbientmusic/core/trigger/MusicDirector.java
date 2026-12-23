@@ -193,6 +193,7 @@ public final class MusicDirector implements PlaybackListener {
         }
 
         evaluateTriggers(tick);
+        recoverActiveCombatPlayback(tick);
         maybeAmbientNudge();
         maybeAmbientIdleStart();
         maybeNoMatchRetry();
@@ -476,6 +477,23 @@ public final class MusicDirector implements PlaybackListener {
         }
         failedAlternateAttempted = false;
         enterCooldown(false);
+    }
+
+    /**
+     * Starts combat or boss playback when combat is already active but the
+     * start trigger was missed, including while ambient is playing.
+     */
+    private void recoverActiveCombatPlayback(StabilizerTick tick) {
+        if (!combatOrBossActive || pendingStart != null || !warmupComplete()) {
+            return;
+        }
+        PlaybackPriority needed = hardCombatPriority(tick);
+        if (state == MusicDirectorState.PLAYING && currentPriority == needed) {
+            return;
+        }
+        if (state == MusicDirectorState.PLAYING && !hardCombatOrBoss(currentPriority)) {
+            startTrack(needed, true, true, TransitionMode.CROSSFADE);
+        }
     }
 
     private void evaluateTriggers(StabilizerTick tick) {

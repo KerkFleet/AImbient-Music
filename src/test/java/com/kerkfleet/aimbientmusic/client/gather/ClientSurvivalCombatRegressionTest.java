@@ -65,6 +65,37 @@ class ClientSurvivalCombatRegressionTest {
     }
 
     @Test
+    @DisplayName("Combat ends after last-damage source expires and the hostiles leave")
+    void combatEndsAfterLastDamageSourceExpiresAndHostilesLeave() {
+        ClientCombatMemory memory = new ClientCombatMemory();
+        memory.observePlayer(0L, 20.0f, false, 0, 0, 40);
+        memory.observePlayer(1_000L, 17.0f, true, 0, 0, 60);
+        assertEquals(0L, memory.millisSinceDamageTaken(1_000L));
+
+        // getLastDamageSource stays set for 40 ticks (2 s), then clears.
+        memory.observePlayer(2_000L, 17.0f, true, 0, 0, 80);
+        memory.observePlayer(3_000L, 17.0f, false, 0, 0, 100);
+        assertEquals(1_000L, memory.millisSinceDamageTaken(3_000L));
+
+        MutableClock clock = new MutableClock(3_000L);
+        FakeSource source = new FakeSource();
+        ClientContextAdapter adapter = new ClientContextAdapter(source, clock);
+        ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
+        source.observation = survival(17.0f, memory.millisSinceDamageTaken(3_000L), 2, 6.0);
+        stabilizer.tick(adapter.capture().orElseThrow());
+        source.observation = survival(17.0f, memory.millisSinceDamageTaken(3_000L), 2, 6.0);
+        stabilizer.tick(adapter.capture().orElseThrow());
+        assertTrue(stabilizer.inCombat());
+
+        source.observation = survival(17.0f, -1L, 0, Double.POSITIVE_INFINITY);
+        hold(stabilizer, clock, adapter, 7_000L);
+        assertTrue(stabilizer.inCombat());
+
+        hold(stabilizer, clock, adapter, 1_000L);
+        assertFalse(stabilizer.inCombat());
+    }
+
+    @Test
     @DisplayName("Combat ends after the quiet window once the zombies are gone")
     void combatEndsAfterQuietReturn() {
         MutableClock clock = new MutableClock(0L);

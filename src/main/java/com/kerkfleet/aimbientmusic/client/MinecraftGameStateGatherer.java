@@ -14,6 +14,7 @@ import org.apache.logging.log4j.Logger;
 import com.kerkfleet.aimbientmusic.client.gather.BossBarVisibility;
 import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
 import com.kerkfleet.aimbientmusic.client.gather.ClientCombatMemory;
+import com.kerkfleet.aimbientmusic.client.gather.ClientNearbyMobScan;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
 import com.kerkfleet.aimbientmusic.client.gather.LiveCombatTargeting;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
@@ -26,6 +27,7 @@ import com.kerkfleet.aimbientmusic.foundation.gamestate.IGameState;
 import com.kerkfleet.aimbientmusic.foundation.gamestate.IGameStateGatherer;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -67,9 +69,6 @@ import net.minecraftforge.registries.ForgeRegistries;
 public class MinecraftGameStateGatherer implements IGameStateGatherer {
 
     private static final Logger LOGGER = LogManager.getLogger(MinecraftGameStateGatherer.class);
-
-    // Detection radius for mobs. Structure samples use a small loaded-chunk neighborhood.
-    private static final double MOB_DETECTION_RADIUS = 32.0;
 
     // Minecraft instance for accessing game state
     private final Minecraft minecraft;
@@ -470,64 +469,134 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 IConfigurationManager configManager,
                 ClientCombatMemory memory,
                 long timestamp) {
+            double bossDetectionRadius = readBossRadius(configManager);
+            double searchRadius = ClientNearbyMobScan.searchRadius(bossDetectionRadius);
+
+            List<BossSample> bossSamples = new ArrayList<>();
+            List<HostileProximity.Sample> hostileSamples = new ArrayList<>();
+            var seenHostileIds = ClientCombatMemory.newSeenIds();
+            int[] passiveCount = {0};
+            Set<Integer> seenEntityIds = new HashSet<>();
+
+            scanEntities(
+                    queryAabbEntities(player, level, searchRadius),
+                    player,
+                    searchRadius,
+                    bossDetectionRadius,
+                    memory,
+                    timestamp,
+                    bossSamples,
+                    hostileSamples,
+                    seenHostileIds,
+                    seenEntityIds,
+                    passiveCount);
+
+            HostileProximity.Result proximity = HostileProximity.measure(hostileSamples);
+            if (ClientNearbyMobScan.needsRenderingFallback(proximity)) {
+                scanEntities(
+                        renderingEntities(level),
+                        player,
+                        searchRadius,
+                        bossDetectionRadius,
+                        memory,
+                        timestamp,
+                        bossSamples,
+                        hostileSamples,
+                        seenHostileIds,
+                        seenEntityIds,
+                        passiveCount);
+                proximity = HostileProximity.measure(hostileSamples);
+            }
+            memory.retainHostiles(seenHostileIds);
+
+            double nearestHostileDistance = ClientNearbyMobScan.reportedNearest(proximity);
+            // Live combat still reads targeting count until this path is replaced.
+            // Client targeting AI is not reliable, so nearby hostiles feed that field.
+            int targetingCount = LiveCombatTargeting.targetingCount(proximity.count());
+            return new MobData(proximity.count(), passiveCount[0], targetingCount,
+                    nearestBossIds(bossSamples), nearestHostileDistance);
+        }
+
+        private static double readBossRadius(IConfigurationManager configManager) {
             try {
-                // Get configurable boss detection radius
-                double bossDetectionRadius = configManager.getConfig(
-                        MusicConfigDefaults.CombatDetection.BOSS_PROXIMITY_RADIUS_BLOCKS);
-
-                // Use the larger of mob detection radius or boss detection radius for entity
-                // search
-                double searchRadius = Math.max(MOB_DETECTION_RADIUS, bossDetectionRadius);
-
-                List<Entity> nearbyEntities = level.getEntitiesOfClass(
-                        Entity.class,
-                        player.getBoundingBox().inflate(searchRadius));
-
-                int passiveCount = 0;
-                List<BossSample> bossSamples = new ArrayList<>();
-                List<HostileProximity.Sample> hostileSamples = new ArrayList<>();
-                var seenHostileIds = ClientCombatMemory.newSeenIds();
-
-                for (Entity entity : nearbyEntities) {
-                    try {
-                        double distance = entity.distanceTo(player);
-                        String entityTypeId = entityTypeId(entity);
-                        if (BossPresence.nearbyBossEntity(entityTypeId, distance, bossDetectionRadius)) {
-                            bossSamples.add(new BossSample(entityTypeId, distance));
-                        }
-                        if (entity instanceof Mob mob) {
-                            boolean hostile = mob instanceof Enemy;
-                            hostileSamples.add(new HostileProximity.Sample(hostile, distance));
-                            if (hostile) {
-                                memory.observeHostile(
-                                        timestamp, mob.getId(), mob.getHealth(), seenHostileIds);
-                            } else {
-                                passiveCount++;
-                            }
-                        }
-                    } catch (RuntimeException e) {
-                        LOGGER.debug("Error sampling nearby entity: {}", e.getMessage());
-                    }
-                }
-                memory.retainHostiles(seenHostileIds);
-
-                HostileProximity.Result proximity = HostileProximity.measure(hostileSamples);
-                double nearestHostileDistance = Double.isInfinite(proximity.nearestDistance())
-                        ? -1
-                        : proximity.nearestDistance();
-                // Live combat still reads targeting count until this path is replaced.
-                // Client targeting AI is not reliable, so nearby hostiles feed that field.
-                int targetingCount = LiveCombatTargeting.targetingCount(proximity.count());
-                return new MobData(proximity.count(), passiveCount, targetingCount,
-                        nearestBossIds(bossSamples), nearestHostileDistance);
-
+                return ClientNearbyMobScan.bossRadius(configManager.getConfig(
+                        MusicConfigDefaults.CombatDetection.BOSS_PROXIMITY_RADIUS_BLOCKS));
             } catch (RuntimeException e) {
-                LOGGER.debug("Error calculating mob data: {}", e.getMessage());
-                return new MobData(0, 0, 0, List.of(), -1);
+                LOGGER.debug("Error reading boss proximity radius: {}", e.getMessage());
+                return ClientNearbyMobScan.DEFAULT_BOSS_RADIUS_BLOCKS;
             }
         }
 
-        private String entityTypeId(Entity entity) {
+        private static List<Entity> queryAabbEntities(
+                LocalPlayer player, Level level, double searchRadius) {
+            try {
+                return level.getEntitiesOfClass(
+                        Entity.class,
+                        player.getBoundingBox().inflate(searchRadius));
+            } catch (RuntimeException e) {
+                LOGGER.debug("Error querying nearby entities: {}", e.getMessage());
+                return List.of();
+            }
+        }
+
+        private static Iterable<Entity> renderingEntities(Level level) {
+            if (!(level instanceof ClientLevel clientLevel)) {
+                return List.of();
+            }
+            try {
+                return clientLevel.entitiesForRendering();
+            } catch (RuntimeException e) {
+                LOGGER.debug("Error reading client rendering entities: {}", e.getMessage());
+                return List.of();
+            }
+        }
+
+        private static void scanEntities(
+                Iterable<Entity> entities,
+                LocalPlayer player,
+                double searchRadius,
+                double bossDetectionRadius,
+                ClientCombatMemory memory,
+                long timestamp,
+                List<BossSample> bossSamples,
+                List<HostileProximity.Sample> hostileSamples,
+                Set<Integer> seenHostileIds,
+                Set<Integer> seenEntityIds,
+                int[] passiveCount) {
+            if (entities == null) {
+                return;
+            }
+            for (Entity entity : entities) {
+                try {
+                    if (entity == null || !seenEntityIds.add(entity.getId())) {
+                        continue;
+                    }
+                    double distance = entity.distanceTo(player);
+                    if (distance < 0.0 || distance > searchRadius) {
+                        continue;
+                    }
+                    String entityTypeId = entityTypeId(entity);
+                    if (BossPresence.nearbyBossEntity(entityTypeId, distance, bossDetectionRadius)) {
+                        bossSamples.add(new BossSample(entityTypeId, distance));
+                    }
+                    if (entity instanceof Mob mob) {
+                        // Zombie extends Monster and implements Enemy on the client.
+                        boolean hostile = mob instanceof Enemy;
+                        hostileSamples.add(new HostileProximity.Sample(hostile, distance));
+                        if (hostile) {
+                            memory.observeHostile(
+                                    timestamp, mob.getId(), mob.getHealth(), seenHostileIds);
+                        } else {
+                            passiveCount[0]++;
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    LOGGER.debug("Error sampling nearby entity: {}", e.getMessage());
+                }
+            }
+        }
+
+        private static String entityTypeId(Entity entity) {
             try {
                 ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
                 return key != null ? key.toString() : entity.getType().toString();
