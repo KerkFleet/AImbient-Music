@@ -23,6 +23,7 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
 import com.kerkfleet.aimbientmusic.domain.models.TransitionMode;
+import com.kerkfleet.aimbientmusic.generation.GenerationBudgetGate;
 
 /**
  * Four-state pacing director. It is the only caller of the library, audio, and
@@ -30,6 +31,8 @@ import com.kerkfleet.aimbientmusic.domain.models.TransitionMode;
  * track is playing, so combat and boss can preempt. A settled dimension or
  * environment change fades ambient playback out over {@link #CROSSFADE_MILLIS},
  * then uses the normal cooldown. Combat and boss playback are left alone.
+ * While a generation remains in flight, loading waits for that request through
+ * the existing HTTP or poll timeout.
  *
  * Listener callbacks are queued and applied on the next {@link #onTick}.
  * Clock and {@link Random} are injected. This class never opens a network
@@ -725,10 +728,23 @@ public final class MusicDirector implements PlaybackListener {
                 return;
             }
         }
+        if (generationInFlight()) {
+            return;
+        }
         if (loadingTimer.hasReached(LOADING_TIMEOUT_MILLIS)) {
             cancelLoading();
             enterCooldown(false);
         }
+    }
+
+    /**
+     * Production generation is wrapped by {@link GenerationBudgetGate}, which
+     * stays in flight until the Stability request, optional LLM prompt call, or
+     * Stable Audio poll finishes or hits its HTTP/poll timeout. The director
+     * must not cancel or re-fire while that lock is held.
+     */
+    private boolean generationInFlight() {
+        return generation instanceof GenerationBudgetGate gate && gate.inFlight();
     }
 
     private void cancelLoading() {
