@@ -48,6 +48,7 @@ public class ClientEvents {
     private static long lastTickTime;
     private static int tickCount;
     private static ClientContextAdapter contextAdapter;
+    private static MinecraftGameStateGatherer gatherer;
     private static final ByokPauseNotice BYOK_PAUSE_NOTICE = new ByokPauseNotice();
     private static final ClientChatNoticeSink BYOK_PAUSE_CHAT = new ClientChatNoticeSink();
 
@@ -262,7 +263,7 @@ public class ClientEvents {
             return contextAdapter;
         }
         IConfigurationManager configManager = systemManager.getConfigManager();
-        MinecraftGameStateGatherer gatherer = new MinecraftGameStateGatherer(minecraft, configManager);
+        gatherer = new MinecraftGameStateGatherer(minecraft, configManager);
         contextAdapter = new ClientContextAdapter(
                 new MinecraftClientContextSource(gatherer, configManager),
                 systemManager.clock());
@@ -275,6 +276,9 @@ public class ClientEvents {
         }
         if (contextAdapter != null) {
             contextAdapter.resetSession();
+        }
+        if (gatherer != null) {
+            gatherer.resetCombatMemory();
         }
         BYOK_PAUSE_NOTICE.reset();
     }

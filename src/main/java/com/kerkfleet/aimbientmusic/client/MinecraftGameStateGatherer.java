@@ -13,7 +13,8 @@ import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.client.gather.BossBarVisibility;
 import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
-import com.kerkfleet.aimbientmusic.client.gather.EntityTickTimes;
+import com.kerkfleet.aimbientmusic.client.gather.ClientCombatMemory;
+import com.kerkfleet.aimbientmusic.client.gather.ClientNearbyMobScan;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
 import com.kerkfleet.aimbientmusic.client.gather.LiveCombatTargeting;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
@@ -26,6 +27,7 @@ import com.kerkfleet.aimbientmusic.foundation.gamestate.IGameState;
 import com.kerkfleet.aimbientmusic.foundation.gamestate.IGameStateGatherer;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -68,9 +70,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
 
     private static final Logger LOGGER = LogManager.getLogger(MinecraftGameStateGatherer.class);
 
-    // Detection radius for mobs. Structure samples use a small loaded-chunk neighborhood.
-    private static final double MOB_DETECTION_RADIUS = 32.0;
-
     // Minecraft instance for accessing game state
     private final Minecraft minecraft;
 
@@ -80,6 +79,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
     // State caching
     private IGameState lastState;
     private long lastStateTimestamp;
+    private final ClientCombatMemory combatMemory = new ClientCombatMemory();
 
     /**
      * Creates a new MinecraftGameStateGatherer.
@@ -106,7 +106,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
 
             // Create implementation of IGameState with raw game data
             IGameState state = new MinecraftGameState(
-                    minecraft, player, level, System.currentTimeMillis(), configManager);
+                    minecraft, player, level, System.currentTimeMillis(), configManager, combatMemory);
 
             // Update cache
             lastState = state;
@@ -144,6 +144,13 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
     public void invalidateCache() {
         lastState = null;
         lastStateTimestamp = 0;
+    }
+
+    /**
+     * Clears latched client combat samples after logout or world leave.
+     */
+    public void resetCombatMemory() {
+        combatMemory.reset();
     }
 
     @Override
@@ -247,8 +254,9 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final int stateHash;
 
         public MinecraftGameState(Minecraft minecraft, LocalPlayer player, Level level, long timestamp,
-                IConfigurationManager configManager) {
+                IConfigurationManager configManager, ClientCombatMemory combatMemory) {
             this.timestamp = timestamp;
+            ClientCombatMemory memory = combatMemory == null ? new ClientCombatMemory() : combatMemory;
 
             BlockPos playerPos = player.blockPosition();
 
@@ -285,8 +293,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             // === PLAYER DATA ===
             this.health = player.getHealth();
             this.maxHealth = player.getMaxHealth();
-            this.timeSinceLastDamage = calculateTimeSinceLastDamage(player);
-            this.timeSinceLastAttack = calculateTimeSinceLastAttack(player);
+            observePlayerCombat(memory, player, timestamp);
             this.isSneaking = player.isCrouching();
             this.isSprinting = player.isSprinting();
             this.isSwimming = player.isSwimming();
@@ -307,13 +314,15 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.armorItems = getArmorItemIds(player);
 
             // === MOB DATA ===
-            var mobData = calculateMobData(player, level, configManager);
+            var mobData = calculateMobData(player, level, configManager, memory, timestamp);
             this.nearbyHostileMobCount = mobData.hostileCount;
             this.nearbyPassiveMobCount = mobData.passiveCount;
             this.mobsTargetingPlayer = mobData.targetingCount;
             this.nearbyBossEntities = mobData.bossEntities;
             this.bossBarVisible = BossBarVisibility.isVisible(minecraft);
             this.distanceToNearestHostile = mobData.nearestHostileDistance;
+            this.timeSinceLastDamage = memory.millisSinceDamageTaken(timestamp);
+            this.timeSinceLastAttack = memory.millisSinceDamageDealt(timestamp);
 
             // === STRUCTURE DATA ===
             var structureData = calculateStructureData(minecraft, player, level);
@@ -402,20 +411,21 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             }
         }
 
-        private long calculateTimeSinceLastDamage(LocalPlayer player) {
+        private static void observePlayerCombat(
+                ClientCombatMemory memory, LocalPlayer player, long timestamp) {
             try {
-                // Hurt timestamps are entity tick counts, not wall-clock millis.
-                return EntityTickTimes.millisSince(player.getLastHurtByMobTimestamp(), player.tickCount);
-            } catch (Exception e) {
-                return -1;
-            }
-        }
-
-        private long calculateTimeSinceLastAttack(LocalPlayer player) {
-            try {
-                return EntityTickTimes.millisSince(player.getLastHurtMobTimestamp(), player.tickCount);
-            } catch (Exception e) {
-                return -1;
+                // LocalPlayer.hurt is a no-op on the client, so tick timestamps stay unset.
+                // Health drops and getLastDamageSource are the client-visible hit signals.
+                boolean recentDamageSource = player.getLastDamageSource() != null;
+                memory.observePlayer(
+                        timestamp,
+                        player.getHealth(),
+                        recentDamageSource,
+                        player.getLastHurtByMobTimestamp(),
+                        player.getLastHurtMobTimestamp(),
+                        player.tickCount);
+            } catch (RuntimeException e) {
+                LOGGER.debug("Error observing client combat damage: {}", e.getMessage());
             }
         }
 
@@ -453,56 +463,140 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             }
         }
 
-        private MobData calculateMobData(LocalPlayer player, Level level, IConfigurationManager configManager) {
+        private MobData calculateMobData(
+                LocalPlayer player,
+                Level level,
+                IConfigurationManager configManager,
+                ClientCombatMemory memory,
+                long timestamp) {
+            double bossDetectionRadius = readBossRadius(configManager);
+            double searchRadius = ClientNearbyMobScan.searchRadius(bossDetectionRadius);
+
+            List<BossSample> bossSamples = new ArrayList<>();
+            List<HostileProximity.Sample> hostileSamples = new ArrayList<>();
+            var seenHostileIds = ClientCombatMemory.newSeenIds();
+            int[] passiveCount = {0};
+            Set<Integer> seenEntityIds = new HashSet<>();
+
+            scanEntities(
+                    queryAabbEntities(player, level, searchRadius),
+                    player,
+                    searchRadius,
+                    bossDetectionRadius,
+                    memory,
+                    timestamp,
+                    bossSamples,
+                    hostileSamples,
+                    seenHostileIds,
+                    seenEntityIds,
+                    passiveCount);
+
+            HostileProximity.Result proximity = HostileProximity.measure(hostileSamples);
+            if (ClientNearbyMobScan.needsRenderingFallback(proximity)) {
+                scanEntities(
+                        renderingEntities(level),
+                        player,
+                        searchRadius,
+                        bossDetectionRadius,
+                        memory,
+                        timestamp,
+                        bossSamples,
+                        hostileSamples,
+                        seenHostileIds,
+                        seenEntityIds,
+                        passiveCount);
+                proximity = HostileProximity.measure(hostileSamples);
+            }
+            memory.retainHostiles(seenHostileIds);
+
+            double nearestHostileDistance = ClientNearbyMobScan.reportedNearest(proximity);
+            // Live combat still reads targeting count until this path is replaced.
+            // Client targeting AI is not reliable, so nearby hostiles feed that field.
+            int targetingCount = LiveCombatTargeting.targetingCount(proximity.count());
+            return new MobData(proximity.count(), passiveCount[0], targetingCount,
+                    nearestBossIds(bossSamples), nearestHostileDistance);
+        }
+
+        private static double readBossRadius(IConfigurationManager configManager) {
             try {
-                // Get configurable boss detection radius
-                double bossDetectionRadius = configManager.getConfig(
-                        MusicConfigDefaults.CombatDetection.BOSS_PROXIMITY_RADIUS_BLOCKS);
+                return ClientNearbyMobScan.bossRadius(configManager.getConfig(
+                        MusicConfigDefaults.CombatDetection.BOSS_PROXIMITY_RADIUS_BLOCKS));
+            } catch (RuntimeException e) {
+                LOGGER.debug("Error reading boss proximity radius: {}", e.getMessage());
+                return ClientNearbyMobScan.DEFAULT_BOSS_RADIUS_BLOCKS;
+            }
+        }
 
-                // Use the larger of mob detection radius or boss detection radius for entity
-                // search
-                double searchRadius = Math.max(MOB_DETECTION_RADIUS, bossDetectionRadius);
-
-                List<Entity> nearbyEntities = level.getEntitiesOfClass(
+        private static List<Entity> queryAabbEntities(
+                LocalPlayer player, Level level, double searchRadius) {
+            try {
+                return level.getEntitiesOfClass(
                         Entity.class,
                         player.getBoundingBox().inflate(searchRadius));
+            } catch (RuntimeException e) {
+                LOGGER.debug("Error querying nearby entities: {}", e.getMessage());
+                return List.of();
+            }
+        }
 
-                int passiveCount = 0;
-                List<BossSample> bossSamples = new ArrayList<>();
-                List<HostileProximity.Sample> hostileSamples = new ArrayList<>();
+        private static Iterable<Entity> renderingEntities(Level level) {
+            if (!(level instanceof ClientLevel clientLevel)) {
+                return List.of();
+            }
+            try {
+                return clientLevel.entitiesForRendering();
+            } catch (RuntimeException e) {
+                LOGGER.debug("Error reading client rendering entities: {}", e.getMessage());
+                return List.of();
+            }
+        }
 
-                for (Entity entity : nearbyEntities) {
+        private static void scanEntities(
+                Iterable<Entity> entities,
+                LocalPlayer player,
+                double searchRadius,
+                double bossDetectionRadius,
+                ClientCombatMemory memory,
+                long timestamp,
+                List<BossSample> bossSamples,
+                List<HostileProximity.Sample> hostileSamples,
+                Set<Integer> seenHostileIds,
+                Set<Integer> seenEntityIds,
+                int[] passiveCount) {
+            if (entities == null) {
+                return;
+            }
+            for (Entity entity : entities) {
+                try {
+                    if (entity == null || !seenEntityIds.add(entity.getId())) {
+                        continue;
+                    }
                     double distance = entity.distanceTo(player);
+                    if (distance < 0.0 || distance > searchRadius) {
+                        continue;
+                    }
                     String entityTypeId = entityTypeId(entity);
                     if (BossPresence.nearbyBossEntity(entityTypeId, distance, bossDetectionRadius)) {
                         bossSamples.add(new BossSample(entityTypeId, distance));
                     }
                     if (entity instanceof Mob mob) {
+                        // Zombie extends Monster and implements Enemy on the client.
                         boolean hostile = mob instanceof Enemy;
                         hostileSamples.add(new HostileProximity.Sample(hostile, distance));
-                        if (!hostile) {
-                            passiveCount++;
+                        if (hostile) {
+                            memory.observeHostile(
+                                    timestamp, mob.getId(), mob.getHealth(), seenHostileIds);
+                        } else {
+                            passiveCount[0]++;
                         }
                     }
+                } catch (RuntimeException e) {
+                    LOGGER.debug("Error sampling nearby entity: {}", e.getMessage());
                 }
-
-                HostileProximity.Result proximity = HostileProximity.measure(hostileSamples);
-                double nearestHostileDistance = Double.isInfinite(proximity.nearestDistance())
-                        ? -1
-                        : proximity.nearestDistance();
-                // Live combat still reads targeting count until this path is replaced.
-                // Client targeting AI is not reliable, so nearby hostiles feed that field.
-                int targetingCount = LiveCombatTargeting.targetingCount(proximity.count());
-                return new MobData(proximity.count(), passiveCount, targetingCount,
-                        nearestBossIds(bossSamples), nearestHostileDistance);
-
-            } catch (Exception e) {
-                LOGGER.debug("Error calculating mob data: {}", e.getMessage());
-                return new MobData(0, 0, 0, List.of(), -1);
             }
         }
 
-        private String entityTypeId(Entity entity) {
+        private static String entityTypeId(Entity entity) {
             try {
                 ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
                 return key != null ? key.toString() : entity.getType().toString();

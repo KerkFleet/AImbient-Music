@@ -117,6 +117,8 @@ class TriggerBug6StructureBossClientRegressionTest {
         assertTrue(collector.contains("originChunk"));
         assertFalse(collector.contains("clientChunkExposedStart"));
         assertTrue(gatherer.contains("LiveCombatTargeting.targetingCount"));
+        assertTrue(gatherer.contains("ClientCombatMemory"));
+        assertTrue(gatherer.contains("getLastDamageSource()"));
     }
 
     @Test

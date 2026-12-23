@@ -81,6 +81,8 @@
         <Or>
             <Class name="com.kerkfleet.aimbientmusic.core.trigger.StabilizerHarness"/>
             <Class name="com.kerkfleet.aimbientmusic.client.gather.LiveCombatTargetingRegressionTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.gather.ClientSurvivalCombatRegressionTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.gather.LiveClientCombatPathRegressionTest"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
