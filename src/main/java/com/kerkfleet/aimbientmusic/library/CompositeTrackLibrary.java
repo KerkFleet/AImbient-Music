@@ -407,8 +407,12 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
         if (candidate == null || unplayable.contains(trackId) || coolingDown(trackId, candidate)) {
             return;
         }
-        if (inFlight.containsKey(trackId)) {
+        CompletableFuture<Optional<LibraryTrack>> existing = inFlight.get(trackId);
+        if (existing != null && !existing.isDone()) {
             return;
+        }
+        if (existing != null) {
+            inFlight.remove(trackId, existing);
         }
         CatalogTrackV1 entry = candidate.entry;
         if (localHasSha(entry.sha256())) {
