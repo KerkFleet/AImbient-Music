@@ -168,8 +168,11 @@ public final class FreePackTrackCache {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         CompletableFuture<Optional<LibraryTrack>> pending = inFlight.get(entry.trackId());
-        if (pending != null) {
+        if (pending != null && !pending.isDone()) {
             return pending;
+        }
+        if (pending != null) {
+            inFlight.remove(entry.trackId(), pending);
         }
         CompletableFuture<Optional<LibraryTrack>> created = new CompletableFuture<>();
         CompletableFuture<Optional<LibraryTrack>> raced = inFlight.putIfAbsent(entry.trackId(), created);
@@ -182,8 +185,8 @@ public final class FreePackTrackCache {
         } catch (RuntimeException ex) {
             LOGGER.debug("Could not dispatch free-pack download for {}: {}", entry.trackId(), ex.getMessage());
             retry.recordTransient(entry.trackId());
-            created.complete(Optional.empty());
             inFlight.remove(entry.trackId(), created);
+            created.complete(Optional.empty());
         }
         return created;
     }
@@ -196,12 +199,18 @@ public final class FreePackTrackCache {
             CompletableFuture<Optional<LibraryTrack>> created) {
         transport.download(RemoteRequest.audio(URI.create(entry.url()), expected), destination)
                 .whenComplete((result, error) -> {
+                    Optional<LibraryTrack> stored = Optional.empty();
+                    RuntimeException failure = null;
                     try {
-                        created.complete(finishDownload(entry, destination, result, error));
+                        stored = finishDownload(entry, destination, result, error);
                     } catch (RuntimeException ex) {
-                        created.completeExceptionally(ex);
-                    } finally {
-                        inFlight.remove(entry.trackId(), created);
+                        failure = ex;
+                    }
+                    inFlight.remove(entry.trackId(), created);
+                    if (failure != null) {
+                        created.completeExceptionally(failure);
+                    } else {
+                        created.complete(stored);
                     }
                 });
     }
