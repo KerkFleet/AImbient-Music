@@ -112,6 +112,12 @@ final class Snapshots {
             return this;
         }
 
+        Builder nearbyHostiles(int count, double nearestDistance) {
+            this.nearbyHostileCount = count;
+            this.nearestHostileDistance = nearestDistance;
+            return this;
+        }
+
         Builder noHostile() {
             this.nearbyHostileCount = 0;
             this.nearestHostileDistance = Double.POSITIVE_INFINITY;

@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
-import java.util.logging.Logger;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Trailing-edge stabilizer for music-trigger context.
@@ -45,7 +47,7 @@ public final class ContextStabilizer {
     static final double HOSTILE_RANGE_BLOCKS = 16.0;
     static final int STRUCTURE_LRU_CAPACITY = 64;
 
-    private static final Logger LOGGER = Logger.getLogger(ContextStabilizer.class.getName());
+    private static final Logger LOGGER = LogManager.getLogger(ContextStabilizer.class);
 
     private final Clock clock;
     private final Random random;
@@ -287,6 +289,7 @@ public final class ContextStabilizer {
                 inCombat = true;
                 combatQuietTimer.reset();
                 triggers.add(StabilizedTrigger.COMBAT_START);
+                LOGGER.debug("inCombat flipped true");
             }
             return;
         }
@@ -298,6 +301,7 @@ public final class ContextStabilizer {
                 inCombat = false;
                 hostileHoldTimer.reset();
                 triggers.add(StabilizedTrigger.COMBAT_END);
+                LOGGER.debug("inCombat flipped false");
             }
         } else {
             combatQuietTimer.reset();
@@ -429,7 +433,7 @@ public final class ContextStabilizer {
             return;
         }
         structureDataMissingLogged = true;
-        LOGGER.fine("Structure data is unavailable; structure triggers are disabled for this session");
+        LOGGER.debug("Structure data is unavailable; structure triggers are disabled for this session");
     }
 
     private StabilizerTick result(List<StabilizedTrigger> triggers) {

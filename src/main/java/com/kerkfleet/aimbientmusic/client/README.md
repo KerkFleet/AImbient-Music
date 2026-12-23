@@ -20,4 +20,4 @@ Known music mods (`musictriggers`, `musichud`, `dynamicmusic`, `ambientmusic`, `
 
 A dedicated server loads the mod and does not start the client pipeline. `ClientEvents` is registered once, from client setup. Logout and client-level unload stop claimed audio.
 
-Hurt timestamps from the player are entity tick counts. They are converted to milliseconds so a hit within five seconds stays inside the combat window. Nearby structures use the structure registry id, not the shared structure type, and only already-loaded chunks within two chunks of the player are read.
+Client combat reads health drops, the last damage source, and nearby hostile health. Player hurt tick stamps stay unset on `LocalPlayer`, so they are only a fallback. Nearby structures use the structure registry id, not the shared structure type, and only already-loaded chunks within two chunks of the player are read.

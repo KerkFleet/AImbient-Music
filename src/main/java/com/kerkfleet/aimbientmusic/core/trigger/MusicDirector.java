@@ -8,6 +8,9 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
@@ -53,6 +56,8 @@ public final class MusicDirector implements PlaybackListener {
     static final long HARD_FADE_MIN_MILLIS = 500L;
     static final long HARD_FADE_MAX_MILLIS = 1_000L;
     static final long DEATH_FADE_MILLIS = 1_000L;
+
+    private static final Logger LOGGER = LogManager.getLogger(MusicDirector.class);
 
     private final Clock clock;
     private final Random random;
@@ -532,6 +537,7 @@ public final class MusicDirector implements PlaybackListener {
             return;
         }
         if (isStarkShift(trigger) && !combatOrBossActive) {
+            LOGGER.debug("Stark-transition preemption fired: {}", trigger);
             fadeOutToSilenceAndCooldown();
             beginAmbientFadeHold();
         }

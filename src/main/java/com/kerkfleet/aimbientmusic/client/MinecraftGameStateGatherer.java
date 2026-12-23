@@ -13,7 +13,7 @@ import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.client.gather.BossBarVisibility;
 import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
-import com.kerkfleet.aimbientmusic.client.gather.EntityTickTimes;
+import com.kerkfleet.aimbientmusic.client.gather.ClientCombatMemory;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
 import com.kerkfleet.aimbientmusic.client.gather.LiveCombatTargeting;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
@@ -80,6 +80,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
     // State caching
     private IGameState lastState;
     private long lastStateTimestamp;
+    private final ClientCombatMemory combatMemory = new ClientCombatMemory();
 
     /**
      * Creates a new MinecraftGameStateGatherer.
@@ -106,7 +107,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
 
             // Create implementation of IGameState with raw game data
             IGameState state = new MinecraftGameState(
-                    minecraft, player, level, System.currentTimeMillis(), configManager);
+                    minecraft, player, level, System.currentTimeMillis(), configManager, combatMemory);
 
             // Update cache
             lastState = state;
@@ -144,6 +145,13 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
     public void invalidateCache() {
         lastState = null;
         lastStateTimestamp = 0;
+    }
+
+    /**
+     * Clears latched client combat samples after logout or world leave.
+     */
+    public void resetCombatMemory() {
+        combatMemory.reset();
     }
 
     @Override
@@ -247,8 +255,9 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final int stateHash;
 
         public MinecraftGameState(Minecraft minecraft, LocalPlayer player, Level level, long timestamp,
-                IConfigurationManager configManager) {
+                IConfigurationManager configManager, ClientCombatMemory combatMemory) {
             this.timestamp = timestamp;
+            ClientCombatMemory memory = combatMemory == null ? new ClientCombatMemory() : combatMemory;
 
             BlockPos playerPos = player.blockPosition();
 
@@ -285,8 +294,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             // === PLAYER DATA ===
             this.health = player.getHealth();
             this.maxHealth = player.getMaxHealth();
-            this.timeSinceLastDamage = calculateTimeSinceLastDamage(player);
-            this.timeSinceLastAttack = calculateTimeSinceLastAttack(player);
+            observePlayerCombat(memory, player, timestamp);
             this.isSneaking = player.isCrouching();
             this.isSprinting = player.isSprinting();
             this.isSwimming = player.isSwimming();
@@ -307,13 +315,15 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.armorItems = getArmorItemIds(player);
 
             // === MOB DATA ===
-            var mobData = calculateMobData(player, level, configManager);
+            var mobData = calculateMobData(player, level, configManager, memory, timestamp);
             this.nearbyHostileMobCount = mobData.hostileCount;
             this.nearbyPassiveMobCount = mobData.passiveCount;
             this.mobsTargetingPlayer = mobData.targetingCount;
             this.nearbyBossEntities = mobData.bossEntities;
             this.bossBarVisible = BossBarVisibility.isVisible(minecraft);
             this.distanceToNearestHostile = mobData.nearestHostileDistance;
+            this.timeSinceLastDamage = memory.millisSinceDamageTaken(timestamp);
+            this.timeSinceLastAttack = memory.millisSinceDamageDealt(timestamp);
 
             // === STRUCTURE DATA ===
             var structureData = calculateStructureData(minecraft, player, level);
@@ -402,20 +412,21 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             }
         }
 
-        private long calculateTimeSinceLastDamage(LocalPlayer player) {
+        private static void observePlayerCombat(
+                ClientCombatMemory memory, LocalPlayer player, long timestamp) {
             try {
-                // Hurt timestamps are entity tick counts, not wall-clock millis.
-                return EntityTickTimes.millisSince(player.getLastHurtByMobTimestamp(), player.tickCount);
-            } catch (Exception e) {
-                return -1;
-            }
-        }
-
-        private long calculateTimeSinceLastAttack(LocalPlayer player) {
-            try {
-                return EntityTickTimes.millisSince(player.getLastHurtMobTimestamp(), player.tickCount);
-            } catch (Exception e) {
-                return -1;
+                // LocalPlayer.hurt is a no-op on the client, so tick timestamps stay unset.
+                // Health drops and getLastDamageSource are the client-visible hit signals.
+                boolean recentDamageSource = player.getLastDamageSource() != null;
+                memory.observePlayer(
+                        timestamp,
+                        player.getHealth(),
+                        recentDamageSource,
+                        player.getLastHurtByMobTimestamp(),
+                        player.getLastHurtMobTimestamp(),
+                        player.tickCount);
+            } catch (RuntimeException e) {
+                LOGGER.debug("Error observing client combat damage: {}", e.getMessage());
             }
         }
 
@@ -453,7 +464,12 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             }
         }
 
-        private MobData calculateMobData(LocalPlayer player, Level level, IConfigurationManager configManager) {
+        private MobData calculateMobData(
+                LocalPlayer player,
+                Level level,
+                IConfigurationManager configManager,
+                ClientCombatMemory memory,
+                long timestamp) {
             try {
                 // Get configurable boss detection radius
                 double bossDetectionRadius = configManager.getConfig(
@@ -470,21 +486,30 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 int passiveCount = 0;
                 List<BossSample> bossSamples = new ArrayList<>();
                 List<HostileProximity.Sample> hostileSamples = new ArrayList<>();
+                var seenHostileIds = ClientCombatMemory.newSeenIds();
 
                 for (Entity entity : nearbyEntities) {
-                    double distance = entity.distanceTo(player);
-                    String entityTypeId = entityTypeId(entity);
-                    if (BossPresence.nearbyBossEntity(entityTypeId, distance, bossDetectionRadius)) {
-                        bossSamples.add(new BossSample(entityTypeId, distance));
-                    }
-                    if (entity instanceof Mob mob) {
-                        boolean hostile = mob instanceof Enemy;
-                        hostileSamples.add(new HostileProximity.Sample(hostile, distance));
-                        if (!hostile) {
-                            passiveCount++;
+                    try {
+                        double distance = entity.distanceTo(player);
+                        String entityTypeId = entityTypeId(entity);
+                        if (BossPresence.nearbyBossEntity(entityTypeId, distance, bossDetectionRadius)) {
+                            bossSamples.add(new BossSample(entityTypeId, distance));
                         }
+                        if (entity instanceof Mob mob) {
+                            boolean hostile = mob instanceof Enemy;
+                            hostileSamples.add(new HostileProximity.Sample(hostile, distance));
+                            if (hostile) {
+                                memory.observeHostile(
+                                        timestamp, mob.getId(), mob.getHealth(), seenHostileIds);
+                            } else {
+                                passiveCount++;
+                            }
+                        }
+                    } catch (RuntimeException e) {
+                        LOGGER.debug("Error sampling nearby entity: {}", e.getMessage());
                     }
                 }
+                memory.retainHostiles(seenHostileIds);
 
                 HostileProximity.Result proximity = HostileProximity.measure(hostileSamples);
                 double nearestHostileDistance = Double.isInfinite(proximity.nearestDistance())
@@ -496,7 +521,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 return new MobData(proximity.count(), passiveCount, targetingCount,
                         nearestBossIds(bossSamples), nearestHostileDistance);
 
-            } catch (Exception e) {
+            } catch (RuntimeException e) {
                 LOGGER.debug("Error calculating mob data: {}", e.getMessage());
                 return new MobData(0, 0, 0, List.of(), -1);
             }
