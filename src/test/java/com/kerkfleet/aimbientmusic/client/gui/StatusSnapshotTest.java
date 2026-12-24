@@ -128,4 +128,41 @@ class StatusSnapshotTest {
         assertEquals(5, snapshot.messageKeys().size());
         assertTrue(snapshot.messageKeys().size() <= StatusScreenLayout.MAX_STATUS_MESSAGES);
     }
+
+    @Test
+    @DisplayName("Hosted rate limit adds one status line and keeps the existing four")
+    void hostedRateLimitAddsStatusLine() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
+        when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
+
+        StatusSnapshot snapshot = StatusSnapshot.read(
+                config, true, false, false, "Mode: Hosted (Library Pass)", true,
+                false, false, true, false);
+
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.hostedRateLimited"));
+        assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.hostedSpendCap"));
+        assertEquals(5, snapshot.messageKeys().size());
+        assertTrue(snapshot.messageKeys().size() <= StatusScreenLayout.MAX_STATUS_MESSAGES);
+        assertTrue(StatusScreenLayout.doneBottom(snapshot.messageKeys().size())
+                <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);
+    }
+
+    @Test
+    @DisplayName("Hosted spend cap adds one status line and keeps the existing four")
+    void hostedSpendCapAddsStatusLine() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
+        when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
+
+        StatusSnapshot snapshot = StatusSnapshot.read(
+                config, true, false, false, "Mode: Hosted (Library Pass)", true,
+                false, false, false, true);
+
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.hostedSpendCap"));
+        assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.hostedRateLimited"));
+        assertEquals(5, snapshot.messageKeys().size());
+        assertTrue(StatusScreenLayout.doneBottom(snapshot.messageKeys().size())
+                <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);
+    }
 }

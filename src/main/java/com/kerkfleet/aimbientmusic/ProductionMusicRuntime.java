@@ -414,6 +414,33 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                 && stabilityGeneration.paused();
     }
 
+    /**
+     * Whether Hosted generation is currently inside a {@code 429 Retry-After}
+     * window. BYOK and local-only modes stay false. The client notice reads
+     * this flag.
+     *
+     * @return true when Hosted generate is rate limited
+     */
+    boolean hostedRateLimited() {
+        return connection != null
+                && connection.mode() == ConnectionMode.HOSTED
+                && hostedGeneration != null
+                && hostedGeneration.rateLimited();
+    }
+
+    /**
+     * Whether Hosted generation is currently refused by the monthly spend cap.
+     * BYOK and local-only modes stay false. The client notice reads this flag.
+     *
+     * @return true when Hosted generate returned {@code 402 spend_cap_reached}
+     */
+    boolean hostedSpendCapReached() {
+        return connection != null
+                && connection.mode() == ConnectionMode.HOSTED
+                && hostedGeneration != null
+                && hostedGeneration.spendCapReached();
+    }
+
     private void releaseRefusedByokGenerations() {
         if (connection.mode() != ConnectionMode.BYOK_STABILITY
                 || byokHourlyCap == null

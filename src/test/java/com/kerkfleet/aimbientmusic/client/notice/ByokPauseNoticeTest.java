@@ -139,6 +139,7 @@ class ByokPauseNoticeTest {
         assertTrue(chat.contains("@OnlyIn(Dist.CLIENT)"));
         assertTrue(chat.contains("displayClientMessage"));
         assertTrue(events.contains("ByokPauseNotice"));
+        assertTrue(events.contains("HostedLimitNotice"));
         assertTrue(events.contains("ClientChatNoticeSink"));
         assertTrue(lang.contains("\"aimbientmusic.notice.byokHourlyCap\""));
         assertTrue(lang.contains("\"aimbientmusic.notice.byokPaused\""));

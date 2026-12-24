@@ -57,6 +57,7 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
     private final Map<String, CompletableFuture<?>> inFlight = new ConcurrentHashMap<>();
 
     private volatile long retryAfterUntilNanos;
+    private volatile boolean spendCapTripped;
     private volatile boolean closed;
     private volatile Consumer<String> finishedListener = requestId -> {
     };
@@ -144,6 +145,33 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
      */
     public String statusLine() {
         return accounts.snapshot().statusLine();
+    }
+
+    /**
+     * True while a generate {@code 429} {@code Retry-After} window is active.
+     *
+     * @return whether hosted generation is currently rate limited
+     */
+    public boolean rateLimited() {
+        long until = retryAfterUntilNanos;
+        return until > 0L && nanoTime.getAsLong() < until;
+    }
+
+    /**
+     * True after a generate {@code 402 spend_cap_reached} until a later status
+     * refresh allows generation again.
+     *
+     * @return whether the hosted monthly spend cap is currently reached
+     */
+    public boolean spendCapReached() {
+        if (!spendCapTripped) {
+            return false;
+        }
+        if (!EffectiveGenerationClamp.mustClamp(accounts.snapshot())) {
+            spendCapTripped = false;
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -412,6 +440,9 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
         }
         if (status == 402) {
             String line = "spend_cap_reached".equals(code) ? "spend cap reached" : "insufficient credits";
+            if ("spend_cap_reached".equals(code)) {
+                spendCapTripped = true;
+            }
             accounts.markPaymentRequired(line);
             accounts.refreshAfterPaymentRequired();
             return;

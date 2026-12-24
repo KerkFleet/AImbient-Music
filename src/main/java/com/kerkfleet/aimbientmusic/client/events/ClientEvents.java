@@ -12,6 +12,7 @@ import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
 import com.kerkfleet.aimbientmusic.client.notice.ByokPauseNotice;
 import com.kerkfleet.aimbientmusic.client.notice.ClientChatNoticeSink;
+import com.kerkfleet.aimbientmusic.client.notice.HostedLimitNotice;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
 import com.kerkfleet.aimbientmusic.client.trigger.ClientContextAdapter;
 import com.kerkfleet.aimbientmusic.client.trigger.MinecraftClientContextSource;
@@ -50,7 +51,8 @@ public class ClientEvents {
     private static ClientContextAdapter contextAdapter;
     private static MinecraftGameStateGatherer gatherer;
     private static final ByokPauseNotice BYOK_PAUSE_NOTICE = new ByokPauseNotice();
-    private static final ClientChatNoticeSink BYOK_PAUSE_CHAT = new ClientChatNoticeSink();
+    private static final HostedLimitNotice HOSTED_LIMIT_NOTICE = new HostedLimitNotice();
+    private static final ClientChatNoticeSink CLIENT_CHAT = new ClientChatNoticeSink();
 
     private ClientEvents() {
     }
@@ -85,6 +87,7 @@ public class ClientEvents {
                     && systemManager.hasPlayableMusic();
             if (playerPresent && levelPresent) {
                 observeByokPauseNotice(systemManager);
+                observeHostedLimitNotice(systemManager);
             }
             ClientMusicShell.get().acceptClientTick(
                     playerPresent,
@@ -281,6 +284,7 @@ public class ClientEvents {
             gatherer.resetCombatMemory();
         }
         BYOK_PAUSE_NOTICE.reset();
+        HOSTED_LIMIT_NOTICE.reset();
     }
 
     private static void observeByokPauseNotice(MusicSystemManager systemManager) {
@@ -290,7 +294,17 @@ public class ClientEvents {
         BYOK_PAUSE_NOTICE.observe(
                 systemManager.byokGenerationCapped(),
                 systemManager.byokGenerationPaused(),
-                BYOK_PAUSE_CHAT);
+                CLIENT_CHAT);
+    }
+
+    private static void observeHostedLimitNotice(MusicSystemManager systemManager) {
+        if (systemManager == null || !systemManager.isInitialized()) {
+            return;
+        }
+        HOSTED_LIMIT_NOTICE.observe(
+                systemManager.hostedRateLimited(),
+                systemManager.hostedSpendCapReached(),
+                CLIENT_CHAT);
     }
 
     private static boolean readMusicMuted() {
