@@ -38,13 +38,16 @@ import com.kerkfleet.aimbientmusic.domain.AsciiText;
 /**
  * Pure-Java HTTP transport for catalog, account, download, and generation calls.
  *
- * Work runs on {@link RemoteExecutor}. Redirects are not followed. Response
- * bodies are capped, gzip is decoded, and downloads land through a {@code .part}
+ * Work runs on {@link RemoteExecutor}. HTTP 302 redirects are followed only
+ * when the {@code Location} target is on the host allowlist. Response bodies
+ * are capped, gzip is decoded, and downloads land through a {@code .part}
  * file. Secrets are redacted from logs and exception messages.
  */
 public final class RemoteHttpTransport implements AutoCloseable {
 
     private static final Logger LOGGER = LogManager.getLogger(RemoteHttpTransport.class);
+
+    static final int MAX_REDIRECTS = 5;
 
     private final RemoteExecutor remoteExecutor;
     private final HttpClient client;
@@ -108,7 +111,7 @@ public final class RemoteHttpTransport implements AutoCloseable {
             }
         });
         try {
-            remoteExecutor.execute(() -> startSend(request, result, httpFuture));
+            remoteExecutor.execute(() -> startSend(request, result, httpFuture, 0));
         } catch (RuntimeException ex) {
             result.completeExceptionally(failure("Remote request was not sent", ex));
         }
@@ -118,11 +121,16 @@ public final class RemoteHttpTransport implements AutoCloseable {
     private void startSend(
             RemoteRequest request,
             CompletableFuture<RemoteResponse> result,
-            AtomicReference<CompletableFuture<HttpResponse<byte[]>>> httpFuture) {
+            AtomicReference<CompletableFuture<HttpResponse<byte[]>>> httpFuture,
+            int hops) {
         if (result.isDone() || closed) {
             if (!result.isDone()) {
                 result.completeExceptionally(new CancellationException("Remote session ended"));
             }
+            return;
+        }
+        if (!ConnectionUrls.isAllowed(request.uri())) {
+            result.completeExceptionally(failure("Remote URL is not allowed"));
             return;
         }
         HttpRequest httpRequest;
@@ -146,7 +154,77 @@ public final class RemoteHttpTransport implements AutoCloseable {
             started.cancel(true);
             return;
         }
-        started.whenComplete((response, error) -> finishSend(request, result, response, error));
+        started.whenComplete((response, error) -> finishOrRedirect(
+                request, result, httpFuture, hops, response, error));
+    }
+
+    private void finishOrRedirect(
+            RemoteRequest request,
+            CompletableFuture<RemoteResponse> result,
+            AtomicReference<CompletableFuture<HttpResponse<byte[]>>> httpFuture,
+            int hops,
+            HttpResponse<byte[]> response,
+            Throwable error) {
+        if (result.isDone()) {
+            return;
+        }
+        if (error == null
+                && response != null
+                && response.statusCode() == 302
+                && "GET".equals(request.method())) {
+            followRedirect(request, result, httpFuture, hops, response);
+            return;
+        }
+        finishSend(request, result, response, error);
+    }
+
+    private void followRedirect(
+            RemoteRequest request,
+            CompletableFuture<RemoteResponse> result,
+            AtomicReference<CompletableFuture<HttpResponse<byte[]>>> httpFuture,
+            int hops,
+            HttpResponse<byte[]> response) {
+        if (hops >= MAX_REDIRECTS) {
+            result.completeExceptionally(failure("Remote redirect limit exceeded"));
+            return;
+        }
+        URI next = redirectTarget(request.uri(), response);
+        if (next == null || !ConnectionUrls.isAllowed(next)) {
+            result.completeExceptionally(failure("Remote redirect target is not allowed"));
+            return;
+        }
+        RemoteRequest redirected = request.withUri(next);
+        if (!sameHost(request.uri(), next)) {
+            redirected = redirected.withBearerToken(null);
+        }
+        RemoteRequest nextRequest = redirected;
+        try {
+            remoteExecutor.execute(() -> startSend(nextRequest, result, httpFuture, hops + 1));
+        } catch (RuntimeException ex) {
+            result.completeExceptionally(failure("Remote redirect was not sent", ex));
+        }
+    }
+
+    static URI redirectTarget(URI current, HttpResponse<?> response) {
+        if (current == null || response == null) {
+            return null;
+        }
+        String location = response.headers().firstValue("Location").orElse(null);
+        if (location == null || location.isBlank()) {
+            return null;
+        }
+        try {
+            return current.resolve(location.trim());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static boolean sameHost(URI left, URI right) {
+        if (left == null || right == null || left.getHost() == null || right.getHost() == null) {
+            return false;
+        }
+        return AsciiText.equalsIgnoreCase(left.getHost(), right.getHost());
     }
 
     /**

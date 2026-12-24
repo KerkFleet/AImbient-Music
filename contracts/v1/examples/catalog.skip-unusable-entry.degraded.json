@@ -5,7 +5,7 @@
   "tracks": [
     {
       "tier": "free_pack",
-      "url": "https://cdn.example.invalid/free-pack/missing-id.ogg",
+      "url": "https://cdn.aimbientmusic.com/free-pack/missing-id.ogg",
       "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "duration_sec": 50.0,
       "length_bucket": "SHORT",
@@ -51,7 +51,7 @@
     {
       "track_id": "free-0003",
       "tier": "free_pack",
-      "url": "https://cdn.example.invalid/free-pack/free-0003.ogg",
+      "url": "https://cdn.aimbientmusic.com/free-pack/free-0003.ogg",
       "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
       "duration_sec": 55.0,
       "length_bucket": "SHORT",

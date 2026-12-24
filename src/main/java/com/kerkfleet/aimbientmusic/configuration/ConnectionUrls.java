@@ -6,7 +6,8 @@ import java.util.Optional;
 import com.kerkfleet.aimbientmusic.domain.AsciiText;
 
 /**
- * Accepts {@code https} URLs, plus {@code http} only for loopback test hosts.
+ * Accepts {@code https} URLs on the hardcoded production allowlist, plus
+ * loopback {@code http} or {@code https} only when unit tests enable it.
  */
 public final class ConnectionUrls {
 
@@ -36,7 +37,8 @@ public final class ConnectionUrls {
     }
 
     /**
-     * True when the URI is https, or http to localhost / 127.0.0.1.
+     * True when the URI is https on an allowlisted production host, or a
+     * loopback URL while unit tests allow loopback.
      *
      * @param uri candidate URI
      * @return whether remote calls may use this URI
@@ -45,14 +47,17 @@ public final class ConnectionUrls {
         if (uri == null || uri.getScheme() == null || uri.getHost() == null || uri.getHost().isBlank()) {
             return false;
         }
-        String scheme = AsciiText.lower(uri.getScheme());
-        if ("https".equals(scheme)) {
-            return true;
-        }
-        if (!"http".equals(scheme)) {
+        if (uri.getRawUserInfo() != null) {
             return false;
         }
-        String host = AsciiText.lower(uri.getHost());
-        return "127.0.0.1".equals(host) || "localhost".equals(host);
+        String host = uri.getHost();
+        if (!HostAllowlist.isAllowedHost(host)) {
+            return false;
+        }
+        String scheme = AsciiText.lower(uri.getScheme());
+        if (HostAllowlist.isProductionHost(host)) {
+            return "https".equals(scheme);
+        }
+        return "https".equals(scheme) || "http".equals(scheme);
     }
 }

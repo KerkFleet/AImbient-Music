@@ -59,11 +59,11 @@ class HostedAccountStatusContractTest {
             server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(catalogUrl));
             server.json("/library-pass.json", 200, HostedTestSupport.fixture(
                     "contracts/v1/examples/catalog.library-pass.valid.json")
-                    .replace("https://cdn.example.invalid/library-pass/pass-0001.ogg",
+                    .replace("https://cdn.aimbientmusic.com/library-pass/pass-0001.ogg",
                             server.url("/pass-0001.ogg")));
             server.json("/free-pack.json", 200, HostedTestSupport.fixture(
                     "contracts/v1/examples/catalog.free-pack.valid.json")
-                    .replace("https://cdn.example.invalid/free-pack/free-0001.ogg",
+                    .replace("https://cdn.aimbientmusic.com/free-pack/free-0001.ogg",
                             server.url("/free-0001.ogg")));
             RemoteHttpTransport transport = new RemoteHttpTransport();
             FakeHostedClock clock = new FakeHostedClock(1_700_000_000_000L);
@@ -127,7 +127,7 @@ class HostedAccountStatusContractTest {
         try (HostedHttpFixture server = HostedHttpFixture.start()) {
             server.json("/v1/account/status", 200, HostedTestSupport.fixture(
                     "contracts/v1/examples/account-status.unknown-fields.valid.json")
-                    .replace("https://api.example.invalid/v1/catalog", server.url("/library-pass.json")));
+                    .replace("https://api.aimbientmusic.com/v1/catalog", server.url("/library-pass.json")));
             RemoteHttpTransport transport = new RemoteHttpTransport();
             FakeHostedClock clock = new FakeHostedClock(1_700_000_000_000L);
             HostedAccountStatusClient client = new HostedAccountStatusClient(
@@ -151,7 +151,7 @@ class HostedAccountStatusContractTest {
             server.json("/v1/account/status", 200, HostedTestSupport.freeStatus());
             server.json("/free-pack.json", 200, HostedTestSupport.fixture(
                     "contracts/v1/examples/catalog.free-pack.valid.json")
-                    .replace("https://cdn.example.invalid/free-pack/free-0001.ogg",
+                    .replace("https://cdn.aimbientmusic.com/free-pack/free-0001.ogg",
                             server.url("/free-0001.ogg")));
             RemoteHttpTransport transport = new RemoteHttpTransport();
             FakeHostedClock clock = new FakeHostedClock(1_700_000_000_000L);
@@ -187,7 +187,7 @@ class HostedAccountStatusContractTest {
             server.json("/expired.json", 403, "{\"error\":\"expired\"}");
             server.json("/free-pack.json", 200, HostedTestSupport.fixture(
                     "contracts/v1/examples/catalog.free-pack.valid.json")
-                    .replace("https://cdn.example.invalid/free-pack/free-0001.ogg",
+                    .replace("https://cdn.aimbientmusic.com/free-pack/free-0001.ogg",
                             server.url("/free-0001.ogg")));
             RemoteHttpTransport transport = new RemoteHttpTransport();
             FakeHostedClock clock = new FakeHostedClock(1_700_000_000_000L);

@@ -83,6 +83,22 @@ final class LocalHttpFixture implements AutoCloseable {
         slow(path, 60_000L, new byte[] {1});
     }
 
+    /**
+     * Responds with HTTP 302 and the given {@code Location} header.
+     *
+     * @param path     request path
+     * @param location redirect target
+     */
+    void redirect(String path, String location) {
+        server.createContext(path, exchange -> {
+            requests.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().add("Location", location);
+            exchange.sendResponseHeaders(302, -1);
+            exchange.getResponseBody().close();
+        });
+    }
+
     void recordAuth(String path, byte[] body, java.util.concurrent.atomic.AtomicReference<String> authorization) {
         server.createContext(path, exchange -> {
             authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));

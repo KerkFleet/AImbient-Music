@@ -179,7 +179,17 @@ public final class RemoteRequest {
      * @return copy
      */
     public RemoteRequest withBearerToken(String token) {
-        return copy(token, ifNoneMatch, timeout);
+        return copy(uri, token, ifNoneMatch, timeout);
+    }
+
+    /**
+     * Copy that targets {@code next} instead of the original URI.
+     *
+     * @param next redirect or replacement URI
+     * @return copy
+     */
+    public RemoteRequest withUri(URI next) {
+        return copy(Objects.requireNonNull(next, "next cannot be null"), bearerToken, ifNoneMatch, timeout);
     }
 
     /**
@@ -191,7 +201,7 @@ public final class RemoteRequest {
      */
     public RemoteRequest withTimeout(Duration timeout) {
         Duration value = timeout == null || timeout.isZero() || timeout.isNegative() ? null : timeout;
-        return copy(bearerToken, ifNoneMatch, value);
+        return copy(uri, bearerToken, ifNoneMatch, value);
     }
 
     /**
@@ -202,7 +212,7 @@ public final class RemoteRequest {
      */
     public RemoteRequest withIfNoneMatch(String etag) {
         String value = etag == null || etag.isBlank() ? null : etag;
-        return copy(bearerToken, value, timeout);
+        return copy(uri, bearerToken, value, timeout);
     }
 
     public URI uri() {
@@ -283,9 +293,9 @@ public final class RemoteRequest {
         return method + " " + uri;
     }
 
-    private RemoteRequest copy(String token, String etag, Duration timeoutOverride) {
+    private RemoteRequest copy(URI target, String token, String etag, Duration timeoutOverride) {
         return new RemoteRequest(
-                uri,
+                target,
                 method,
                 jsonBody,
                 rawBody,

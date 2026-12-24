@@ -3,6 +3,6 @@
   "tier": "LIBRARY_PASS",
   "generation_allowed": true,
   "credits_remaining": 42,
-  "catalog_url": "https://api.example.invalid/v1/catalog",
+  "catalog_url": "https://api.aimbientmusic.com/v1/catalog",
   "display_name": "ignored"
 }

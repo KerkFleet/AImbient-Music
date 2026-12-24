@@ -127,10 +127,10 @@ music_system:
 connection:
   # hosted, byok_stability, local_only
   mode: hosted
-  # Hosted API base URL. Configurable for tests and future use.
-  server_url: ""
+  # Hosted API base URL. Production uses this hardcoded default.
+  server_url: "https://api.aimbientmusic.com"
   # Public static Free Music Pack catalog.
-  free_pack_catalog_url: ""
+  free_pack_catalog_url: "https://cdn.aimbientmusic.com/free-pack/catalog.json"
   # Persistent on-disk cache cap for Free Music Pack tracks (MB); LRU eviction.
   free_pack_cache_mb: 250
   # Session-only cache cap for paid Library Pass tracks (MB).

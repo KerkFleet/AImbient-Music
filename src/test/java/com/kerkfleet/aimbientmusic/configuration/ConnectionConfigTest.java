@@ -56,9 +56,13 @@ class ConnectionConfigTest {
         assertEquals(ConnectionMode.HOSTED, connection.mode());
         assertEquals(250, connection.freePackCacheMb());
         assertEquals(200, connection.sessionCacheMb());
-        assertTrue(connection.serverUrl().isEmpty());
-        assertTrue(connection.freePackCatalogUrl().isEmpty());
+        assertEquals("https://api.aimbientmusic.com", connection.serverUrl().orElseThrow().toString());
+        assertEquals("https://cdn.aimbientmusic.com/free-pack/catalog.json",
+                connection.freePackCatalogUrl().orElseThrow().toString());
         assertEquals("https://api.openai.com/v1/chat/completions", connection.llmBaseUrl().toString());
+        assertEquals(HostAllowlist.DEFAULT_SERVER_URL, ConnectionConfig.DEFAULT_SERVER_URL);
+        assertEquals(HostAllowlist.DEFAULT_FREE_PACK_CATALOG_URL, ConnectionConfig.DEFAULT_FREE_PACK_CATALOG_URL);
+        assertTrue(defaultsFileContainsProductionHosts());
         assertEquals("gpt-6-luna", connection.llmModel());
         assertEquals("hosted", configManager.getConfig(MusicConfigDefaults.Connection.MODE));
         assertEquals(250, configManager.getConfig(MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB));
@@ -254,8 +258,8 @@ class ConnectionConfigTest {
     }
 
     @Test
-    @DisplayName("Non-https non-localhost URLs are rejected and treated as offline")
-    void rejectsNonHttpsNonLocalhostUrls() throws IOException {
+    @DisplayName("Non-allowlisted YAML URLs fall back to hardcoded production defaults")
+    void rejectsNonAllowlistedYamlUrls() throws IOException {
         Files.writeString(configFile, """
                 connection:
                   mode: hosted
@@ -265,37 +269,72 @@ class ConnectionConfigTest {
         configManager = newManager();
         try (LogCapture logs = LogCapture.attach(ConnectionConfig.class)) {
             ConnectionConfig connection = ConnectionConfig.load(configManager);
-            assertTrue(connection.serverUrl().isEmpty());
-            assertTrue(connection.freePackCatalogUrl().isEmpty());
-            assertTrue(connection.treatedAsOffline());
+            assertEquals("https://api.aimbientmusic.com", connection.serverUrl().orElseThrow().toString());
+            assertEquals("https://cdn.aimbientmusic.com/free-pack/catalog.json",
+                    connection.freePackCatalogUrl().orElseThrow().toString());
+            assertFalse(connection.treatedAsOffline());
             assertTrue(logs.joined().contains("Rejected connection.server_url"));
             assertTrue(logs.joined().contains("Rejected connection.free_pack_catalog_url"));
         }
     }
 
     @Test
-    @DisplayName("https URLs and localhost http URLs are accepted")
-    void acceptsHttpsAndLocalhostHttp() throws IOException {
+    @DisplayName("YAML endpoint overrides are ignored except loopback URLs in tests")
+    void yamlEndpointOverridesAreIgnoredExceptLoopback() throws IOException {
         Files.writeString(configFile, """
                 connection:
                   mode: hosted
-                  server_url: "https://api.example.invalid"
+                  server_url: "https://api.openai.com"
                   free_pack_catalog_url: "http://127.0.0.1:8080/catalog.json"
+                  llm_base_url: "https://api.stability.ai/v1/chat/completions"
                 """);
         configManager = newManager();
         ConnectionConfig connection = ConnectionConfig.load(configManager);
-        assertEquals("https://api.example.invalid", connection.serverUrl().orElseThrow().toString());
+        assertEquals("https://api.aimbientmusic.com", connection.serverUrl().orElseThrow().toString());
         assertEquals("http://127.0.0.1:8080/catalog.json",
                 connection.freePackCatalogUrl().orElseThrow().toString());
+        assertEquals("https://api.openai.com/v1/chat/completions", connection.llmBaseUrl().toString());
         assertFalse(connection.treatedAsOffline());
 
         assertTrue(ConnectionUrls.parse("http://localhost:9/catalog.json").isPresent());
-        assertTrue(ConnectionUrls.parse("https://cdn.example.invalid/pack.json").isPresent());
+        assertTrue(ConnectionUrls.parse("https://cdn.aimbientmusic.com/pack.json").isPresent());
+        assertTrue(ConnectionUrls.parse("https://evil.example/pack.json").isEmpty());
         assertTrue(ConnectionUrls.parse("http://example.invalid").isEmpty());
+    }
+
+    @Test
+    @DisplayName("Hardcoded Java defaults supply production hosts when YAML endpoints are blank")
+    void blankYamlEndpointsUseHardcodedJavaDefaults() throws IOException {
+        Files.writeString(configFile, """
+                connection:
+                  mode: hosted
+                  server_url: ""
+                  free_pack_catalog_url: ""
+                  llm_base_url: ""
+                """);
+        configManager = newManager();
+        ConnectionConfig connection = ConnectionConfig.load(configManager);
+        assertEquals(HostAllowlist.DEFAULT_SERVER_URL, connection.serverUrl().orElseThrow());
+        assertEquals(HostAllowlist.DEFAULT_FREE_PACK_CATALOG_URL, connection.freePackCatalogUrl().orElseThrow());
+        assertEquals(HostAllowlist.DEFAULT_LLM_BASE_URL, connection.llmBaseUrl());
+        assertEquals(HostAllowlist.DEFAULT_STABILITY_ORIGIN, StabilityUris.PRODUCTION_ORIGIN);
+        String source = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/configuration/HostAllowlist.java"));
+        assertTrue(source.contains("api.aimbientmusic.com"));
+        assertTrue(source.contains("cdn.aimbientmusic.com"));
+        assertTrue(source.contains("api.stability.ai"));
+        assertTrue(source.contains("api.openai.com"));
     }
 
     private YamlConfigurationManager newManager() {
         return new YamlConfigurationManager(configFile, defaultsFile, mock(IMusicEventBus.class));
+    }
+
+    private boolean defaultsFileContainsProductionHosts() throws IOException {
+        String defaults = Files.readString(defaultsFile);
+        return defaults.contains("https://api.aimbientmusic.com")
+                && defaults.contains("https://cdn.aimbientmusic.com/free-pack/catalog.json")
+                && defaults.contains("https://api.openai.com/v1/chat/completions");
     }
 
     private static void copyBundledDefaults(Path destination) throws IOException {

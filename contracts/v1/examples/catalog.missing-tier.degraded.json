@@ -5,7 +5,7 @@
   "tracks": [
     {
       "track_id": "free-0002",
-      "url": "https://cdn.example.invalid/free-pack/free-0002.ogg",
+      "url": "https://cdn.aimbientmusic.com/free-pack/free-0002.ogg",
       "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
       "duration_sec": 100.0,
       "length_bucket": "MEDIUM",
