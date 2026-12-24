@@ -234,6 +234,7 @@ class TransientDownloadRetryRegressionTest {
                 "src/main/java/com/kerkfleet/aimbientmusic/ProductionMusicRuntime.java"));
         assertTrue(source.contains("connection.freePackCacheMb()"));
         assertTrue(source.contains("connection.sessionCacheMb()"));
+        assertTrue(source.contains("credentials.hostedAccountToken()"));
         assertTrue(source.contains("System::nanoTime"));
         assertFalse(source.contains(
                 "connection.freePackCacheMb(),\n                clock,\n                nanoTime)"));

@@ -31,6 +31,7 @@ final class HostedHttpFixture implements AutoCloseable {
     final AtomicReference<String> lastAuthorization = new AtomicReference<>();
     final AtomicReference<String> lastCatalogAuthorization = new AtomicReference<>();
     final AtomicReference<String> lastGenerateAuthorization = new AtomicReference<>();
+    final AtomicReference<String> lastDownloadAuthorization = new AtomicReference<>();
     final AtomicReference<String> lastGenerateBody = new AtomicReference<>();
 
     private HostedHttpFixture(HttpServer server, ExecutorService executor) {
@@ -84,6 +85,7 @@ final class HostedHttpFixture implements AutoCloseable {
             lastGenerateBody.set(new String(requestBody, StandardCharsets.UTF_8));
         } else if (path.endsWith(".ogg")) {
             downloadRequests.incrementAndGet();
+            lastDownloadAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
         } else {
             catalogRequests.incrementAndGet();
             lastCatalogAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));

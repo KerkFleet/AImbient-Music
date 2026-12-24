@@ -2,6 +2,7 @@ package com.kerkfleet.aimbientmusic.remote.hosted;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -79,6 +80,29 @@ class HostedGenerateContractTest {
                 assertFalse(actual.containsKey("prompt"));
                 assertFalse(AsciiText.lower(body).contains("prompt"));
                 assertEquals("Bearer " + HostedTestSupport.TOKEN, server.lastGenerateAuthorization.get());
+                assertNull(server.lastDownloadAuthorization.get());
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Pre-signed generate download sends no Authorization header")
+    void generateDownloadSendsNoAuthorization() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            byte[] ogg = HostedTestSupport.oggBytes();
+            String sha = HostedTestSupport.sha256Hex(ogg);
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
+            server.json("/v1/generate", 200, HostedTestSupport.generateSuccessJson(server.url("/gen-abc123.ogg"), sha));
+            server.bytes("/gen-abc123.ogg", 200, ogg);
+            Harness harness = open(server);
+            try {
+                harness.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-cdn");
+                HostedTestSupport.await(harness.port, "req-cdn");
+                assertEquals("Bearer " + HostedTestSupport.TOKEN, server.lastGenerateAuthorization.get());
+                assertNull(server.lastDownloadAuthorization.get());
             } finally {
                 harness.close();
             }

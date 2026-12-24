@@ -2,6 +2,7 @@ package com.kerkfleet.aimbientmusic.remote;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -63,6 +64,33 @@ class RemoteRedirectAllowlistTest {
                 assertTrue(error.getCause().getMessage().contains("redirect target is not allowed"));
                 assertEquals(1, server.requests.get());
                 assertEquals(0, other.requests.get());
+            } finally {
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Cross-host 302 from the API host to the CDN strips Authorization")
+    void crossHostRedirectStripsAuthorization() throws Exception {
+        byte[] body = "ogg-bytes".getBytes(StandardCharsets.UTF_8);
+        try (LocalHttpFixture api = LocalHttpFixture.start();
+                LocalHttpFixture cdn = LocalHttpFixture.startOn("localhost")) {
+            api.redirect("/v1/audio/pass-0001", cdn.url("/pass-0001.ogg"));
+            cdn.bytes("/pass-0001.ogg", 200, body);
+            RemoteHttpTransport transport = transport();
+            try {
+                RemoteResponse response = transport.send(RemoteRequest.audio(
+                                URI.create(api.url("/v1/audio/pass-0001")), null)
+                        .withBearerToken("library-pass-test-token"))
+                        .orTimeout(5, TimeUnit.SECONDS)
+                        .join();
+                assertEquals(200, response.statusCode());
+                assertArrayEquals(body, response.body());
+                assertEquals("Bearer library-pass-test-token", api.lastAuthorization.get());
+                assertNull(cdn.lastAuthorization.get());
+                assertEquals(1, api.requests.get());
+                assertEquals(1, cdn.requests.get());
             } finally {
                 transport.close();
             }
