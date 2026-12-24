@@ -123,6 +123,10 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         return generation;
     }
 
+    HostedGenerationPort hostedGeneration() {
+        return hostedGeneration;
+    }
+
     GenerationBudgetGate budgetGate() {
         return budgetGate;
     }
