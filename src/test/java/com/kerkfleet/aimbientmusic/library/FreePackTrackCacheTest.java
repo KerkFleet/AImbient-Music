@@ -2,6 +2,7 @@ package com.kerkfleet.aimbientmusic.library;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.FileSystems;
@@ -204,6 +205,28 @@ class FreePackTrackCacheTest {
     @DisplayName("Default free-pack cache cap is 250 MB")
     void defaultCapIs250Mb() {
         assertEquals(250, FreePackTrackCache.DEFAULT_CACHE_MB);
+    }
+
+    @Test
+    @DisplayName("Free-pack CDN download sends no Authorization header")
+    void cdnDownloadSendsNoAuthorization() throws Exception {
+        byte[] audio = SyntheticOgg.bytes(112_400L, 200);
+        String sha = CacheTestSupport.sha256Hex(audio);
+        try (CacheHttpFixture server = CacheHttpFixture.start()) {
+            server.bytes("/free-0001.ogg", 200, audio);
+            CatalogTrackV1 entry = freePackEntry(server.url("/free-0001.ogg"), sha);
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            MutableCacheClock clock = new MutableCacheClock(Instant.parse("2026-12-20T00:00:00Z"));
+            FreePackTrackCache cache = new FreePackTrackCache(
+                    FreePackTrackCache.cacheDirectory(tempDir), 250, clock);
+            cache.start();
+            try {
+                CacheTestSupport.join(cache.download(entry, transport));
+                assertNull(server.lastAuthorization.get());
+            } finally {
+                transport.close();
+            }
+        }
     }
 
     private static CatalogTrackV1 freePackEntry(String url, String sha) throws Exception {

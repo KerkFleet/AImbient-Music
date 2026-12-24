@@ -9,6 +9,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPOutputStream;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -21,23 +22,30 @@ final class LocalHttpFixture implements AutoCloseable {
 
     private final HttpServer server;
     private final ExecutorService executor;
+    private final String host;
     final AtomicInteger requests = new AtomicInteger();
+    final AtomicReference<String> lastAuthorization = new AtomicReference<>();
 
-    private LocalHttpFixture(HttpServer server, ExecutorService executor) {
+    private LocalHttpFixture(HttpServer server, ExecutorService executor, String host) {
         this.server = server;
         this.executor = executor;
+        this.host = host;
     }
 
     static LocalHttpFixture start() throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+        return startOn("127.0.0.1");
+    }
+
+    static LocalHttpFixture startOn(String host) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName(host), 0), 0);
         ExecutorService executor = Executors.newCachedThreadPool();
         server.setExecutor(executor);
         server.start();
-        return new LocalHttpFixture(server, executor);
+        return new LocalHttpFixture(server, executor, host);
     }
 
     String url(String path) {
-        return "http://127.0.0.1:" + server.getAddress().getPort() + path;
+        return "http://" + host + ":" + server.getAddress().getPort() + path;
     }
 
     void json(String path, int status, byte[] body) {
@@ -92,6 +100,7 @@ final class LocalHttpFixture implements AutoCloseable {
     void redirect(String path, String location) {
         server.createContext(path, exchange -> {
             requests.incrementAndGet();
+            lastAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
             exchange.getRequestBody().readAllBytes();
             exchange.getResponseHeaders().add("Location", location);
             exchange.sendResponseHeaders(302, -1);
@@ -109,6 +118,7 @@ final class LocalHttpFixture implements AutoCloseable {
     private void respond(HttpExchange exchange, int status, String type, byte[] body, boolean gzip)
             throws IOException {
         requests.incrementAndGet();
+        lastAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
         exchange.getRequestBody().readAllBytes();
         write(exchange, status, type, body, gzip);
     }

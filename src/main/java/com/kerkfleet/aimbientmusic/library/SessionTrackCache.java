@@ -18,11 +18,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.configuration.HostAllowlist;
 import com.kerkfleet.aimbientmusic.contract.v1.CatalogTrackV1;
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.library.CachedTrackSupport.CachedTrack;
 import com.kerkfleet.aimbientmusic.remote.RemoteDownload;
@@ -51,6 +54,8 @@ public final class SessionTrackCache {
     private final Set<String> unplayable = new HashSet<>();
     private final Map<String, CompletableFuture<Optional<LibraryTrack>>> inFlight = new ConcurrentHashMap<>();
     private final CatalogDownloadRetry retry;
+    private final Supplier<String> bearerToken;
+    private final String apiHost;
 
     private boolean writable = true;
     private boolean sessionOpen;
@@ -85,7 +90,36 @@ public final class SessionTrackCache {
      * @param nanoTime       monotonic nanosecond clock for retry cooldown
      */
     public SessionTrackCache(Path cacheDirectory, int cacheMb, Clock clock, LongSupplier nanoTime) {
-        this(cacheDirectory, Math.max(1, cacheMb) * 1024L * 1024L, clock, nanoTime);
+        this(cacheDirectory, cacheMb, clock, nanoTime, () -> "", HostAllowlist.API_HOST);
+    }
+
+    /**
+     * Creates a cache that can authorize API-host Library Pass downloads.
+     *
+     * {@code Authorization} is attached only when the download URL host matches
+     * {@code apiHost}. CDN hosts never receive the token.
+     *
+     * @param cacheDirectory cache directory
+     * @param cacheMb        YAML {@code connection.session_cache_mb}
+     * @param clock          clock used for last-played timestamps
+     * @param nanoTime       monotonic nanosecond clock for retry cooldown
+     * @param bearerToken    hosted account token source, or blank
+     * @param apiHost        hosted API host that may receive the token
+     */
+    public SessionTrackCache(
+            Path cacheDirectory,
+            int cacheMb,
+            Clock clock,
+            LongSupplier nanoTime,
+            Supplier<String> bearerToken,
+            String apiHost) {
+        this(
+                cacheDirectory,
+                Math.max(1, cacheMb) * 1024L * 1024L,
+                clock,
+                nanoTime,
+                bearerToken,
+                apiHost);
     }
 
     SessionTrackCache(Path cacheDirectory, long maxCacheBytes, Clock clock) {
@@ -93,12 +127,26 @@ public final class SessionTrackCache {
     }
 
     SessionTrackCache(Path cacheDirectory, long maxCacheBytes, Clock clock, LongSupplier nanoTime) {
+        this(cacheDirectory, maxCacheBytes, clock, nanoTime, () -> "", HostAllowlist.API_HOST);
+    }
+
+    SessionTrackCache(
+            Path cacheDirectory,
+            long maxCacheBytes,
+            Clock clock,
+            LongSupplier nanoTime,
+            Supplier<String> bearerToken,
+            String apiHost) {
         this.cacheDirectory = Objects.requireNonNull(cacheDirectory, "cacheDirectory")
                 .toAbsolutePath()
                 .normalize();
         this.clock = Objects.requireNonNull(clock, "clock");
         this.maxCacheBytes = Math.max(0L, maxCacheBytes);
         this.retry = new CatalogDownloadRetry(nanoTime == null ? System::nanoTime : nanoTime);
+        this.bearerToken = bearerToken == null ? () -> "" : bearerToken;
+        this.apiHost = apiHost == null || apiHost.isBlank()
+                ? HostAllowlist.API_HOST
+                : AsciiText.lower(apiHost);
     }
 
     /**
@@ -198,7 +246,7 @@ public final class SessionTrackCache {
             Path destination,
             String expected,
             CompletableFuture<Optional<LibraryTrack>> created) {
-        transport.download(RemoteRequest.audio(URI.create(entry.url()), expected), destination)
+        transport.download(audioRequest(URI.create(entry.url()), expected), destination)
                 .whenComplete((result, error) -> {
                     Optional<LibraryTrack> stored = Optional.empty();
                     RuntimeException failure = null;
@@ -418,6 +466,31 @@ public final class SessionTrackCache {
                 return Optional.empty();
             }
         }
+    }
+
+    private RemoteRequest audioRequest(URI uri, String expected) {
+        RemoteRequest request = RemoteRequest.audio(uri, expected);
+        String token = apiHostBearer(uri);
+        return token == null ? request : request.withBearerToken(token);
+    }
+
+    /**
+     * Bearer token for an API-host Library Pass download, or null when the
+     * request must stay unauthenticated. CDN hosts never receive the token.
+     *
+     * @param uri download URL
+     * @return token, or null
+     */
+    private String apiHostBearer(URI uri) {
+        if (uri == null || uri.getHost() == null) {
+            return null;
+        }
+        String host = AsciiText.lower(uri.getHost());
+        if (HostAllowlist.CDN_HOST.equals(host) || !apiHost.equals(host)) {
+            return null;
+        }
+        String token = bearerToken.get();
+        return token == null || token.isBlank() ? null : token;
     }
 
     private void noteDownloadFailure(String trackId, Throwable error) {

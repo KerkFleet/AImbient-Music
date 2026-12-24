@@ -2,6 +2,7 @@ package com.kerkfleet.aimbientmusic.library;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -21,6 +22,8 @@ import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
  * Spec DW-8: Library Pass session cache lifetime, cap, and isolation.
  */
 class SessionTrackCacheTest {
+
+    private static final String TOKEN = "library-pass-test-token";
 
     @TempDir
     Path tempDir;
@@ -172,6 +175,58 @@ class SessionTrackCacheTest {
     @DisplayName("Default session cache cap is 200 MB")
     void defaultCapIs200Mb() {
         assertEquals(200, SessionTrackCache.DEFAULT_CACHE_MB);
+    }
+
+    @Test
+    @DisplayName("API-host Library Pass audio download sends Authorization Bearer")
+    void apiHostDownloadSendsBearerToken() throws Exception {
+        byte[] audio = SyntheticOgg.bytes(58_200L, 200);
+        String sha = CacheTestSupport.sha256Hex(audio);
+        try (CacheHttpFixture server = CacheHttpFixture.start()) {
+            server.bytes("/v1/audio/pass-0001", 200, audio);
+            CatalogTrackV1 entry = libraryPassEntry(server.url("/v1/audio/pass-0001"), sha);
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            MutableCacheClock clock = new MutableCacheClock(Instant.parse("2026-12-20T00:00:00Z"));
+            SessionTrackCache cache = authorizedCache(clock, "127.0.0.1");
+            cache.start();
+            try {
+                CacheTestSupport.join(cache.download(entry, transport));
+                assertEquals("Bearer " + TOKEN, server.lastAuthorization.get());
+            } finally {
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("CDN-host Library Pass download sends no Authorization header")
+    void cdnHostDownloadSendsNoAuthorization() throws Exception {
+        byte[] audio = SyntheticOgg.bytes(58_200L, 200);
+        String sha = CacheTestSupport.sha256Hex(audio);
+        try (CacheHttpFixture server = CacheHttpFixture.startOn("localhost")) {
+            server.bytes("/pass-0001.ogg", 200, audio);
+            CatalogTrackV1 entry = libraryPassEntry(server.url("/pass-0001.ogg"), sha);
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            MutableCacheClock clock = new MutableCacheClock(Instant.parse("2026-12-20T00:00:00Z"));
+            SessionTrackCache cache = authorizedCache(clock, "127.0.0.1");
+            cache.start();
+            try {
+                CacheTestSupport.join(cache.download(entry, transport));
+                assertNull(server.lastAuthorization.get());
+            } finally {
+                transport.close();
+            }
+        }
+    }
+
+    private SessionTrackCache authorizedCache(MutableCacheClock clock, String apiHost) {
+        return new SessionTrackCache(
+                SessionTrackCache.cacheDirectory(tempDir),
+                200,
+                clock,
+                System::nanoTime,
+                () -> TOKEN,
+                apiHost);
     }
 
     private static CatalogTrackV1 libraryPassEntry(String url, String sha) throws Exception {
