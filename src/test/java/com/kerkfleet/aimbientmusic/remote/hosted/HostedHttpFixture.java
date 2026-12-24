@@ -29,6 +29,7 @@ final class HostedHttpFixture implements AutoCloseable {
     final AtomicInteger catalogRequests = new AtomicInteger();
     final AtomicInteger downloadRequests = new AtomicInteger();
     final AtomicReference<String> lastAuthorization = new AtomicReference<>();
+    final AtomicReference<String> lastCatalogAuthorization = new AtomicReference<>();
     final AtomicReference<String> lastGenerateAuthorization = new AtomicReference<>();
     final AtomicReference<String> lastGenerateBody = new AtomicReference<>();
 
@@ -85,6 +86,7 @@ final class HostedHttpFixture implements AutoCloseable {
             downloadRequests.incrementAndGet();
         } else {
             catalogRequests.incrementAndGet();
+            lastCatalogAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
         }
         Handler handler = handlers.get(path);
         if (handler == null) {

@@ -11,9 +11,11 @@ import java.util.function.LongSupplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.configuration.HostAllowlist;
 import com.kerkfleet.aimbientmusic.contract.v1.AccountStatusV1;
 import com.kerkfleet.aimbientmusic.contract.v1.CatalogV1;
 import com.kerkfleet.aimbientmusic.contract.v1.ContractV1Codec;
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
 import com.kerkfleet.aimbientmusic.remote.RemoteLimits;
 import com.kerkfleet.aimbientmusic.remote.RemoteRequest;
@@ -194,7 +196,7 @@ public final class HostedAccountStatusClient {
         if (current.usesLibraryPassCatalog()) {
             URI catalogUri = HostedUris.parseAllowed(current.catalogUrl());
             if (catalogUri != null) {
-                return fetchCatalog(catalogUri).thenComposeAsync(parsed -> {
+                return fetchCatalog(catalogUri, true).thenComposeAsync(parsed -> {
                     if (parsed.isPresent()) {
                         return CompletableFuture.completedFuture(parsed);
                     }
@@ -214,11 +216,16 @@ public final class HostedAccountStatusClient {
         if (freePackCatalogUrl == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return fetchCatalog(freePackCatalogUrl);
+        return fetchCatalog(freePackCatalogUrl, false);
     }
 
-    private CompletableFuture<Optional<CatalogV1>> fetchCatalog(URI catalogUri) {
-        return transport.send(RemoteRequest.catalog(catalogUri)).handleAsync((response, error) -> {
+    private CompletableFuture<Optional<CatalogV1>> fetchCatalog(URI catalogUri, boolean libraryPass) {
+        RemoteRequest request = RemoteRequest.catalog(catalogUri);
+        String bearer = libraryPass ? catalogBearerToken(catalogUri) : null;
+        if (bearer != null) {
+            request = request.withBearerToken(bearer);
+        }
+        return transport.send(request).handleAsync((response, error) -> {
             if (error != null || response == null) {
                 return Optional.empty();
             }
@@ -228,6 +235,25 @@ public final class HostedAccountStatusClient {
             }
             return CatalogParse.parse(response.body());
         }, transport::execute);
+    }
+
+    /**
+     * Bearer token for a Library Pass {@code catalog_url} fetch, or null when
+     * the request must stay unauthenticated. The CDN host never receives the
+     * hosted account token.
+     *
+     * @param catalogUri catalog URL
+     * @return token, or null
+     */
+    String catalogBearerToken(URI catalogUri) {
+        if (!hasToken() || catalogUri == null) {
+            return null;
+        }
+        String host = catalogUri.getHost();
+        if (host != null && HostAllowlist.CDN_HOST.equals(AsciiText.lower(host))) {
+            return null;
+        }
+        return token;
     }
 
     private synchronized HostedAccountSnapshot store(HostedAccountSnapshot next) {

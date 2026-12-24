@@ -123,6 +123,10 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         return generation;
     }
 
+    HostedGenerationPort hostedGeneration() {
+        return hostedGeneration;
+    }
+
     GenerationBudgetGate budgetGate() {
         return budgetGate;
     }
@@ -220,6 +224,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         }
         sessionActive = false;
         cancelGeneration();
+        hostedGeneration = null;
         persistCaches();
         closeRemote();
         catalogRefreshInFlight.set(false);

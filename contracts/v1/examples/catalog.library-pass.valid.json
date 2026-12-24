@@ -6,7 +6,7 @@
     {
       "track_id": "pass-0001",
       "tier": "library_pass",
-      "url": "https://cdn.aimbientmusic.com/library-pass/pass-0001.ogg",
+      "url": "https://api.aimbientmusic.com/v1/audio/pass-0001",
       "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "duration_sec": 58.2,
       "length_bucket": "SHORT",

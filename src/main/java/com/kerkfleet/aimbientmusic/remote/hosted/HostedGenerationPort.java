@@ -153,6 +153,9 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
      * @return whether hosted generation is currently rate limited
      */
     public boolean rateLimited() {
+        if (closed) {
+            return false;
+        }
         long until = retryAfterUntilNanos;
         return until > 0L && nanoTime.getAsLong() < until;
     }
@@ -164,7 +167,7 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
      * @return whether the hosted monthly spend cap is currently reached
      */
     public boolean spendCapReached() {
-        if (!spendCapTripped) {
+        if (closed || !spendCapTripped) {
             return false;
         }
         if (!EffectiveGenerationClamp.mustClamp(accounts.snapshot())) {
@@ -282,6 +285,8 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
     @Override
     public void close() {
         closed = true;
+        retryAfterUntilNanos = 0L;
+        spendCapTripped = false;
         for (String requestId : inFlight.keySet().toArray(String[]::new)) {
             CompletableFuture<?> future = inFlight.remove(requestId);
             if (future != null) {
