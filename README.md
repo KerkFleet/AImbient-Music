@@ -84,7 +84,7 @@ Settings that exist in the YAML file include:
 
 Hosted with an empty account token uses the Free Music Pack. Paid Hosted is an optional convenience service. `byok_stability` with an empty key plays local tracks and shows `BYOK key missing`. `local_only` never opens a network connection.
 
-Optional `llm_api_key` in the credentials file enables a BYOK LLM music director. Leave it blank to keep the cleaned deterministic prompt. `connection.llm_base_url` and `connection.llm_model` set the chat-completions endpoint and model. A Stability key alone is enough for BYOK generation. If the LLM call times out or returns unusable text, generation continues with the cleaned prompt.
+Optional `llm_api_key` in the credentials file enables a BYOK LLM music director. Leave it blank to keep the cleaned deterministic prompt. The chat-completions host is `api.openai.com`. `connection.llm_model` sets the model. A Stability key alone is enough for BYOK generation. If the LLM call times out or returns unusable text, generation continues with the cleaned prompt.
 
 `connection.stability.model` chooses the BYOK model. The default `stable-audio-3` asks the remote API to start generation and then downloads the finished WAV. Set `stable-audio-2.5` to keep that model's single text-to-audio response.
 
@@ -96,7 +96,7 @@ Keep `config/aimbient-music-credentials.yml` private. Modpack authors must exclu
 
 ## Network disclosure
 
-The client may connect to the AImbient hosted service and Free Music Pack catalog, optionally to Stability AI when BYOK is enabled, and optionally to the configured LLM chat-completions URL when `llm_api_key` is set. `local_only` makes no outbound requests. Only structured Minecraft context is sent. The mod does not send player free text.
+The client may connect to `api.aimbientmusic.com` and `cdn.aimbientmusic.com` for the hosted service and Free Music Pack catalog, optionally to `api.stability.ai` when BYOK is enabled, and optionally to `api.openai.com` when `llm_api_key` is set. Download and redirect targets must use those hosts. `local_only` makes no outbound requests. Only structured Minecraft context is sent. The mod does not send player free text.
 
 ## Architecture
 

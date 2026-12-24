@@ -2,6 +2,8 @@ package com.kerkfleet.aimbientmusic.remote.stability;
 
 import java.net.URI;
 
+import com.kerkfleet.aimbientmusic.configuration.HostAllowlist;
+
 /**
  * Stability text-to-audio endpoint helpers.
  */
@@ -22,8 +24,8 @@ public final class StabilityUris {
     /** Optional BYOK model. The text-to-audio call returns WAV bytes directly. */
     public static final String MODEL_STABLE_AUDIO_2_5 = "stable-audio-2.5";
 
-    /** Production Stability API origin used when YAML has no override. */
-    public static final URI PRODUCTION_ORIGIN = URI.create("https://api.stability.ai");
+    /** Production Stability API origin. */
+    public static final URI PRODUCTION_ORIGIN = HostAllowlist.DEFAULT_STABILITY_ORIGIN;
 
     private StabilityUris() {
     }

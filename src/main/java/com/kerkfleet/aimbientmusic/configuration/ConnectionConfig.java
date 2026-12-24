@@ -11,9 +11,10 @@ import org.apache.logging.log4j.Logger;
  * Validated snapshot of {@code connection.*} keys.
  *
  * Unknown or missing modes fall back to {@link ConnectionMode#HOSTED} with one
- * WARN. Rejected URLs are treated as offline. Legacy {@code music_system.server.*}
- * keys are ignored; a non-empty {@code auth.api_key} logs one WARN without the
- * value. Secrets never belong in {@code aimbient-music.yml}.
+ * WARN. Production endpoints come from {@link HostAllowlist}. YAML endpoint
+ * keys are ignored except loopback URLs in unit tests. Legacy
+ * {@code music_system.server.*} keys are ignored; a non-empty {@code auth.api_key}
+ * logs one WARN without the value. Secrets never belong in {@code aimbient-music.yml}.
  */
 public final class ConnectionConfig {
 
@@ -21,7 +22,9 @@ public final class ConnectionConfig {
 
     static final int DEFAULT_FREE_PACK_CACHE_MB = 250;
     static final int DEFAULT_SESSION_CACHE_MB = 200;
-    static final URI DEFAULT_LLM_BASE_URL = URI.create("https://api.openai.com/v1/chat/completions");
+    static final URI DEFAULT_SERVER_URL = HostAllowlist.DEFAULT_SERVER_URL;
+    static final URI DEFAULT_FREE_PACK_CATALOG_URL = HostAllowlist.DEFAULT_FREE_PACK_CATALOG_URL;
+    static final URI DEFAULT_LLM_BASE_URL = HostAllowlist.DEFAULT_LLM_BASE_URL;
     static final String DEFAULT_LLM_MODEL = "gpt-6-luna";
     static final String DEFAULT_STABILITY_MODEL = "stable-audio-3";
     static final String STABLE_AUDIO_2_5_MODEL = "stable-audio-2.5";
@@ -58,15 +61,16 @@ public final class ConnectionConfig {
     }
 
     /**
-     * Spec defaults: hosted mode, empty URLs, 250 MB free-pack cache, 200 MB session cache.
+     * Spec defaults: hosted mode, hardcoded production URLs, 250 MB free-pack
+     * cache, 200 MB session cache.
      *
      * @return default connection settings
      */
     public static ConnectionConfig defaults() {
         return new ConnectionConfig(
                 ConnectionMode.HOSTED,
-                null,
-                null,
+                DEFAULT_SERVER_URL,
+                DEFAULT_FREE_PACK_CATALOG_URL,
                 DEFAULT_FREE_PACK_CACHE_MB,
                 DEFAULT_SESSION_CACHE_MB,
                 DEFAULT_LLM_BASE_URL,
@@ -87,8 +91,11 @@ public final class ConnectionConfig {
         ignoreLegacyServerKeys(config);
         return new ConnectionConfig(
                 readMode(config),
-                readUrl(config, MusicConfigDefaults.Connection.SERVER_URL),
-                readUrl(config, MusicConfigDefaults.Connection.FREE_PACK_CATALOG_URL),
+                readEndpoint(config, MusicConfigDefaults.Connection.SERVER_URL, DEFAULT_SERVER_URL),
+                readEndpoint(
+                        config,
+                        MusicConfigDefaults.Connection.FREE_PACK_CATALOG_URL,
+                        DEFAULT_FREE_PACK_CATALOG_URL),
                 readCacheMb(config, MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB, DEFAULT_FREE_PACK_CACHE_MB),
                 readCacheMb(config, MusicConfigDefaults.Connection.SESSION_CACHE_MB, DEFAULT_SESSION_CACHE_MB),
                 readLlmBaseUrl(config),
@@ -101,7 +108,8 @@ public final class ConnectionConfig {
     }
 
     /**
-     * Accepted hosted API URL, or empty when unset or rejected.
+     * Hosted API URL. Production uses the hardcoded default. Unit tests may
+     * substitute a loopback URL.
      *
      * @return server URL
      */
@@ -110,7 +118,8 @@ public final class ConnectionConfig {
     }
 
     /**
-     * Accepted Free Music Pack catalog URL, or empty when unset or rejected.
+     * Free Music Pack catalog URL. Production uses the hardcoded default. Unit
+     * tests may substitute a loopback URL.
      *
      * @return catalog URL
      */
@@ -196,8 +205,20 @@ public final class ConnectionConfig {
     }
 
     private static URI readLlmBaseUrl(IConfigurationManager config) {
-        URI parsed = readUrl(config, MusicConfigDefaults.Connection.LLM_BASE_URL);
-        return parsed == null ? DEFAULT_LLM_BASE_URL : parsed;
+        return readEndpoint(config, MusicConfigDefaults.Connection.LLM_BASE_URL, DEFAULT_LLM_BASE_URL);
+    }
+
+    private static URI readEndpoint(IConfigurationManager config, ConfigPath<String> path, URI productionDefault) {
+        URI parsed = readUrl(config, path);
+        if (parsed != null
+                && HostAllowlist.loopbackAllowed()
+                && HostAllowlist.isLoopbackHost(parsed.getHost())) {
+            return parsed;
+        }
+        if (parsed != null && !productionDefault.equals(parsed)) {
+            LOGGER.warn("Ignoring {} value; production endpoints are hardcoded", path.getPath());
+        }
+        return productionDefault;
     }
 
     private static String readLlmModel(IConfigurationManager config) {
@@ -254,7 +275,7 @@ public final class ConnectionConfig {
         if (parsed.isPresent()) {
             return parsed.get();
         }
-        LOGGER.warn("Rejected {} value; URL must be https, or http to localhost. Treating as offline",
+        LOGGER.warn("Rejected {} value; URL must be https on an allowlisted host. Using the hardcoded default",
                 path.getPath());
         return null;
     }

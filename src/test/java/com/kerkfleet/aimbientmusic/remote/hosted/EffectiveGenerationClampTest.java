@@ -49,7 +49,7 @@ class EffectiveGenerationClampTest {
                                   "tier": "LIBRARY_PASS",
                                   "generation_allowed": false,
                                   "credits_remaining": 9,
-                                  "catalog_url": "https://api.example.invalid/v1/catalog"
+                                  "catalog_url": "https://api.aimbientmusic.com/v1/catalog"
                                 }
                                 """))));
         assertEquals(0, EffectiveGenerationClamp.effectiveFrequency(
@@ -60,7 +60,7 @@ class EffectiveGenerationClampTest {
                                   "tier": "LIBRARY_PASS",
                                   "generation_allowed": true,
                                   "credits_remaining": 0,
-                                  "catalog_url": "https://api.example.invalid/v1/catalog"
+                                  "catalog_url": "https://api.aimbientmusic.com/v1/catalog"
                                 }
                                 """))));
         HostedAccountSnapshot paid = HostedAccountSnapshot.fromStatus(
@@ -70,7 +70,7 @@ class EffectiveGenerationClampTest {
                           "tier": "LIBRARY_PASS",
                           "generation_allowed": true,
                           "credits_remaining": null,
-                          "catalog_url": "https://api.example.invalid/v1/catalog"
+                          "catalog_url": "https://api.aimbientmusic.com/v1/catalog"
                         }
                         """));
         assertEquals(75, EffectiveGenerationClamp.effectiveFrequency(75, paid));

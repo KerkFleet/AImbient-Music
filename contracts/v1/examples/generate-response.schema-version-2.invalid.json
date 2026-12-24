@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "track_id": "gen-abc123",
-  "download_url": "https://cdn.example.invalid/generated/gen-abc123.ogg",
+  "download_url": "https://cdn.aimbientmusic.com/generated/gen-abc123.ogg",
   "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "duration_sec": 58.2,
   "length_bucket": "SHORT",

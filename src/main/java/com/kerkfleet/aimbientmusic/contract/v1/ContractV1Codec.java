@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.kerkfleet.aimbientmusic.configuration.ConnectionUrls;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 
@@ -462,13 +463,7 @@ public final class ContractV1Codec {
 
     private static boolean isAllowedUrl(String url) {
         try {
-            URI uri = URI.create(url);
-            String scheme = uri.getScheme();
-            String host = uri.getHost();
-            if ("https".equals(scheme)) {
-                return true;
-            }
-            return "http".equals(scheme) && ("127.0.0.1".equals(host) || "localhost".equals(host));
+            return ConnectionUrls.isAllowed(URI.create(url));
         } catch (IllegalArgumentException ex) {
             return false;
         }

@@ -6,7 +6,7 @@
     {
       "track_id": "free-0001",
       "tier": "free_pack",
-      "url": "https://cdn.example.invalid/free-pack/free-0001.ogg",
+      "url": "https://cdn.aimbientmusic.com/free-pack/free-0001.ogg",
       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "duration_sec": 112.4,
       "length_bucket": "MEDIUM",

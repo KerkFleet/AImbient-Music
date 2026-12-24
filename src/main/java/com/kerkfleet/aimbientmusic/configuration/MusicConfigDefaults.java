@@ -1647,18 +1647,18 @@ public final class MusicConfigDefaults {
                                 "hosted",
                                 "Connection mode (hosted/byok_stability/local_only)");
 
-                /** Hosted API base URL. Empty until a hosted endpoint is configured. */
+                /** Hosted API base URL. Production uses the hardcoded default. */
                 public static final ConfigPath<String> SERVER_URL = ConfigPath.of(
                                 "connection.server_url",
                                 String.class,
-                                "",
+                                "https://api.aimbientmusic.com",
                                 "Hosted API base URL");
 
-                /** Public Free Music Pack catalog URL. */
+                /** Public Free Music Pack catalog URL. Production uses the hardcoded default. */
                 public static final ConfigPath<String> FREE_PACK_CATALOG_URL = ConfigPath.of(
                                 "connection.free_pack_catalog_url",
                                 String.class,
-                                "",
+                                "https://cdn.aimbientmusic.com/free-pack/catalog.json",
                                 "Free Music Pack catalog URL");
 
                 /** Persistent Free Music Pack cache cap in megabytes. */
