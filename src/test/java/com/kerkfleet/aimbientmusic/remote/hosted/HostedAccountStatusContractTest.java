@@ -59,7 +59,7 @@ class HostedAccountStatusContractTest {
             server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(catalogUrl));
             server.json("/library-pass.json", 200, HostedTestSupport.fixture(
                     "contracts/v1/examples/catalog.library-pass.valid.json")
-                    .replace("https://cdn.aimbientmusic.com/library-pass/pass-0001.ogg",
+                    .replace("https://api.aimbientmusic.com/v1/audio/pass-0001",
                             server.url("/pass-0001.ogg")));
             server.json("/free-pack.json", 200, HostedTestSupport.fixture(
                     "contracts/v1/examples/catalog.free-pack.valid.json")
@@ -91,6 +91,7 @@ class HostedAccountStatusContractTest {
                 assertTrue(catalog.isPresent());
                 assertEquals("pass-0001", catalog.get().tracks().get(0).trackId());
                 assertEquals(1, server.catalogRequests.get());
+                assertEquals("Bearer " + HostedTestSupport.TOKEN, server.lastCatalogAuthorization.get());
             } finally {
                 port.close();
                 library.close();
@@ -168,9 +169,114 @@ class HostedAccountStatusContractTest {
                         .orTimeout(5, TimeUnit.SECONDS)
                         .join();
                 assertEquals("free-0001", catalog.orElseThrow().tracks().get(0).trackId());
+                assertNull(server.lastCatalogAuthorization.get());
             } finally {
                 transport.close();
             }
+        }
+    }
+
+    @Test
+    @DisplayName("Library Pass catalog_url fetch sends the hosted bearer token")
+    void libraryPassCatalogSendsBearerToken() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            String catalogUrl = server.url("/v1/catalog");
+            String catalogBody = HostedTestSupport.fixture(
+                    "contracts/v1/examples/catalog.library-pass.valid.json")
+                    .replace("https://api.aimbientmusic.com/v1/audio/pass-0001",
+                            server.url("/pass-0001.ogg"));
+            server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(catalogUrl));
+            server.on("/v1/catalog", exchange -> {
+                String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                if (!("Bearer " + HostedTestSupport.TOKEN).equals(authorization)) {
+                    HostedHttpFixture.write(
+                            exchange,
+                            401,
+                            "application/json",
+                            HostedHttpFixture.utf8("{\"error\":\"unauthorized\"}"),
+                            null);
+                    return;
+                }
+                HostedHttpFixture.write(
+                        exchange, 200, "application/json", HostedHttpFixture.utf8(catalogBody), null);
+            });
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            FakeHostedClock clock = new FakeHostedClock(1_700_000_000_000L);
+            HostedAccountStatusClient client = new HostedAccountStatusClient(
+                    transport, URI.create(server.baseUrl()), HostedTestSupport.TOKEN, clock);
+            try {
+                client.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                Optional<CatalogV1> catalog = client
+                        .fetchActiveCatalog(URI.create(server.url("/free-pack.json")))
+                        .orTimeout(5, TimeUnit.SECONDS)
+                        .join();
+                assertTrue(catalog.isPresent());
+                assertEquals("pass-0001", catalog.get().tracks().get(0).trackId());
+                assertEquals("Bearer " + HostedTestSupport.TOKEN, server.lastCatalogAuthorization.get());
+            } finally {
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Free Music Pack catalog fetch stays unauthenticated")
+    void freePackCatalogStaysUnauthenticated() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            String catalogBody = HostedTestSupport.fixture(
+                    "contracts/v1/examples/catalog.free-pack.valid.json")
+                    .replace("https://cdn.aimbientmusic.com/free-pack/free-0001.ogg",
+                            server.url("/free-0001.ogg"));
+            server.json("/v1/account/status", 200, HostedTestSupport.freeStatus());
+            server.on("/free-pack.json", exchange -> {
+                String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                if (authorization != null && !authorization.isBlank()) {
+                    HostedHttpFixture.write(
+                            exchange,
+                            401,
+                            "application/json",
+                            HostedHttpFixture.utf8("{\"error\":\"unexpected-auth\"}"),
+                            null);
+                    return;
+                }
+                HostedHttpFixture.write(
+                        exchange, 200, "application/json", HostedHttpFixture.utf8(catalogBody), null);
+            });
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            FakeHostedClock clock = new FakeHostedClock(1_700_000_000_000L);
+            HostedAccountStatusClient client = new HostedAccountStatusClient(
+                    transport, URI.create(server.baseUrl()), HostedTestSupport.TOKEN, clock);
+            try {
+                client.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                Optional<CatalogV1> catalog = client
+                        .fetchActiveCatalog(URI.create(server.url("/free-pack.json")))
+                        .orTimeout(5, TimeUnit.SECONDS)
+                        .join();
+                assertEquals("free-0001", catalog.orElseThrow().tracks().get(0).trackId());
+                assertNull(server.lastCatalogAuthorization.get());
+            } finally {
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Library Pass catalog fetch never sends the bearer token to the CDN host")
+    void libraryPassCatalogNeverSendsBearerToCdn() {
+        RemoteHttpTransport transport = new RemoteHttpTransport();
+        FakeHostedClock clock = new FakeHostedClock(1_700_000_000_000L);
+        HostedAccountStatusClient client = new HostedAccountStatusClient(
+                transport, URI.create("https://api.aimbientmusic.com"), HostedTestSupport.TOKEN, clock);
+        try {
+            assertEquals(
+                    HostedTestSupport.TOKEN,
+                    client.catalogBearerToken(URI.create("https://api.aimbientmusic.com/v1/catalog")));
+            assertNull(client.catalogBearerToken(
+                    URI.create("https://cdn.aimbientmusic.com/library-pass/catalog.json")));
+            assertNull(client.catalogBearerToken(
+                    URI.create("https://cdn.aimbientmusic.com/free-pack/catalog.json")));
+        } finally {
+            transport.close();
         }
     }
 

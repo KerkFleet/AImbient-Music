@@ -220,6 +220,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         }
         sessionActive = false;
         cancelGeneration();
+        hostedGeneration = null;
         persistCaches();
         closeRemote();
         catalogRefreshInFlight.set(false);
