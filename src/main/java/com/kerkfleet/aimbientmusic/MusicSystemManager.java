@@ -654,6 +654,25 @@ public final class MusicSystemManager {
         return productionRuntime != null && productionRuntime.byokGenerationPaused();
     }
 
+    /**
+     * Whether Hosted generation is currently inside a {@code 429 Retry-After}
+     * window.
+     *
+     * @return true when Hosted generate is rate limited
+     */
+    public boolean hostedRateLimited() {
+        return productionRuntime != null && productionRuntime.hostedRateLimited();
+    }
+
+    /**
+     * Whether Hosted generation is currently refused by the monthly spend cap.
+     *
+     * @return true when Hosted generate returned {@code 402 spend_cap_reached}
+     */
+    public boolean hostedSpendCapReached() {
+        return productionRuntime != null && productionRuntime.hostedSpendCapReached();
+    }
+
     ProductionMusicRuntime productionRuntime() {
         return productionRuntime;
     }

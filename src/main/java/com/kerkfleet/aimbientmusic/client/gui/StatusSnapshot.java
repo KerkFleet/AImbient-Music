@@ -26,18 +26,30 @@ public final class StatusSnapshot {
     private final boolean ownsMusic;
     private final boolean hourlyCapped;
     private final boolean generationPaused;
+    private final boolean hostedRateLimited;
+    private final boolean hostedSpendCapReached;
 
     private StatusSnapshot(boolean systemReady, boolean configAvailable, boolean disableVanillaMusic,
             boolean debugLogging, boolean knownMusicModLoaded, boolean optedOutOfYielding,
             MusicChannelAction channelAction, String modeLine, boolean ownsMusic) {
         this(systemReady, configAvailable, disableVanillaMusic, debugLogging, knownMusicModLoaded,
-                optedOutOfYielding, channelAction, modeLine, ownsMusic, false, false);
+                optedOutOfYielding, channelAction, modeLine, ownsMusic, false, false, false, false);
     }
 
     private StatusSnapshot(boolean systemReady, boolean configAvailable, boolean disableVanillaMusic,
             boolean debugLogging, boolean knownMusicModLoaded, boolean optedOutOfYielding,
             MusicChannelAction channelAction, String modeLine, boolean ownsMusic,
             boolean hourlyCapped, boolean generationPaused) {
+        this(systemReady, configAvailable, disableVanillaMusic, debugLogging, knownMusicModLoaded,
+                optedOutOfYielding, channelAction, modeLine, ownsMusic, hourlyCapped, generationPaused,
+                false, false);
+    }
+
+    private StatusSnapshot(boolean systemReady, boolean configAvailable, boolean disableVanillaMusic,
+            boolean debugLogging, boolean knownMusicModLoaded, boolean optedOutOfYielding,
+            MusicChannelAction channelAction, String modeLine, boolean ownsMusic,
+            boolean hourlyCapped, boolean generationPaused,
+            boolean hostedRateLimited, boolean hostedSpendCapReached) {
         this.systemReady = systemReady;
         this.configAvailable = configAvailable;
         this.disableVanillaMusic = disableVanillaMusic;
@@ -51,6 +63,8 @@ public final class StatusSnapshot {
         this.ownsMusic = ownsMusic;
         this.hourlyCapped = hourlyCapped;
         this.generationPaused = generationPaused;
+        this.hostedRateLimited = hostedRateLimited;
+        this.hostedSpendCapReached = hostedSpendCapReached;
     }
 
     public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
@@ -107,6 +121,28 @@ public final class StatusSnapshot {
         return new StatusSnapshot(snapshot.systemReady, snapshot.configAvailable, snapshot.disableVanillaMusic,
                 snapshot.debugLogging, snapshot.knownMusicModLoaded, snapshot.optedOutOfYielding,
                 snapshot.channelAction, snapshot.modeLine, ownsMusic, hourlyCapped, generationPaused);
+    }
+
+    /**
+     * Status snapshot that also reports Hosted rate-limit or spend-cap state.
+     * At most one extra line is added so the compact viewport still fits.
+     *
+     * @param hourlyCapped true when BYOK is at the rolling-hour cap
+     * @param generationPaused true when BYOK is paused after repeated failures
+     * @param hostedRateLimited true when Hosted {@code Retry-After} is active
+     * @param hostedSpendCapReached true when Hosted generation is spend-capped
+     * @return snapshot
+     */
+    public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
+            boolean knownMusicModLoaded, boolean optedOutOfYielding, String modeLine, boolean ownsMusic,
+            boolean hourlyCapped, boolean generationPaused,
+            boolean hostedRateLimited, boolean hostedSpendCapReached) {
+        StatusSnapshot snapshot = read(config, systemReady, knownMusicModLoaded, optedOutOfYielding,
+                modeLine, ownsMusic);
+        return new StatusSnapshot(snapshot.systemReady, snapshot.configAvailable, snapshot.disableVanillaMusic,
+                snapshot.debugLogging, snapshot.knownMusicModLoaded, snapshot.optedOutOfYielding,
+                snapshot.channelAction, snapshot.modeLine, ownsMusic, hourlyCapped, generationPaused,
+                hostedRateLimited, hostedSpendCapReached);
     }
 
     public boolean systemReady() {
@@ -166,6 +202,12 @@ public final class StatusSnapshot {
         }
         if (hourlyCapped) {
             return "aimbientmusic.status.byokHourlyCap";
+        }
+        if (hostedSpendCapReached) {
+            return "aimbientmusic.status.hostedSpendCap";
+        }
+        if (hostedRateLimited) {
+            return "aimbientmusic.status.hostedRateLimited";
         }
         return null;
     }

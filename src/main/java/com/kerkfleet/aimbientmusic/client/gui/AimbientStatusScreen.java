@@ -150,9 +150,11 @@ public class AimbientStatusScreen extends Screen {
                     && manager.hasPlayableMusic();
             boolean hourlyCapped = manager != null && manager.byokGenerationCapped();
             boolean generationPaused = manager != null && manager.byokGenerationPaused();
+            boolean hostedRateLimited = manager != null && manager.hostedRateLimited();
+            boolean hostedSpendCapReached = manager != null && manager.hostedSpendCapReached();
             snapshot = StatusSnapshot.read(config, ready, shell.knownMusicModLoaded(),
                     shell.yieldPreference().hasOptedOut(), modeLine, ownsMusic,
-                    hourlyCapped, generationPaused);
+                    hourlyCapped, generationPaused, hostedRateLimited, hostedSpendCapReached);
             playerSettings = PlayerSettings.load(config);
         } catch (Exception failure) {
             AImbientMusic.LOGGER.warn("Status screen refresh failed: {}", failure.getMessage());
