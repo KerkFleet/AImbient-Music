@@ -9,11 +9,9 @@ import static org.mockito.Mockito.when;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -21,20 +19,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.kerkfleet.aimbientmusic.MusicSystemManager;
 import com.kerkfleet.aimbientmusic.client.gui.StatusScreenLayout;
 import com.kerkfleet.aimbientmusic.client.gui.StatusSnapshot;
 import com.kerkfleet.aimbientmusic.client.notice.HostedLimitNotice;
 import com.kerkfleet.aimbientmusic.client.notice.NoticeSink;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
-import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
-import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
-import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
-import com.kerkfleet.aimbientmusic.domain.models.PlaybackListener;
-import com.kerkfleet.aimbientmusic.domain.models.PlaybackOptions;
-import com.kerkfleet.aimbientmusic.domain.models.PlaybackSnapshot;
 import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
 
@@ -200,65 +191,57 @@ class HostedLimitNoticeTest {
             serveSpendCapStatus(server, capped);
             server.json("/v1/generate", 429, HostedTestSupport.fixture(
                     "contracts/v1/examples/error.rate-limited.valid.json"), "300");
-            server.json("/pass.json", 200, HostedTestSupport.fixture(
-                    "contracts/v1/examples/catalog.library-pass.valid.json")
-                    .replace("https://api.aimbientmusic.com/v1/audio/pass-0001",
-                            server.url("/pass-0001.ogg")));
-            Files.createDirectories(tempDir.resolve("aimbient-music").resolve("tracks"));
-            Files.writeString(tempDir.resolve("aimbient-music.yml"), """
-                    connection:
-                      mode: hosted
-                      server_url: "%s"
-                      free_pack_catalog_url: "%s"
-                      free_pack_download_consent: accepted
-                    music_system:
-                      player_settings:
-                        generation_frequency: 100
-                    """.formatted(server.baseUrl(), server.url("/free-pack.json")));
-            Files.writeString(tempDir.resolve("aimbient-music-credentials.yml"), """
-                    hosted_account_token: "%s"
-                    stability_api_key: ""
-                    """.formatted(HostedTestSupport.TOKEN));
-            MusicSystemManager manager = MusicSystemManager.startProduction(
-                    tempDir, Clock.systemUTC(), new Random(25L), new SilentAudio());
             HostedLimitNotice notice = new HostedLimitNotice();
             RecordingSink sink = new RecordingSink();
+            Harness first = open(server);
             try {
-                manager.onClientSessionStarted();
-                waitForGenerationAvailable(manager);
-                manager.generation().requestAsync(HostedTestSupport.canonicalRequest(), "req-429");
-                waitForRateLimited(manager, true);
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
+                first.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                first.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-429");
+                HostedTestSupport.await(first.port, "req-429");
+                assertTrue(first.port.rateLimited());
+                notice.observe(first.port.rateLimited(), first.port.spendCapReached(), sink);
                 assertEquals(List.of(HostedLimitNotice.RATE_LIMITED_KEY), sink.keys);
 
-                manager.onClientSessionEnded();
+                first.port.close();
                 notice.reset();
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
+                notice.observe(first.port.rateLimited(), first.port.spendCapReached(), sink);
                 assertEquals(1, sink.keys.size(), "rejoin must not reprint a stale rate-limit notice");
-                assertFalse(manager.hostedRateLimited());
+                assertFalse(first.port.rateLimited());
+            } finally {
+                first.close();
+            }
 
-                manager.onClientSessionStarted();
-                waitForGenerationAvailable(manager);
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
+            Harness rejoined = open(server);
+            try {
+                rejoined.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                notice.observe(rejoined.port.rateLimited(), rejoined.port.spendCapReached(), sink);
                 assertEquals(1, sink.keys.size());
-                manager.generation().requestAsync(HostedTestSupport.canonicalRequest(), "req-429-fresh");
-                waitForRateLimited(manager, true);
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
+                rejoined.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-429-fresh");
+                HostedTestSupport.await(rejoined.port, "req-429-fresh");
+                assertTrue(rejoined.port.rateLimited());
+                notice.observe(rejoined.port.rateLimited(), rejoined.port.spendCapReached(), sink);
+                notice.observe(rejoined.port.rateLimited(), rejoined.port.spendCapReached(), sink);
                 assertEquals(
                         List.of(HostedLimitNotice.RATE_LIMITED_KEY, HostedLimitNotice.RATE_LIMITED_KEY),
                         sink.keys);
 
-                manager.onClientSessionEnded();
+                rejoined.port.close();
                 notice.reset();
-                server.json("/v1/generate", 402, HostedTestSupport.fixture(
-                        "contracts/v1/examples/error.spend-cap.valid.json"));
-                manager.onClientSessionStarted();
-                waitForGenerationAvailable(manager);
+            } finally {
+                rejoined.close();
+            }
+
+            server.json("/v1/generate", 402, HostedTestSupport.fixture(
+                    "contracts/v1/examples/error.spend-cap.valid.json"));
+            Harness capSession = open(server);
+            try {
+                capSession.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
                 capped.set(true);
-                manager.generation().requestAsync(HostedTestSupport.canonicalRequest(), "req-cap");
-                waitForSpendCap(manager, true);
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
+                capSession.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-cap");
+                HostedTestSupport.await(capSession.port, "req-cap");
+                capSession.port.accounts().refreshAfterPaymentRequired().orTimeout(5, TimeUnit.SECONDS).join();
+                assertTrue(capSession.port.spendCapReached());
+                notice.observe(capSession.port.rateLimited(), capSession.port.spendCapReached(), sink);
                 assertEquals(
                         List.of(
                                 HostedLimitNotice.RATE_LIMITED_KEY,
@@ -266,22 +249,28 @@ class HostedLimitNoticeTest {
                                 HostedLimitNotice.SPEND_CAP_KEY),
                         sink.keys);
 
-                manager.onClientSessionEnded();
+                capSession.port.close();
                 notice.reset();
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
+                notice.observe(capSession.port.rateLimited(), capSession.port.spendCapReached(), sink);
                 assertEquals(3, sink.keys.size(), "rejoin must not reprint a stale spend-cap notice");
-                assertFalse(manager.hostedSpendCapReached());
+                assertFalse(capSession.port.spendCapReached());
+            } finally {
+                capSession.close();
+            }
 
-                capped.set(false);
-                manager.onClientSessionStarted();
-                waitForGenerationAvailable(manager);
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
+            capped.set(false);
+            Harness capRejoin = open(server);
+            try {
+                capRejoin.port.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                notice.observe(capRejoin.port.rateLimited(), capRejoin.port.spendCapReached(), sink);
                 assertEquals(3, sink.keys.size());
                 capped.set(true);
-                manager.generation().requestAsync(HostedTestSupport.canonicalRequest(), "req-cap-fresh");
-                waitForSpendCap(manager, true);
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
-                notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
+                capRejoin.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-cap-fresh");
+                HostedTestSupport.await(capRejoin.port, "req-cap-fresh");
+                capRejoin.port.accounts().refreshAfterPaymentRequired().orTimeout(5, TimeUnit.SECONDS).join();
+                assertTrue(capRejoin.port.spendCapReached());
+                notice.observe(capRejoin.port.rateLimited(), capRejoin.port.spendCapReached(), sink);
+                notice.observe(capRejoin.port.rateLimited(), capRejoin.port.spendCapReached(), sink);
                 assertEquals(
                         List.of(
                                 HostedLimitNotice.RATE_LIMITED_KEY,
@@ -290,7 +279,7 @@ class HostedLimitNoticeTest {
                                 HostedLimitNotice.SPEND_CAP_KEY),
                         sink.keys);
             } finally {
-                manager.shutdown();
+                capRejoin.close();
             }
         }
     }
@@ -430,40 +419,6 @@ class HostedLimitNoticeTest {
         assertFalse(pacing.contains("hostedRateLimited"));
     }
 
-    private static void waitForGenerationAvailable(MusicSystemManager manager) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            if (manager.generation() != null
-                    && manager.generation().availability() == GenerationAvailability.AVAILABLE) {
-                return;
-            }
-            Thread.sleep(20L);
-        }
-        assertEquals(GenerationAvailability.AVAILABLE, manager.generation().availability());
-    }
-
-    private static void waitForRateLimited(MusicSystemManager manager, boolean expected) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            if (manager.hostedRateLimited() == expected) {
-                return;
-            }
-            Thread.sleep(20L);
-        }
-        assertEquals(expected, manager.hostedRateLimited());
-    }
-
-    private static void waitForSpendCap(MusicSystemManager manager, boolean expected) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            if (manager.hostedSpendCapReached() == expected) {
-                return;
-            }
-            Thread.sleep(20L);
-        }
-        assertEquals(expected, manager.hostedSpendCapReached());
-    }
-
     private static void serveSpendCapStatus(HostedHttpFixture server, AtomicBoolean capped) {
         server.on("/v1/account/status", exchange -> {
             String body = capped.get()
@@ -522,41 +477,6 @@ class HostedLimitNoticeTest {
         @Override
         public void post(String langKey) {
             keys.add(langKey);
-        }
-    }
-
-    private static final class SilentAudio implements AudioPlaybackPort {
-        @Override
-        public void play(LibraryTrack track, PlaybackOptions options) {
-        }
-
-        @Override
-        public void setLooping(boolean loop) {
-        }
-
-        @Override
-        public void fadeOutAndStop(long fadeMillis, FadeReason reason) {
-        }
-
-        @Override
-        public void setPaused(boolean paused) {
-        }
-
-        @Override
-        public void setDucked(boolean ducked) {
-        }
-
-        @Override
-        public void stopAll(FadeReason reason) {
-        }
-
-        @Override
-        public PlaybackSnapshot snapshot() {
-            return new PlaybackSnapshot(false, false, null, 0L);
-        }
-
-        @Override
-        public void setListener(PlaybackListener listener) {
         }
     }
 }
