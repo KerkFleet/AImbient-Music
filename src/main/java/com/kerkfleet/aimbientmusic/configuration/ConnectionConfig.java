@@ -40,6 +40,7 @@ public final class ConnectionConfig {
     private final URI llmBaseUrl;
     private final String llmModel;
     private final String stabilityModel;
+    private final FreePackDownloadConsent freePackDownloadConsent;
 
     private ConnectionConfig(
             ConnectionMode mode,
@@ -49,7 +50,8 @@ public final class ConnectionConfig {
             int sessionCacheMb,
             URI llmBaseUrl,
             String llmModel,
-            String stabilityModel) {
+            String stabilityModel,
+            FreePackDownloadConsent freePackDownloadConsent) {
         this.mode = mode;
         this.serverUrl = serverUrl;
         this.freePackCatalogUrl = freePackCatalogUrl;
@@ -58,6 +60,9 @@ public final class ConnectionConfig {
         this.llmBaseUrl = llmBaseUrl == null ? DEFAULT_LLM_BASE_URL : llmBaseUrl;
         this.llmModel = llmModel == null || llmModel.isBlank() ? DEFAULT_LLM_MODEL : llmModel;
         this.stabilityModel = canonicalStabilityModel(stabilityModel, true);
+        this.freePackDownloadConsent = freePackDownloadConsent == null
+                ? FreePackDownloadConsent.UNSET
+                : freePackDownloadConsent;
     }
 
     /**
@@ -75,7 +80,8 @@ public final class ConnectionConfig {
                 DEFAULT_SESSION_CACHE_MB,
                 DEFAULT_LLM_BASE_URL,
                 DEFAULT_LLM_MODEL,
-                DEFAULT_STABILITY_MODEL);
+                DEFAULT_STABILITY_MODEL,
+                FreePackDownloadConsent.UNSET);
     }
 
     /**
@@ -100,7 +106,8 @@ public final class ConnectionConfig {
                 readCacheMb(config, MusicConfigDefaults.Connection.SESSION_CACHE_MB, DEFAULT_SESSION_CACHE_MB),
                 readLlmBaseUrl(config),
                 readLlmModel(config),
-                readStabilityModel(config));
+                readStabilityModel(config),
+                readFreePackDownloadConsent(config));
     }
 
     public ConnectionMode mode() {
@@ -164,6 +171,36 @@ public final class ConnectionConfig {
     }
 
     /**
+     * Persisted Free Music Pack download choice. Missing or unknown values
+     * stay {@link FreePackDownloadConsent#UNSET}.
+     *
+     * @return consent choice
+     */
+    public FreePackDownloadConsent freePackDownloadConsent() {
+        return freePackDownloadConsent;
+    }
+
+    /**
+     * True when Hosted mode still needs the one-time download consent.
+     *
+     * @return whether the first-run consent gate is open
+     */
+    public boolean needsFreePackDownloadConsent() {
+        return mode == ConnectionMode.HOSTED
+                && freePackDownloadConsent == FreePackDownloadConsent.UNSET;
+    }
+
+    /**
+     * True when Hosted mode may fetch the Free Music Pack catalog and tracks.
+     *
+     * @return whether informed consent has been accepted
+     */
+    public boolean allowsFreePackDownload() {
+        return mode == ConnectionMode.HOSTED
+                && freePackDownloadConsent == FreePackDownloadConsent.ACCEPTED;
+    }
+
+    /**
      * True when this snapshot has no usable remote URL for the current mode.
      *
      * @return whether remote HTTP should stay offline
@@ -181,6 +218,24 @@ public final class ConnectionConfig {
     static void resetWarnFlagsForTests() {
         LEGACY_KEY_WARNED.set(false);
         LEGACY_SERVER_LOGGED.set(false);
+    }
+
+    private static FreePackDownloadConsent readFreePackDownloadConsent(IConfigurationManager config) {
+        String raw = null;
+        try {
+            raw = config.getConfig(MusicConfigDefaults.Connection.FREE_PACK_DOWNLOAD_CONSENT);
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Could not read connection.free_pack_download_consent: {}", failure.getMessage());
+        }
+        if (raw == null || raw.isBlank()) {
+            return FreePackDownloadConsent.UNSET;
+        }
+        Optional<FreePackDownloadConsent> parsed = FreePackDownloadConsent.parse(raw);
+        if (parsed.isPresent()) {
+            return parsed.get();
+        }
+        LOGGER.warn("Unknown connection.free_pack_download_consent '{}'; treating as unset", raw);
+        return FreePackDownloadConsent.UNSET;
     }
 
     private static ConnectionMode readMode(IConfigurationManager config) {

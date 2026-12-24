@@ -65,10 +65,16 @@ class ConnectionConfigTest {
         assertTrue(defaultsFileContainsProductionHosts());
         assertEquals("gpt-6-luna", connection.llmModel());
         assertEquals("hosted", configManager.getConfig(MusicConfigDefaults.Connection.MODE));
+        assertEquals(FreePackDownloadConsent.UNSET, connection.freePackDownloadConsent());
+        assertTrue(connection.needsFreePackDownloadConsent());
+        assertFalse(connection.allowsFreePackDownload());
+        assertEquals("unset",
+                configManager.getConfig(MusicConfigDefaults.Connection.FREE_PACK_DOWNLOAD_CONSENT));
         assertEquals(250, configManager.getConfig(MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB));
         assertEquals(200, configManager.getConfig(MusicConfigDefaults.Connection.SESSION_CACHE_MB));
         String defaults = Files.readString(defaultsFile);
         assertTrue(defaults.contains("mode: hosted"));
+        assertTrue(defaults.contains("free_pack_download_consent: unset"));
         assertTrue(defaults.contains("free_pack_cache_mb: 250"));
         assertTrue(defaults.contains("session_cache_mb: 200"));
         assertFalse(defaults.contains("hosted_account_token"));

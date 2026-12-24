@@ -55,6 +55,7 @@ class LiveLibraryReclaimRegressionTest {
                   mode: hosted
                   server_url: ""
                   free_pack_catalog_url: "http://127.0.0.1:1/catalog"
+                  free_pack_download_consent: accepted
                 """);
         MutableClock clock = new MutableClock(0L);
         MusicSystemManager manager = MusicSystemManager.startProduction(
@@ -94,6 +95,7 @@ class LiveLibraryReclaimRegressionTest {
                   mode: hosted
                   server_url: ""
                   free_pack_catalog_url: "http://127.0.0.1:1/catalog"
+                  free_pack_download_consent: accepted
                 playback:
                   disable_vanilla_music: true
                 """);

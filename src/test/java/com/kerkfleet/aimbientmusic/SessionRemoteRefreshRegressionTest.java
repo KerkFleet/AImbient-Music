@@ -213,6 +213,7 @@ class SessionRemoteRefreshRegressionTest {
                   mode: hosted
                   server_url: "%s"
                   free_pack_catalog_url: "%s"
+                  free_pack_download_consent: accepted
                 """.formatted(server.baseUrl(), server.url("/free-pack.json")));
         Files.writeString(tempDir.resolve("aimbient-music-credentials.yml"), """
                 hosted_account_token: "hosted-test-token-value"

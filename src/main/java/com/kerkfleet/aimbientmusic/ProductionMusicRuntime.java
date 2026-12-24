@@ -18,6 +18,7 @@ import org.apache.logging.log4j.Logger;
 import com.kerkfleet.aimbientmusic.configuration.ConnectionConfig;
 import com.kerkfleet.aimbientmusic.configuration.ConnectionMode;
 import com.kerkfleet.aimbientmusic.configuration.CredentialsFile;
+import com.kerkfleet.aimbientmusic.configuration.FreePackDownloadConsent;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.configuration.PlayerSettings;
@@ -204,6 +205,10 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         if (connection.mode() == ConnectionMode.LOCAL_ONLY) {
             return;
         }
+        if (!connection.allowsFreePackDownload()
+                && connection.mode() == ConnectionMode.HOSTED) {
+            return;
+        }
         ensureRemote();
         scheduleRemoteRefresh(true);
     }
@@ -240,6 +245,10 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         if (connection.mode() == ConnectionMode.LOCAL_ONLY) {
             return;
         }
+        if (!connection.allowsFreePackDownload()
+                && connection.mode() == ConnectionMode.HOSTED) {
+            return;
+        }
         scheduleRemoteRefresh(false);
     }
 
@@ -250,6 +259,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         ConnectionConfig next = ConnectionConfig.load(configManager);
         CredentialsFile nextCredentials = CredentialsFile.load(configDirectory);
         if (next.mode() == connection.mode()
+                && next.freePackDownloadConsent() == connection.freePackDownloadConsent()
                 && nextCredentials.hostedAccountToken().equals(credentials.hostedAccountToken())
                 && nextCredentials.stabilityApiKey().equals(credentials.stabilityApiKey())
                 && nextCredentials.llmApiKey().equals(credentials.llmApiKey())
@@ -274,8 +284,66 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         byokHourlyCap = null;
     }
 
+    /**
+     * True when Hosted mode is waiting for the one-time Free Music Pack consent.
+     *
+     * @return whether downloads stay blocked until the player chooses
+     */
+    boolean needsFreePackDownloadConsent() {
+        return connection != null && connection.needsFreePackDownloadConsent();
+    }
+
+    /**
+     * Records accepted consent and starts Hosted catalog work when a session
+     * is already running.
+     */
+    void acceptFreePackDownload() {
+        FreePackDownloadConsent.persistAccepted(configManager);
+        reloadConnectionSnapshot();
+        if (!sessionActive || connection.mode() == ConnectionMode.LOCAL_ONLY) {
+            return;
+        }
+        if (!connection.allowsFreePackDownload()) {
+            return;
+        }
+        if (library == null || remoteClosed) {
+            disposePorts();
+            wireFromConfig();
+        }
+        catalogOffline = connection.treatedAsOffline();
+        ensureRemote();
+        if (compositeLibrary != null) {
+            compositeLibrary.startSession();
+        }
+        scheduleRemoteRefresh(true);
+    }
+
+    /**
+     * Records declined consent, switches to {@code LOCAL_ONLY}, and stops any
+     * Hosted download work.
+     */
+    void declineFreePackDownload() {
+        FreePackDownloadConsent.persistDeclined(configManager);
+        boolean restartSession = sessionActive;
+        sessionActive = false;
+        cancelGeneration();
+        persistCaches();
+        disposePorts();
+        wireFromConfig();
+        if (restartSession) {
+            sessionActive = true;
+            catalogOffline = true;
+            ensureLibraryScanners();
+        }
+    }
+
     private void wireFromConfig() {
         connection = ConnectionConfig.load(configManager);
+        if (connection.mode() == ConnectionMode.HOSTED
+                && connection.freePackDownloadConsent() == FreePackDownloadConsent.DECLINED) {
+            FreePackDownloadConsent.persistDeclined(configManager);
+            connection = ConnectionConfig.load(configManager);
+        }
         credentials = CredentialsFile.load(configDirectory);
         Path tracks = configDirectory.resolve("aimbient-music").resolve("tracks");
         localLibrary = MusicSystemManager.startProductionLibrary(configManager, tracks);
@@ -485,7 +553,9 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         remoteClosed = false;
         catalogClient = new FreePackCatalogClient(
                 transport, FreePackCatalogClient.cacheFile(configDirectory), nanoTime, clock);
-        catalogClient.lastGoodCatalog().ifPresent(this::installFreePackCatalog);
+        if (connection.allowsFreePackDownload()) {
+            catalogClient.lastGoodCatalog().ifPresent(this::installFreePackCatalog);
+        }
     }
 
     private void scheduleRemoteRefresh(boolean force) {
@@ -667,6 +737,9 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     }
 
     private void installFreePackCatalog(CatalogV1 catalog) {
+        if (!connection.allowsFreePackDownload()) {
+            return;
+        }
         if (compositeLibrary != null && catalog != null) {
             compositeLibrary.replaceCatalog(
                     com.kerkfleet.aimbientmusic.library.CatalogSource.FREE_PACK, catalog.tracks());
@@ -725,6 +798,11 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     }
 
     private void reloadConnection() {
+        reloadConnectionSnapshot();
+        applyPendingModeIfIdle();
+    }
+
+    private void reloadConnectionSnapshot() {
         if (configManager instanceof com.kerkfleet.aimbientmusic.configuration.YamlConfigurationManager yaml) {
             try {
                 yaml.reload();
@@ -732,7 +810,8 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                 LOGGER.debug("Could not reload YAML before session start: {}", ex.getMessage());
             }
         }
-        applyPendingModeIfIdle();
+        connection = ConnectionConfig.load(configManager);
+        credentials = CredentialsFile.load(configDirectory);
     }
 
     private void ensureLibraryScanners() {

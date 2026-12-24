@@ -208,6 +208,7 @@ class OfflineFallbackTest {
                   mode: hosted
                   server_url: ""
                   free_pack_catalog_url: "%s"
+                  free_pack_download_consent: accepted
                 """.formatted(catalogUrl));
     }
 

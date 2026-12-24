@@ -9,9 +9,11 @@ import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSilencer;
 import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSuppressionPolicy;
 import com.kerkfleet.aimbientmusic.client.audio.openal.MinecraftVolumeSource;
 import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
+import com.kerkfleet.aimbientmusic.client.gui.FreePackConsentScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
 import com.kerkfleet.aimbientmusic.client.notice.ByokPauseNotice;
 import com.kerkfleet.aimbientmusic.client.notice.ClientChatNoticeSink;
+import com.kerkfleet.aimbientmusic.client.notice.FreePackConsentNotice;
 import com.kerkfleet.aimbientmusic.client.notice.HostedLimitNotice;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
 import com.kerkfleet.aimbientmusic.client.trigger.ClientContextAdapter;
@@ -52,7 +54,9 @@ public class ClientEvents {
     private static MinecraftGameStateGatherer gatherer;
     private static final ByokPauseNotice BYOK_PAUSE_NOTICE = new ByokPauseNotice();
     private static final HostedLimitNotice HOSTED_LIMIT_NOTICE = new HostedLimitNotice();
+    private static final FreePackConsentNotice FREE_PACK_CONSENT_NOTICE = new FreePackConsentNotice();
     private static final ClientChatNoticeSink CLIENT_CHAT = new ClientChatNoticeSink();
+    private static boolean consentScreenOffered;
 
     private ClientEvents() {
     }
@@ -88,6 +92,7 @@ public class ClientEvents {
             if (playerPresent && levelPresent) {
                 observeByokPauseNotice(systemManager);
                 observeHostedLimitNotice(systemManager);
+                observeFreePackConsent(minecraft, systemManager);
             }
             ClientMusicShell.get().acceptClientTick(
                     playerPresent,
@@ -285,6 +290,8 @@ public class ClientEvents {
         }
         BYOK_PAUSE_NOTICE.reset();
         HOSTED_LIMIT_NOTICE.reset();
+        FREE_PACK_CONSENT_NOTICE.reset();
+        consentScreenOffered = false;
     }
 
     private static void observeByokPauseNotice(MusicSystemManager systemManager) {
@@ -305,6 +312,19 @@ public class ClientEvents {
                 systemManager.hostedRateLimited(),
                 systemManager.hostedSpendCapReached(),
                 CLIENT_CHAT);
+    }
+
+    private static void observeFreePackConsent(Minecraft minecraft, MusicSystemManager systemManager) {
+        if (systemManager == null || !systemManager.isInitialized()) {
+            return;
+        }
+        boolean pending = systemManager.needsFreePackDownloadConsent();
+        FREE_PACK_CONSENT_NOTICE.observe(pending, CLIENT_CHAT);
+        if (!pending || consentScreenOffered || minecraft.screen != null) {
+            return;
+        }
+        consentScreenOffered = true;
+        minecraft.setScreen(new FreePackConsentScreen());
     }
 
     private static boolean readMusicMuted() {

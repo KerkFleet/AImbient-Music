@@ -673,6 +673,39 @@ public final class MusicSystemManager {
         return productionRuntime != null && productionRuntime.hostedSpendCapReached();
     }
 
+    /**
+     * True when Hosted mode still needs the one-time Free Music Pack consent.
+     *
+     * @return whether pack downloads stay blocked until the player chooses
+     */
+    public boolean needsFreePackDownloadConsent() {
+        return productionRuntime != null && productionRuntime.needsFreePackDownloadConsent();
+    }
+
+    /**
+     * Records accepted Free Music Pack download consent and starts Hosted
+     * catalog work for the current session.
+     */
+    public void acceptFreePackDownload() {
+        if (productionRuntime == null) {
+            return;
+        }
+        productionRuntime.acceptFreePackDownload();
+        rebindDirectorIfPortsChanged();
+    }
+
+    /**
+     * Records declined Free Music Pack download consent and falls back to
+     * {@code LOCAL_ONLY} so no runtime file download begins.
+     */
+    public void declineFreePackDownload() {
+        if (productionRuntime == null) {
+            return;
+        }
+        productionRuntime.declineFreePackDownload();
+        rebindDirectorIfPortsChanged();
+    }
+
     ProductionMusicRuntime productionRuntime() {
         return productionRuntime;
     }
