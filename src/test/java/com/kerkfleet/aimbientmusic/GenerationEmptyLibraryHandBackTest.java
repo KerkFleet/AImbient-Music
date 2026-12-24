@@ -166,6 +166,7 @@ class GenerationEmptyLibraryHandBackTest {
                   mode: hosted
                   server_url: "%s"
                   free_pack_catalog_url: "%s"
+                  free_pack_download_consent: accepted
                 music_system:
                   player_settings:
                     generation_frequency: 100

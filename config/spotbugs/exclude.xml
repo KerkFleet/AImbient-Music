@@ -74,6 +74,7 @@
             <Class name="com.kerkfleet.aimbientmusic.GenerationEmptyLibraryHandBackTest"/>
             <Class name="com.kerkfleet.aimbientmusic.SessionRemoteRefreshRegressionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.LiveLibraryReclaimRegressionTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.FreePackDownloadConsentTest"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
@@ -170,6 +171,8 @@
             <Class name="com.kerkfleet.aimbientmusic.GenerationEmptyLibraryHandBackTest$HangingServer"/>
             <Class name="com.kerkfleet.aimbientmusic.GenerationEmptyLibraryHandBackTest$HostedEmptyServer"/>
             <Class name="com.kerkfleet.aimbientmusic.SessionRemoteRefreshRegressionTest$HostedMockServer"/>
+            <Class name="com.kerkfleet.aimbientmusic.FreePackDownloadConsentTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.FreePackDownloadConsentTest$CountingCatalog"/>
         </Or>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>

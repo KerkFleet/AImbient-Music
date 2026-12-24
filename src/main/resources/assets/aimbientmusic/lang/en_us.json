@@ -56,6 +56,12 @@
     "aimbientmusic.notice.byokPaused": "BYOK generation paused after repeated failures. Saved tracks keep playing.",
     "aimbientmusic.notice.hostedRateLimited": "Hosted generation is rate limited. Saved tracks keep playing.",
     "aimbientmusic.notice.hostedSpendCap": "Hosted generation reached the spend cap. Saved tracks keep playing.",
+    "aimbientmusic.notice.freePackConsent": "AImbient Music can download the Free Music Pack. Choose Accept or Decline.",
+    "aimbientmusic.consent.title": "Download the Free Music Pack?",
+    "aimbientmusic.consent.body": "Hosted mode downloads Free Music Pack files from the hosted service.",
+    "aimbientmusic.consent.declineHint": "Decline keeps this client in Local Only mode with no pack download.",
+    "aimbientmusic.consent.accept": "Accept download",
+    "aimbientmusic.consent.decline": "Decline and use Local Only",
     "aimbientmusic.config.openFolder": "Open Config Folder",
     "key.categories.aimbientmusic": "AImbient Music",
     "key.aimbientmusic.open_status": "Open AImbient Music Status"

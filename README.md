@@ -82,7 +82,7 @@ Settings that exist in the YAML file include:
 
 `connection.mode` is `hosted` (default), `byok_stability`, or `local_only`. A mode change in YAML applies on the next world join or session start. Change the mode in the YAML file through **Open Config Folder**. There is no in-game mode cycle button.
 
-Hosted with an empty account token uses the Free Music Pack. Paid Hosted is an optional convenience service. `byok_stability` with an empty key plays local tracks and shows `BYOK key missing`. `local_only` never opens a network connection.
+Hosted with an empty account token uses the Free Music Pack. The first Hosted launch asks once before any Free Music Pack download. Accept stores `connection.free_pack_download_consent: accepted` and then downloads. Decline stores `declined`, switches `connection.mode` to `local_only`, and starts no pack download. Later launches honor that saved choice. Paid Hosted is an optional convenience service. `byok_stability` with an empty key plays local tracks and shows `BYOK key missing`. `local_only` never opens a network connection.
 
 Optional `llm_api_key` in the credentials file enables a BYOK LLM music director. Leave it blank to keep the cleaned deterministic prompt. The chat-completions host is `api.openai.com`. `connection.llm_model` sets the model. A Stability key alone is enough for BYOK generation. If the LLM call times out or returns unusable text, generation continues with the cleaned prompt.
 
@@ -96,7 +96,7 @@ Keep `config/aimbient-music-credentials.yml` private. Modpack authors must exclu
 
 ## Network disclosure
 
-The client may connect to `api.aimbientmusic.com` and `cdn.aimbientmusic.com` for the hosted service and Free Music Pack catalog, optionally to `api.stability.ai` when BYOK is enabled, and optionally to `api.openai.com` when `llm_api_key` is set. Download and redirect targets must use those hosts. `local_only` makes no outbound requests. Only structured Minecraft context is sent. The mod does not send player free text.
+The client may connect to `api.aimbientmusic.com` and `cdn.aimbientmusic.com` for the hosted service and Free Music Pack catalog after the one-time download consent is accepted, optionally to `api.stability.ai` when BYOK is enabled, and optionally to `api.openai.com` when `llm_api_key` is set. Download and redirect targets must use those hosts. `local_only` makes no outbound requests. Only structured Minecraft context is sent. The mod does not send player free text.
 
 ## Architecture
 

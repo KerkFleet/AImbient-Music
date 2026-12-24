@@ -502,6 +502,7 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 "mode",
                 "server_url",
                 "free_pack_catalog_url",
+                "free_pack_download_consent",
                 "free_pack_cache_mb",
                 "session_cache_mb",
                 "llm_base_url",

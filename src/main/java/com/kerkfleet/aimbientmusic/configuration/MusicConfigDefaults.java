@@ -1661,6 +1661,17 @@ public final class MusicConfigDefaults {
                                 "https://cdn.aimbientmusic.com/free-pack/catalog.json",
                                 "Free Music Pack catalog URL");
 
+                /**
+                 * One-time Free Music Pack download consent.
+                 * {@code unset} waits for the first Hosted launch notice.
+                 * {@code accepted} allows downloads. {@code declined} stays local-only.
+                 */
+                public static final ConfigPath<String> FREE_PACK_DOWNLOAD_CONSENT = ConfigPath.of(
+                                "connection.free_pack_download_consent",
+                                String.class,
+                                "unset",
+                                "Free Music Pack download consent (unset/accepted/declined)");
+
                 /** Persistent Free Music Pack cache cap in megabytes. */
                 public static final ConfigPath<Integer> FREE_PACK_CACHE_MB = ConfigPath.of(
                                 "connection.free_pack_cache_mb",
