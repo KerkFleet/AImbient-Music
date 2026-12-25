@@ -218,8 +218,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     }
 
     void endSession() {
-        if (!sessionActive && transport == null) {
-            persistLocalOnly();
+        if (!sessionActive) {
             return;
         }
         sessionActive = false;
