@@ -553,7 +553,10 @@ public final class MusicDirector implements PlaybackListener {
             looping = false;
             audio.setLooping(false);
         }
-        if (state == MusicDirectorState.PLAYING || pendingStart != null) {
+        // Fade only when combat or boss music actually took over. An unmatched
+        // fight leaves the current ambient track playing.
+        if ((state == MusicDirectorState.PLAYING || pendingStart != null)
+                && hardCombatOrBoss(currentPriority)) {
             fadeOutToSilenceAndCooldown();
         }
     }
