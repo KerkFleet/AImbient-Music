@@ -154,4 +154,37 @@ class OpenAlInvalidSourceStopTest {
             assertEquals(0, harness.al.createdSourceCount());
         }
     }
+
+    @Test
+    @DisplayName("A later play does not overwrite a source kept when isSource throws")
+    void playDoesNotOverwriteKeptSourceWhenIsSourceThrows() {
+        try (PlaybackHarness harness = new PlaybackHarness()) {
+            harness.play("live", "tiny-loop-44100.ogg", PlaybackHarness.start(0L, 0L, true));
+            List<Integer> live = harness.al.liveSourceIds();
+            assertEquals(1, live.size());
+            int sourceId = live.get(0);
+
+            harness.al.setThrowOnIsSource(true);
+            harness.playback.stopAll(FadeReason.SESSION_END);
+            harness.playback.pump();
+            assertEquals(1, harness.al.createdSourceCount());
+            assertTrue(harness.al.liveSourceIds().contains(sourceId));
+
+            harness.play("next", "tiny-loop-44100.ogg", PlaybackHarness.start(0L, 0L, true));
+            assertEquals(1, harness.al.createdSourceCount());
+            assertTrue(harness.al.liveSourceIds().contains(sourceId));
+            assertEquals(0, harness.al.deleteSourceCount(sourceId));
+
+            harness.al.setThrowOnIsSource(false);
+            harness.playback.stopAll(FadeReason.SESSION_END);
+            harness.playback.pump();
+
+            assertEquals(1, harness.al.sourceStopCount(sourceId));
+            assertEquals(1, harness.al.deleteSourceCount(sourceId));
+            assertFalse(harness.al.liveSourceIds().contains(sourceId));
+            assertEquals(0, harness.al.createdSourceCount());
+            assertEquals(List.of(), harness.al.invalidSourceStopCalls());
+            assertEquals(List.of(), harness.al.invalidDeleteSourceCalls());
+        }
+    }
 }

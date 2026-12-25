@@ -102,6 +102,9 @@ final class PlaybackSlot {
     void prepare(String nextTrackId, VorbisDecoder nextDecoder, boolean loop, float trim)
             throws IOException {
         release();
+        if (source != 0) {
+            throw new IOException("OpenAL source is still held");
+        }
         this.trackId = nextTrackId;
         this.decoder = nextDecoder;
         this.looping = loop;
