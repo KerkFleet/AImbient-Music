@@ -46,53 +46,12 @@ Dimension changes use the 30 second debounce window (`strategies.debouncing.dime
 
 ## Remote generation
 
-When `config/aimbient-music.yml` has both a server URL and an API key, and the existing new-versus-reuse roll chooses generate, the mod posts that context to the server and plays the audio bytes that come back. The roll is `music_system.strategies.track_selection.generation.new_generation_probability` (default **0.3**). There is no second probability. A reuse roll still plays a similar saved track and does not call the server.
+`connection.mode` is `hosted` (default), `byok_stability`, or `local_only`. Hosted requests use `connection.server_url`. The bundled default is `https://api.aimbientmusic.com`. Production uses that hardcoded host. Retired `music_system.server.*` keys are ignored.
 
-Set these in `config/aimbient-music.yml`:
+Account tokens and API keys belong in `config/aimbient-music-credentials.yml`, not in `config/aimbient-music.yml`. Leave `hosted_account_token` empty to use the Free Music Pack. The first Hosted launch asks once before any Free Music Pack download. `local_only` makes no outbound requests.
 
-- `music_system.server.current_url` — the exact URL the mod POSTs to. The bundled default is `https://api.aimbient-music.com`. `default_url` is not read for the request.
-- `music_system.server.auth.api_key` — the raw key. Leave it empty to stay on this machine. The mod does not ship a key.
-- `music_system.strategies.track_selection.generation.new_generation_probability` — chance that a successful play roll generates a new track instead of reusing one. Default `0.3`.
+When a play roll chooses generate, the client posts structured Minecraft context to the hosted service at `POST /v1/generate` and plays the audio that comes back. The client never sends player free text. A reuse roll still plays a similar saved track and does not call the remote API.
 
-Request timeout is `music_system.server.api.timeout_seconds` (default 30). The mod sends one HTTP/1.1 POST and does not follow redirects. `max_retries` is not used, so a failed call is not repeated.
+If generation fails, the game does not crash. Playback then uses a similar saved track when one exists, and otherwise stays silent.
 
-If the POST fails, the game does not crash. Playback then uses a similar saved track when one exists, and otherwise stays silent. The local tone is not substituted for a failed remote call.
-
-If the URL is blank or the key is blank, the mod does not open a socket. It can still play a short local tone. A missing key or an empty URL inside the HTTP connector itself also fails the request instead of throwing, so the same similar-track-then-silence path runs when that connector is used directly.
-
-This repository does not include a generation server, and this change does not check that any host accepts the request below. The body the client saves is played as a WAV.
-
-### Request contract
-
-```
-POST <music_system.server.current_url>
-Content-Type: application/json
-Accept: application/octet-stream
-Authorization: Bearer <api_key>
-X-API-Key: <api_key>
-```
-
-```json
-{
-  "durationSeconds": 30,
-  "context": {
-    "biome": "plains",
-    "weather": "clear",
-    "timeOfDay": "day",
-    "dimension": "overworld",
-    "underground": false,
-    "activity": "exploring",
-    "heightBand": "surface",
-    "structure": null,
-    "combat": false,
-    "boss": false,
-    "healthLevel": "high",
-    "nearbyMobCount": 0,
-    "lightLevel": 15,
-    "equipment": "exploration",
-    "mounted": false
-  }
-}
-```
-
-`durationSeconds` is the connector maximum, 30. `biome` is the biome category config key. A successful response is HTTP 200–299 whose body is the audio bytes (PCM WAV is what the local player can play). Any other HTTP status, an empty body, or a connection error is a failed generation.
+This repository does not include a generation server.
