@@ -68,6 +68,7 @@ public final class MusicSystemManager {
     private volatile boolean isShutdown;
     private volatile boolean librarySessionEnded;
     private volatile boolean clientSessionActive;
+    private volatile boolean clientSessionEnded;
     private ExecutorService libraryDiskExecutor;
 
     private static MusicSystemManager instance;
@@ -317,9 +318,13 @@ public final class MusicSystemManager {
 
     /**
      * Logout or world leave. Stops playback, resets to {@code IDLE}, and clears
-     * session state.
+     * session state. Repeated calls while the session is already ended do nothing.
      */
     public void onClientSessionEnded() {
+        if (clientSessionEnded) {
+            return;
+        }
+        clientSessionEnded = true;
         clientSessionActive = false;
         if (director == null) {
             return;
@@ -348,6 +353,7 @@ public final class MusicSystemManager {
             return;
         }
         clientSessionActive = true;
+        clientSessionEnded = false;
         librarySessionEnded = false;
         if (productionRuntime != null) {
             productionRuntime.startSession();

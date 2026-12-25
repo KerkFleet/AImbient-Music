@@ -66,6 +66,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     private volatile String lastDiskIoThread = "";
     private int indexWriteCount;
     private volatile boolean closed;
+    private boolean sessionPersisted;
 
     /**
      * Creates a library with the default 500 MB cache cap.
@@ -134,6 +135,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
             return CompletableFuture.completedFuture(null);
         }
         started = true;
+        sessionPersisted = false;
         if (!backgroundScan) {
             scanNow();
             return CompletableFuture.completedFuture(null);
@@ -240,14 +242,19 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
 
     /**
      * Persists play counts and shuts down background scanners.
+     *
+     * A later {@link #endSession()} writes again only after {@link #start()}.
      */
     public void endSession() {
         ExecutorService scan;
         ScheduledExecutorService incremental;
         synchronized (this) {
             recordDiskIo();
-            if (index.save()) {
-                indexWriteCount++;
+            if (!sessionPersisted) {
+                if (index.save()) {
+                    indexWriteCount++;
+                }
+                sessionPersisted = true;
             }
             started = false;
             scan = scanExecutor;
