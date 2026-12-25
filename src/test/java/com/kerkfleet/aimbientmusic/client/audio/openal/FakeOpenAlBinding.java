@@ -21,8 +21,13 @@ final class FakeOpenAlBinding implements OpenAlBinding {
     private final Map<Integer, Source> sources = new HashMap<>();
     private final Map<Integer, Buffer> buffers = new HashMap<>();
     private final List<short[]> uploadedPcm = new ArrayList<>();
+    private final List<Integer> sourceStopCalls = new ArrayList<>();
+    private final List<Integer> deleteSourceCalls = new ArrayList<>();
+    private final List<Integer> invalidSourceStopCalls = new ArrayList<>();
+    private final List<Integer> invalidDeleteSourceCalls = new ArrayList<>();
     private int nextId = 1;
     private boolean available = true;
+    private boolean throwOnIsSource;
 
     FakeOpenAlBinding(FakeClock clock) {
         this.clock = clock;
@@ -32,8 +37,63 @@ final class FakeOpenAlBinding implements OpenAlBinding {
         this.available = available;
     }
 
+    void setThrowOnIsSource(boolean throwOnIsSource) {
+        this.throwOnIsSource = throwOnIsSource;
+    }
+
     int createdSourceCount() {
         return liveSources.size();
+    }
+
+    List<Integer> liveSourceIds() {
+        return new ArrayList<>(liveSources);
+    }
+
+    List<Integer> sourceStopCalls() {
+        return List.copyOf(sourceStopCalls);
+    }
+
+    List<Integer> deleteSourceCalls() {
+        return List.copyOf(deleteSourceCalls);
+    }
+
+    int sourceStopCount(int sourceId) {
+        int count = 0;
+        for (Integer stopped : sourceStopCalls) {
+            if (stopped == sourceId) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    int deleteSourceCount(int sourceId) {
+        int count = 0;
+        for (Integer deleted : deleteSourceCalls) {
+            if (deleted == sourceId) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Drops a live source name without going through playback release, so later
+     * stop/delete calls see an invalid OpenAL name.
+     *
+     * @param sourceId source to invalidate
+     */
+    void invalidateSource(int sourceId) {
+        liveSources.remove(sourceId);
+        sources.remove(sourceId);
+    }
+
+    List<Integer> invalidSourceStopCalls() {
+        return List.copyOf(invalidSourceStopCalls);
+    }
+
+    List<Integer> invalidDeleteSourceCalls() {
+        return List.copyOf(invalidDeleteSourceCalls);
     }
 
     int createdBufferCount() {
@@ -178,7 +238,22 @@ final class FakeOpenAlBinding implements OpenAlBinding {
     }
 
     @Override
+    public boolean isSource(int source) {
+        if (throwOnIsSource) {
+            throw new IllegalStateException("isSource failed");
+        }
+        if (!available) {
+            return false;
+        }
+        return source != 0 && liveSources.contains(source);
+    }
+
+    @Override
     public void sourceStop(int source) {
+        sourceStopCalls.add(source);
+        if (!isSource(source)) {
+            invalidSourceStopCalls.add(source);
+        }
         Source target = sources.get(source);
         if (target == null) {
             return;
@@ -216,6 +291,10 @@ final class FakeOpenAlBinding implements OpenAlBinding {
 
     @Override
     public void deleteSource(int source) {
+        deleteSourceCalls.add(source);
+        if (!isSource(source)) {
+            invalidDeleteSourceCalls.add(source);
+        }
         liveSources.remove(source);
         sources.remove(source);
     }

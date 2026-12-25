@@ -89,6 +89,14 @@ public interface OpenAlBinding {
     void sourceStop(int source);
 
     /**
+     * Returns whether {@code source} is a live OpenAL source name.
+     *
+     * @param source source id
+     * @return true when stop and delete are valid for {@code source}
+     */
+    boolean isSource(int source);
+
+    /**
      * Sets source gain.
      *
      * @param source source id

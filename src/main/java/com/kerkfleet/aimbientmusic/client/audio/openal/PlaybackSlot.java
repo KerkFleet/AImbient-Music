@@ -102,6 +102,9 @@ final class PlaybackSlot {
     void prepare(String nextTrackId, VorbisDecoder nextDecoder, boolean loop, float trim)
             throws IOException {
         release();
+        if (source != 0) {
+            throw new IOException("OpenAL source is still held");
+        }
         this.trackId = nextTrackId;
         this.decoder = nextDecoder;
         this.looping = loop;
@@ -200,15 +203,9 @@ final class PlaybackSlot {
     }
 
     void release() {
+        releaseSource();
         if (source != 0) {
-            al.sourceStop(source);
-            int queued = al.getSourcei(source, OpenAlBinding.BUFFERS_QUEUED);
-            while (queued > 0) {
-                al.sourceUnqueueBuffers(source);
-                queued--;
-            }
-            al.deleteSource(source);
-            source = 0;
+            return;
         }
         for (int buffer : buffers) {
             if (buffer != 0) {
@@ -230,6 +227,37 @@ final class PlaybackSlot {
         framesPlayed = 0L;
         fadeGain = 1.0f;
         trimGain = 1.0f;
+    }
+
+    /**
+     * Stops and deletes the source only when OpenAL can confirm the name.
+     * An unavailable context or a failed {@code isSource} check keeps the handle
+     * so a later release can still stop and delete a live source.
+     */
+    private void releaseSource() {
+        int releasing = source;
+        if (releasing == 0) {
+            return;
+        }
+        if (!al.isAvailable()) {
+            return;
+        }
+        boolean live;
+        try {
+            live = al.isSource(releasing);
+        } catch (RuntimeException ex) {
+            return;
+        }
+        if (live) {
+            al.sourceStop(releasing);
+            int queued = al.getSourcei(releasing, OpenAlBinding.BUFFERS_QUEUED);
+            while (queued > 0) {
+                al.sourceUnqueueBuffers(releasing);
+                queued--;
+            }
+            al.deleteSource(releasing);
+        }
+        source = 0;
     }
 
     private void fillFreeBuffers() throws IOException {

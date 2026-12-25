@@ -68,6 +68,17 @@ public final class LwjglOpenAlBinding implements OpenAlBinding {
     }
 
     @Override
+    public boolean isSource(int source) {
+        if (source == 0) {
+            return false;
+        }
+        if (!isAvailable()) {
+            throw new IllegalStateException("OpenAL context is unavailable");
+        }
+        return AL10.alIsSource(source);
+    }
+
+    @Override
     public void sourceGain(int source, float gain) {
         AL10.alSourcef(source, AL10.AL_GAIN, gain);
     }
