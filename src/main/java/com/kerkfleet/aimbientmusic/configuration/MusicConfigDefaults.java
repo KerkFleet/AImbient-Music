@@ -924,19 +924,6 @@ public final class MusicConfigDefaults {
          */
         public static final class Server {
 
-                // Server URLs
-                public static final ConfigPath<String> DEFAULT_URL = ConfigPath.of(
-                                "music_system.server.default_url",
-                                String.class,
-                                "https://api.aimbient-music.com",
-                                "Default server URL");
-
-                public static final ConfigPath<String> CURRENT_URL = ConfigPath.of(
-                                "music_system.server.current_url",
-                                String.class,
-                                "https://api.aimbient-music.com",
-                                "Current server URL (user configurable)");
-
                 // API settings
                 public static final ConfigPath<Integer> API_TIMEOUT_SECONDS = ConfigPath.of(
                                 "music_system.server.api.timeout_seconds",
