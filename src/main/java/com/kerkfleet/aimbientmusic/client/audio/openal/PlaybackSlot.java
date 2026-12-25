@@ -200,16 +200,9 @@ final class PlaybackSlot {
     }
 
     void release() {
-        int releasing = source;
-        source = 0;
-        if (releasing != 0 && al.isSource(releasing)) {
-            al.sourceStop(releasing);
-            int queued = al.getSourcei(releasing, OpenAlBinding.BUFFERS_QUEUED);
-            while (queued > 0) {
-                al.sourceUnqueueBuffers(releasing);
-                queued--;
-            }
-            al.deleteSource(releasing);
+        releaseSource();
+        if (source != 0) {
+            return;
         }
         for (int buffer : buffers) {
             if (buffer != 0) {
@@ -231,6 +224,37 @@ final class PlaybackSlot {
         framesPlayed = 0L;
         fadeGain = 1.0f;
         trimGain = 1.0f;
+    }
+
+    /**
+     * Stops and deletes the source only when OpenAL can confirm the name.
+     * An unavailable context or a failed {@code isSource} check keeps the handle
+     * so a later release can still stop and delete a live source.
+     */
+    private void releaseSource() {
+        int releasing = source;
+        if (releasing == 0) {
+            return;
+        }
+        if (!al.isAvailable()) {
+            return;
+        }
+        boolean live;
+        try {
+            live = al.isSource(releasing);
+        } catch (RuntimeException ex) {
+            return;
+        }
+        if (live) {
+            al.sourceStop(releasing);
+            int queued = al.getSourcei(releasing, OpenAlBinding.BUFFERS_QUEUED);
+            while (queued > 0) {
+                al.sourceUnqueueBuffers(releasing);
+                queued--;
+            }
+            al.deleteSource(releasing);
+        }
+        source = 0;
     }
 
     private void fillFreeBuffers() throws IOException {

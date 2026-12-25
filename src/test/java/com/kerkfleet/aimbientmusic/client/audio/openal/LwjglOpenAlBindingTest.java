@@ -43,6 +43,22 @@ class LwjglOpenAlBindingTest {
     }
 
     @Test
+    @DisplayName("isSource throws when no OpenAL context is current")
+    void isSourceThrowsWhenContextUnavailable() {
+        try (MockedStatic<ALC10> alc10 = mockStatic(ALC10.class);
+                MockedStatic<AL10> al10 = mockStatic(AL10.class)) {
+            alc10.when(ALC10::alcGetCurrentContext).thenReturn(0L);
+
+            try {
+                new LwjglOpenAlBinding().isSource(SOURCE_ID);
+                throw new AssertionError("expected unavailable context to fail isSource");
+            } catch (IllegalStateException expected) {
+                al10.verifyNoInteractions();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("isSource follows alIsSource when a context is current")
     void isSourceQueriesLiveName() {
         try (MockedStatic<ALC10> alc10 = mockStatic(ALC10.class);

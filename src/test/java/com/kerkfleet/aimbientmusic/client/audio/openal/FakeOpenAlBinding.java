@@ -27,6 +27,7 @@ final class FakeOpenAlBinding implements OpenAlBinding {
     private final List<Integer> invalidDeleteSourceCalls = new ArrayList<>();
     private int nextId = 1;
     private boolean available = true;
+    private boolean throwOnIsSource;
 
     FakeOpenAlBinding(FakeClock clock) {
         this.clock = clock;
@@ -34,6 +35,10 @@ final class FakeOpenAlBinding implements OpenAlBinding {
 
     void setAvailable(boolean available) {
         this.available = available;
+    }
+
+    void setThrowOnIsSource(boolean throwOnIsSource) {
+        this.throwOnIsSource = throwOnIsSource;
     }
 
     int createdSourceCount() {
@@ -234,6 +239,12 @@ final class FakeOpenAlBinding implements OpenAlBinding {
 
     @Override
     public boolean isSource(int source) {
+        if (throwOnIsSource) {
+            throw new IllegalStateException("isSource failed");
+        }
+        if (!available) {
+            return false;
+        }
         return source != 0 && liveSources.contains(source);
     }
 

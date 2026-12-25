@@ -101,4 +101,57 @@ class OpenAlInvalidSourceStopTest {
             assertEquals(0, harness.al.createdBufferCount());
         }
     }
+
+    @Test
+    @DisplayName("stopAll keeps a live source handle when the OpenAL context is unavailable")
+    void stopAllKeepsHandleWhenContextUnavailable() {
+        try (PlaybackHarness harness = new PlaybackHarness()) {
+            harness.play("live", "tiny-loop-44100.ogg", PlaybackHarness.start(0L, 0L, true));
+            List<Integer> live = harness.al.liveSourceIds();
+            assertEquals(1, live.size());
+            int sourceId = live.get(0);
+
+            harness.al.setAvailable(false);
+            harness.playback.stopAll(FadeReason.SESSION_END);
+            harness.playback.pump();
+            assertEquals(1, harness.al.createdSourceCount());
+            assertEquals(0, harness.al.sourceStopCount(sourceId));
+            assertEquals(0, harness.al.deleteSourceCount(sourceId));
+
+            harness.al.setAvailable(true);
+            harness.playback.stopAll(FadeReason.SESSION_END);
+            harness.playback.pump();
+
+            assertEquals(1, harness.al.sourceStopCount(sourceId));
+            assertEquals(1, harness.al.deleteSourceCount(sourceId));
+            assertEquals(0, harness.al.createdSourceCount());
+            assertEquals(List.of(), harness.al.invalidSourceStopCalls());
+            assertEquals(List.of(), harness.al.invalidDeleteSourceCalls());
+        }
+    }
+
+    @Test
+    @DisplayName("stopAll keeps a live source handle when isSource throws")
+    void stopAllKeepsHandleWhenIsSourceThrows() {
+        try (PlaybackHarness harness = new PlaybackHarness()) {
+            harness.play("live", "tiny-loop-44100.ogg", PlaybackHarness.start(0L, 0L, true));
+            List<Integer> live = harness.al.liveSourceIds();
+            assertEquals(1, live.size());
+            int sourceId = live.get(0);
+
+            harness.al.setThrowOnIsSource(true);
+            harness.playback.stopAll(FadeReason.SESSION_END);
+            harness.playback.pump();
+            assertEquals(1, harness.al.createdSourceCount());
+            assertEquals(0, harness.al.deleteSourceCount(sourceId));
+
+            harness.al.setThrowOnIsSource(false);
+            harness.playback.stopAll(FadeReason.SESSION_END);
+            harness.playback.pump();
+
+            assertEquals(1, harness.al.sourceStopCount(sourceId));
+            assertEquals(1, harness.al.deleteSourceCount(sourceId));
+            assertEquals(0, harness.al.createdSourceCount());
+        }
+    }
 }
