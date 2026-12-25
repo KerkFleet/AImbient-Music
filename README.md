@@ -3,7 +3,7 @@
 > AI-generated ambient music that replaces vanilla Minecraft music with immersive, context-aware soundscapes.
 
 [![CI](https://github.com/KerkFleet/AImbient-Music/actions/workflows/ci.yml/badge.svg)](https://github.com/KerkFleet/AImbient-Music/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.txt)
+[![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-blue.svg)](LICENSE.txt)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.20.1-green.svg)](https://www.minecraft.net)
 [![Forge](https://img.shields.io/badge/Forge-47.4.0+-orange.svg)](https://files.minecraftforge.net/)
 
@@ -162,7 +162,7 @@ This repository does not ship a generation server or bundled music library.
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE.txt](LICENSE.txt).
+Copyright (c) 2025-2026 KerkFleet. All rights reserved. See [LICENSE.txt](LICENSE.txt).
 
 ## Acknowledgments
 
