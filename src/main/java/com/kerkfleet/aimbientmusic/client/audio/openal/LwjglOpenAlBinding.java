@@ -68,6 +68,18 @@ public final class LwjglOpenAlBinding implements OpenAlBinding {
     }
 
     @Override
+    public boolean isSource(int source) {
+        if (source == 0 || !isAvailable()) {
+            return false;
+        }
+        try {
+            return AL10.alIsSource(source);
+        } catch (RuntimeException | UnsatisfiedLinkError ex) {
+            return false;
+        }
+    }
+
+    @Override
     public void sourceGain(int source, float gain) {
         AL10.alSourcef(source, AL10.AL_GAIN, gain);
     }

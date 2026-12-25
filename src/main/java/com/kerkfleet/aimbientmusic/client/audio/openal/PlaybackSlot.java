@@ -200,15 +200,16 @@ final class PlaybackSlot {
     }
 
     void release() {
-        if (source != 0) {
-            al.sourceStop(source);
-            int queued = al.getSourcei(source, OpenAlBinding.BUFFERS_QUEUED);
+        int releasing = source;
+        source = 0;
+        if (releasing != 0 && al.isSource(releasing)) {
+            al.sourceStop(releasing);
+            int queued = al.getSourcei(releasing, OpenAlBinding.BUFFERS_QUEUED);
             while (queued > 0) {
-                al.sourceUnqueueBuffers(source);
+                al.sourceUnqueueBuffers(releasing);
                 queued--;
             }
-            al.deleteSource(source);
-            source = 0;
+            al.deleteSource(releasing);
         }
         for (int buffer : buffers) {
             if (buffer != 0) {
