@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -16,7 +15,6 @@ import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
 import com.kerkfleet.aimbientmusic.client.gather.ClientCombatMemory;
 import com.kerkfleet.aimbientmusic.client.gather.ClientNearbyMobScan;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
-import com.kerkfleet.aimbientmusic.client.gather.LiveCombatTargeting;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
 import com.kerkfleet.aimbientmusic.client.gather.StructureSightingCollector;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
@@ -162,8 +160,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 "health", "maxHealth", "timeSinceLastDamage", "timeSinceLastAttack",
                 "isSneaking", "isSprinting", "isSwimming", "isFlying", "isRiding",
                 "isSailing", "isFishing", "isSleeping",
-                "movementSpeed", "mainHandItem", "offHandItem", "armorItems",
-                "nearbyHostileMobCount", "nearbyPassiveMobCount", "mobsTargetingPlayer",
+                "movementSpeed", "mainHandItem",
+                "nearbyHostileMobCount",
                 "nearbyBossEntities", "distanceToNearestHostile", "nearbyStructures",
                 "distanceToNearestStructure");
 
@@ -236,14 +234,9 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final boolean isFishing;
         private final boolean isSleeping;
         private final boolean paused;
-        private final boolean windowFocused;
         private final double movementSpeed;
         private final String mainHandItem;
-        private final String offHandItem;
-        private final List<String> armorItems;
         private final int nearbyHostileMobCount;
-        private final int nearbyPassiveMobCount;
-        private final int mobsTargetingPlayer;
         private final List<String> nearbyBossEntities;
         private final boolean bossBarVisible;
         private final double distanceToNearestHostile;
@@ -251,7 +244,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final List<NearbyStructureScan.Sighting> structureSightings;
         private final boolean structureDataAvailable;
         private final double distanceToNearestStructure;
-        private final int stateHash;
 
         public MinecraftGameState(Minecraft minecraft, LocalPlayer player, Level level, long timestamp,
                 IConfigurationManager configManager, ClientCombatMemory combatMemory) {
@@ -305,19 +297,14 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.isFishing = player.fishing != null;
             this.isSleeping = player.isSleeping();
             this.paused = minecraft.isPaused();
-            this.windowFocused = minecraft.isWindowActive();
             this.movementSpeed = calculateMovementSpeed(player);
 
             // === EQUIPMENT DATA ===
             this.mainHandItem = getItemId(player.getMainHandItem());
-            this.offHandItem = getItemId(player.getOffhandItem());
-            this.armorItems = getArmorItemIds(player);
 
             // === MOB DATA ===
             var mobData = calculateMobData(player, level, configManager, memory, timestamp);
             this.nearbyHostileMobCount = mobData.hostileCount;
-            this.nearbyPassiveMobCount = mobData.passiveCount;
-            this.mobsTargetingPlayer = mobData.targetingCount;
             this.nearbyBossEntities = mobData.bossEntities;
             this.bossBarVisible = BossBarVisibility.isVisible(minecraft);
             this.distanceToNearestHostile = mobData.nearestHostileDistance;
@@ -330,9 +317,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.structureSightings = structureData.sightings;
             this.structureDataAvailable = structureData.structureDataAvailable;
             this.distanceToNearestStructure = structureData.nearestDistance;
-
-            // Calculate state hash for efficient comparison
-            this.stateHash = calculateStateHash();
         }
 
         private static String precipitationLabel(Biome biome, BlockPos playerPos) {
@@ -452,17 +436,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             }
         }
 
-        private List<String> getArmorItemIds(LocalPlayer player) {
-            try {
-                return player.getInventory().armor.stream()
-                        .map(this::getItemId)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toList());
-            } catch (RuntimeException e) {
-                return List.of();
-            }
-        }
-
         private MobData calculateMobData(
                 LocalPlayer player,
                 Level level,
@@ -475,7 +448,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             List<BossSample> bossSamples = new ArrayList<>();
             List<HostileProximity.Sample> hostileSamples = new ArrayList<>();
             var seenHostileIds = ClientCombatMemory.newSeenIds();
-            int[] passiveCount = {0};
             Set<Integer> seenEntityIds = new HashSet<>();
 
             scanEntities(
@@ -488,8 +460,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     bossSamples,
                     hostileSamples,
                     seenHostileIds,
-                    seenEntityIds,
-                    passiveCount);
+                    seenEntityIds);
 
             HostileProximity.Result proximity = HostileProximity.measure(hostileSamples);
             if (ClientNearbyMobScan.needsRenderingFallback(proximity)) {
@@ -503,18 +474,13 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                         bossSamples,
                         hostileSamples,
                         seenHostileIds,
-                        seenEntityIds,
-                        passiveCount);
+                        seenEntityIds);
                 proximity = HostileProximity.measure(hostileSamples);
             }
             memory.retainHostiles(seenHostileIds);
 
             double nearestHostileDistance = ClientNearbyMobScan.reportedNearest(proximity);
-            // Live combat still reads targeting count until this path is replaced.
-            // Client targeting AI is not reliable, so nearby hostiles feed that field.
-            int targetingCount = LiveCombatTargeting.targetingCount(proximity.count());
-            return new MobData(proximity.count(), passiveCount[0], targetingCount,
-                    nearestBossIds(bossSamples), nearestHostileDistance);
+            return new MobData(proximity.count(), nearestBossIds(bossSamples), nearestHostileDistance);
         }
 
         private static double readBossRadius(IConfigurationManager configManager) {
@@ -561,8 +527,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 List<BossSample> bossSamples,
                 List<HostileProximity.Sample> hostileSamples,
                 Set<Integer> seenHostileIds,
-                Set<Integer> seenEntityIds,
-                int[] passiveCount) {
+                Set<Integer> seenEntityIds) {
             if (entities == null) {
                 return;
             }
@@ -586,8 +551,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                         if (hostile) {
                             memory.observeHostile(
                                     timestamp, mob.getId(), mob.getHealth(), seenHostileIds);
-                        } else {
-                            passiveCount[0]++;
                         }
                     }
                 } catch (RuntimeException e) {
@@ -626,30 +589,17 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             }
         }
 
-        private int calculateStateHash() {
-            return Objects.hash(
-                    gameTime, yLevel, lightLevel, biomeId, dimensionId, isRaining,
-                    health, isSneaking, isSprinting, isSwimming, isFlying, isRiding,
-                    isSailing, isFishing, isSleeping,
-                    mainHandItem, nearbyHostileMobCount, mobsTargetingPlayer);
-        }
-
         // Helper classes for data organization
         private record BossSample(String entityTypeId, double distance) {
         }
 
         private static class MobData {
             final int hostileCount;
-            final int passiveCount;
-            final int targetingCount;
             final List<String> bossEntities;
             final double nearestHostileDistance;
 
-            MobData(int hostileCount, int passiveCount, int targetingCount,
-                    List<String> bossEntities, double nearestHostileDistance) {
+            MobData(int hostileCount, List<String> bossEntities, double nearestHostileDistance) {
                 this.hostileCount = hostileCount;
-                this.passiveCount = passiveCount;
-                this.targetingCount = targetingCount;
                 this.bossEntities = List.copyOf(bossEntities);
                 this.nearestHostileDistance = nearestHostileDistance;
             }
@@ -825,11 +775,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         }
 
         @Override
-        public boolean isWindowFocused() {
-            return windowFocused;
-        }
-
-        @Override
         public boolean isRiding() {
             return isRiding;
         }
@@ -860,28 +805,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         }
 
         @Override
-        public String getOffHandItem() {
-            return offHandItem;
-        }
-
-        @Override
-        public List<String> getArmorItems() {
-            return armorItems;
-        }
-
-        @Override
         public int getNearbyHostileMobCount() {
             return nearbyHostileMobCount;
-        }
-
-        @Override
-        public int getNearbyPassiveMobCount() {
-            return nearbyPassiveMobCount;
-        }
-
-        @Override
-        public int getMobsTargetingPlayer() {
-            return mobsTargetingPlayer;
         }
 
         @Override
@@ -915,11 +840,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         }
 
         @Override
-        public int getStateHash() {
-            return stateHash;
-        }
-
-        @Override
         public boolean isValid() {
             return gameTime >= 0 &&
                     timestamp > 0 &&
@@ -937,7 +857,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     ", biome='" + biomeId + '\'' +
                     ", dimension='" + dimensionId + '\'' +
                     ", health=" + health + "/" + maxHealth +
-                    ", mobsTargeting=" + mobsTargetingPlayer +
                     ", raining=" + isRaining +
                     ", timestamp=" + timestamp +
                     '}';

@@ -26,6 +26,7 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * @param elytraFlying          Elytra fall-flying
  * @param mounted               riding a vehicle
  * @param health                current health
+ * @param maxHealth             maximum health
  * @param timeSinceLastDamage   millis since last damage taken, or negative
  * @param timeSinceLastAttack   millis since last damage dealt, or negative
  * @param nearbyHostileCount    nearby hostile count
@@ -35,7 +36,6 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * @param structures            structure sightings with origin chunks
  * @param structureDataAvailable true when structure data could be read
  * @param paused                client paused, including lost-focus pause
- * @param windowFocused         window focus
  * @param environment           {@code SURFACE}, {@code CAVE}, or {@code UNDERWATER}
  * @param bossEntityId          nearest boss entity type id, or empty
  * @param biomePrecipitation    {@code none}, {@code rain}, {@code snow}, or empty
@@ -60,6 +60,7 @@ public record RawClientObservation(
         boolean elytraFlying,
         boolean mounted,
         float health,
+        float maxHealth,
         long timeSinceLastDamage,
         long timeSinceLastAttack,
         int nearbyHostileCount,
@@ -69,7 +70,6 @@ public record RawClientObservation(
         List<StructureSighting> structures,
         boolean structureDataAvailable,
         boolean paused,
-        boolean windowFocused,
         String environment,
         String bossEntityId,
         String biomePrecipitation,
@@ -86,6 +86,9 @@ public record RawClientObservation(
         activity = blankToUnknown(activity);
         biomeTags = biomeTags == null ? Set.of() : Set.copyOf(biomeTags);
         structures = structures == null ? List.of() : List.copyOf(structures);
+        if (maxHealth <= 0.0f) {
+            maxHealth = 20.0f;
+        }
         if (nearbyHostileCount < 0) {
             nearbyHostileCount = 0;
         }
@@ -129,8 +132,7 @@ public record RawClientObservation(
             boolean nearbyBossEntity,
             List<StructureSighting> structures,
             boolean structureDataAvailable,
-            boolean paused,
-            boolean windowFocused) {
+            boolean paused) {
         this(
                 playerAndLevelPresent,
                 dimension,
@@ -148,6 +150,7 @@ public record RawClientObservation(
                 elytraFlying,
                 mounted,
                 health,
+                20.0f,
                 timeSinceLastDamage,
                 timeSinceLastAttack,
                 nearbyHostileCount,
@@ -157,7 +160,6 @@ public record RawClientObservation(
                 structures,
                 structureDataAvailable,
                 paused,
-                windowFocused,
                 ContextFingerprint.defaultEnvironment(underground, activity),
                 "",
                 "",
@@ -197,8 +199,7 @@ public record RawClientObservation(
                 false,
                 List.of(),
                 false,
-                false,
-                true);
+                false);
     }
 
     private static String blankToUnknown(String value) {

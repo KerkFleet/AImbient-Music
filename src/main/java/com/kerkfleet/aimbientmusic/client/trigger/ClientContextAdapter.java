@@ -101,6 +101,7 @@ public final class ClientContextAdapter {
                 observation.elytraFlying(),
                 observation.mounted(),
                 observation.health(),
+                observation.maxHealth(),
                 EntityTickTimes.absoluteTimestamp(now, observation.timeSinceLastDamage()),
                 EntityTickTimes.absoluteTimestamp(now, observation.timeSinceLastAttack()),
                 observation.nearbyHostileCount(),

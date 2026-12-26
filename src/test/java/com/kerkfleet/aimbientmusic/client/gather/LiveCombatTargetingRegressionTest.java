@@ -1,6 +1,5 @@
 package com.kerkfleet.aimbientmusic.client.gather;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,14 +30,11 @@ class LiveCombatTargetingRegressionTest {
     @Test
     @DisplayName("Five nearby hostiles keep ordinary live combat music working")
     void fiveNearbyHostilesEnterLiveCombat() {
-        int targeting = LiveCombatTargeting.targetingCount(5);
-        assertEquals(5, targeting);
-
         MutableClock clock = new MutableClock(0L);
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
         stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L));
 
-        ContextSnapshot hostiles = plains(targeting, 8.0, -1L);
+        ContextSnapshot hostiles = plains(5, 8.0, -1L);
         stabilizer.tick(hostiles);
         hold(stabilizer, clock, hostiles, 4_000L);
         assertFalse(stabilizer.inCombat());
@@ -50,27 +46,24 @@ class LiveCombatTargetingRegressionTest {
     @Test
     @DisplayName("No nearby hostiles does not invent live combat")
     void noHostilesStayOutOfLiveCombat() {
-        int targeting = LiveCombatTargeting.targetingCount(0);
-        assertEquals(0, targeting);
-
         MutableClock clock = new MutableClock(0L);
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
         stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L));
 
-        ContextSnapshot quiet = plains(targeting, Double.POSITIVE_INFINITY, -1L);
+        ContextSnapshot quiet = plains(0, Double.POSITIVE_INFINITY, -1L);
         hold(stabilizer, clock, quiet, 5_000L);
         assertFalse(stabilizer.inCombat());
     }
 
     @Test
-    @DisplayName("Gatherer feeds live targeting from hostiles and does not call getTarget")
-    void gathererKeepsLiveTargetingWithoutGetTarget() throws Exception {
+    @DisplayName("Gatherer feeds live combat from nearby hostiles and does not call getTarget")
+    void gathererKeepsLiveCombatWithoutGetTarget() throws Exception {
         String gatherer = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/MinecraftGameStateGatherer.java"));
 
         assertFalse(gatherer.contains(".getTarget("));
-        assertFalse(gatherer.contains("targetingCount = 0"));
-        assertTrue(gatherer.contains("LiveCombatTargeting.targetingCount"));
+        assertTrue(gatherer.contains("HostileProximity"));
+        assertTrue(gatherer.contains("nearbyHostileMobCount"));
     }
 
     private static void hold(

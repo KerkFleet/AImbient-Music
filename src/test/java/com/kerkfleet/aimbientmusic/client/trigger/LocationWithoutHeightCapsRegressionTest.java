@@ -109,6 +109,7 @@ class LocationWithoutHeightCapsRegressionTest {
         when(state.isSprinting()).thenReturn(false);
         when(state.getMovementSpeed()).thenReturn(0.0);
         when(state.getHealth()).thenReturn(20.0f);
+        when(state.getMaxHealth()).thenReturn(20.0f);
         when(state.getTimeSinceLastDamage()).thenReturn(-1L);
         when(state.getTimeSinceLastAttack()).thenReturn(-1L);
         when(state.getNearbyHostileMobCount()).thenReturn(0);
@@ -117,7 +118,6 @@ class LocationWithoutHeightCapsRegressionTest {
         when(state.getNearbyBossEntities()).thenReturn(List.of());
         when(state.isStructureDataAvailable()).thenReturn(false);
         when(state.isPaused()).thenReturn(false);
-        when(state.isWindowFocused()).thenReturn(true);
         return state;
     }
 

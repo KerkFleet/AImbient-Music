@@ -123,8 +123,7 @@ class ClientEventsDirectorWiringTest {
                 false,
                 List.of(new StructureSighting("minecraft:village_plains", 1, 2)),
                 true,
-                false,
-                true);
+                false);
     }
 
     private static final class FakeSource implements ClientContextSource {

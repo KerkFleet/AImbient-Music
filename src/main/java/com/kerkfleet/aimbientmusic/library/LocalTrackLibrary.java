@@ -121,8 +121,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         this.selector = new TrackSelector(
                 Objects.requireNonNull(random, "random"),
                 topK,
-                recencyN,
-                TrackSelector.DEFAULT_MIN_SCORE);
+                recencyN);
     }
 
     /**

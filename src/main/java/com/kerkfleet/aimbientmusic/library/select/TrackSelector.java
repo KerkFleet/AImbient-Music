@@ -24,9 +24,9 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
  * Candidates outside the request lane are never eligible. Inside the lane,
  * the best rung that has an eligible candidate is used. Rungs 1-3 exclude a
  * different environment. Untagged tracks match as general ambient on rung 4.
- * The last {@code N} plays are skipped when an alternative scores above the
- * minimum; otherwise {@code N} relaxes. Beyond {@code N}, a smooth penalty
- * decays over the last 20 plays.
+ * The last {@code N} plays are skipped when an alternative remains; otherwise
+ * {@code N} relaxes. Beyond {@code N}, a smooth penalty decays over the last
+ * 20 plays.
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -44,9 +44,6 @@ public final class TrackSelector {
 
     /** Inclusive upper bound for configurable K. */
     public static final int MAX_TOP_K = 8;
-
-    /** Default minimum score used when deciding whether recency can exclude. */
-    public static final double DEFAULT_MIN_SCORE = 0.0;
 
     static final double MAX_RECENCY_PENALTY = 0.45;
 
@@ -68,16 +65,15 @@ public final class TrackSelector {
     private final Random random;
     private final int topK;
     private final int recencyN;
-    private final double minScore;
     private OptionalInt lastSelectionRung = OptionalInt.empty();
 
     /**
-     * Creates a selector with default K, N, and minimum score.
+     * Creates a selector with default K and N.
      *
      * @param random injected RNG so tests can fix the seed
      */
     public TrackSelector(Random random) {
-        this(random, DEFAULT_TOP_K, DEFAULT_RECENCY_N, DEFAULT_MIN_SCORE);
+        this(random, DEFAULT_TOP_K, DEFAULT_RECENCY_N);
     }
 
     /**
@@ -86,13 +82,11 @@ public final class TrackSelector {
      * @param random injected RNG
      * @param topK requested K, clamped to 5–8
      * @param recencyN last-N exclude window; values below 0 become 0
-     * @param minScore minimum score for a recency alternative
      */
-    public TrackSelector(Random random, int topK, int recencyN, double minScore) {
+    public TrackSelector(Random random, int topK, int recencyN) {
         this.random = Objects.requireNonNull(random, "random");
         this.topK = clampTopK(topK);
         this.recencyN = Math.max(0, recencyN);
-        this.minScore = minScore;
     }
 
     /**
@@ -380,17 +374,13 @@ public final class TrackSelector {
         int window = recencyN;
         while (window >= 0) {
             List<ScoredTrack> kept = new ArrayList<>();
-            boolean alternativeAboveMin = false;
             for (ScoredTrack candidate : scored) {
                 if (history.isWithinLast(candidate.track.id(), window)) {
                     continue;
                 }
                 kept.add(candidate);
-                if (candidate.score > minScore) {
-                    alternativeAboveMin = true;
-                }
             }
-            if (alternativeAboveMin || window == 0) {
+            if (!kept.isEmpty() || window == 0) {
                 return penalize(kept.isEmpty() ? scored : kept, history);
             }
             window--;
