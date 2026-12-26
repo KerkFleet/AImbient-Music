@@ -10,8 +10,10 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * Fixed musical palettes for the deterministic fallback prompt.
  *
  * Lane, biome or tag, environment, time, and weather each contribute genre,
- * instrument, tempo, or mood cues. Palette text does not say
- * {@code instrumental} and does not use raw terrain or climate placeholders.
+ * instrument, tempo, or mood cues. Combat and boss lanes use dedicated intense
+ * instrumentation and drop calm ambient instruments and cues. Palette text does
+ * not say {@code instrumental} and does not use raw terrain or climate
+ * placeholders.
  */
 final class FallbackPromptPalette {
 
@@ -31,15 +33,19 @@ final class FallbackPromptPalette {
      */
     static String describe(ContextFingerprint context) {
         Lane lane = lane(context);
-        Tone tone = tone(PromptVocabulary.categoryOf(context.biomeId(), context.biomeTags()));
+        boolean intense = intenseLane(context);
+        BiomeCategory category = PromptVocabulary.categoryOf(context.biomeId(), context.biomeTags());
+        Tone tone = intense ? intenseTone(category, context.nearBoss()) : tone(category);
         List<String> parts = new ArrayList<>();
         parts.add(lane.genre + " scored with " + tone.instruments);
-        parts.add(environmentCue(context));
-        add(parts, timeCue(context.timeOfDay()));
-        add(parts, weatherCue(context.weather()));
-        add(parts, temperatureCue(context.biomeTemperature()));
-        add(parts, precipitationCue(context.biomePrecipitation()));
-        add(parts, moonCue(context.moonPhase()));
+        parts.add(environmentCue(context, intense));
+        add(parts, timeCue(context.timeOfDay(), intense));
+        add(parts, weatherCue(context.weather(), intense));
+        add(parts, temperatureCue(context.biomeTemperature(), intense));
+        add(parts, precipitationCue(context.biomePrecipitation(), intense));
+        if (!intense) {
+            add(parts, moonCue(context.moonPhase()));
+        }
         if (context.nearSettlement()) {
             add(parts, PromptVocabulary.NEAR_SETTLEMENT_CUE);
         }
@@ -55,6 +61,10 @@ final class FallbackPromptPalette {
         parts.add(tone.key + " " + lane.mood);
         parts.add(STUDIO);
         return String.join(", ", parts);
+    }
+
+    private static boolean intenseLane(ContextFingerprint context) {
+        return context.nearBoss() || context.inCombat();
     }
 
     private static Lane lane(ContextFingerprint context) {
@@ -88,48 +98,96 @@ final class FallbackPromptPalette {
         };
     }
 
-    private static String environmentCue(ContextFingerprint context) {
+    private static Tone intenseTone(BiomeCategory category, boolean boss) {
+        if (category == null) {
+            return boss ? Tone.BOSS_DEFAULT : Tone.COMBAT_DEFAULT;
+        }
+        if (boss) {
+            return bossTone(category);
+        }
+        return combatTone(category);
+    }
+
+    private static Tone combatTone(BiomeCategory category) {
+        return switch (category) {
+            case FOREST -> new Tone("driving percussion, tense strings, and brass hits", "D minor");
+            case JUNGLE -> new Tone("driving tribal drums, tense strings, and low brass", "E minor");
+            case PLAINS -> new Tone("driving snare, tense strings, and brass stabs", "G minor");
+            case SAVANNA -> new Tone("driving war drums, tense strings, and brass hits", "A minor");
+            case DESERT -> new Tone("driving frame drums, low brass, and tense strings", "D minor");
+            case FROZEN -> new Tone("driving percussion, icy brass, and tense strings", "B minor");
+            case MOUNTAIN -> new Tone("driving timpani, brass hits, and tense strings", "E minor");
+            case WATER -> new Tone("driving percussion, tense strings, and low synths", "A minor");
+            case SWAMP -> new Tone("driving toms, low brass, and tense strings", "F minor");
+            case UNDERGROUND -> new Tone(
+                    "driving percussion, low synths, and dark orchestral hits", "D minor");
+            case NETHER -> new Tone("driving taiko, low brass, and dark synths", "C minor");
+            case END -> new Tone("driving percussion, dark orchestral hits, and low synths", "F minor");
+            case UNKNOWN -> Tone.COMBAT_DEFAULT;
+        };
+    }
+
+    private static Tone bossTone(BiomeCategory category) {
+        return switch (category) {
+            case FOREST -> new Tone("dark orchestral hits, low brass, and tense strings", "D minor");
+            case JUNGLE -> new Tone("dark orchestral hits, tribal drums, and low brass", "E minor");
+            case PLAINS -> new Tone("dark orchestral hits, brass stabs, and tense strings", "G minor");
+            case SAVANNA -> new Tone("dark orchestral hits, war drums, and low brass", "A minor");
+            case DESERT -> new Tone("dark orchestral hits, low brass, and driving percussion", "D minor");
+            case FROZEN -> new Tone("dark orchestral hits, icy brass, and low synths", "B minor");
+            case MOUNTAIN -> new Tone("dark orchestral hits, french horn, and timpani", "E minor");
+            case WATER -> new Tone("dark orchestral hits, low synths, and tense strings", "A minor");
+            case SWAMP -> new Tone("dark orchestral hits, low brass, and driving toms", "F minor");
+            case UNDERGROUND -> new Tone(
+                    "dark orchestral hits, low synths, and heavy percussion", "D minor");
+            case NETHER -> new Tone("dark orchestral hits, low brass, and taiko", "C minor");
+            case END -> new Tone("dark orchestral hits, low synths, and heavy percussion", "F minor");
+            case UNKNOWN -> Tone.BOSS_DEFAULT;
+        };
+    }
+
+    private static String environmentCue(ContextFingerprint context, boolean intense) {
         if (ContextFingerprint.ENVIRONMENT_UNDERWATER.equals(context.environment())) {
-            return "muffled underwater harp";
+            return intense ? "driving percussion under heavy water" : "muffled underwater harp";
         }
         if (context.underground()
                 || ContextFingerprint.ENVIRONMENT_CAVE.equals(context.environment())) {
-            return "low drones and soft echoes";
+            return intense ? "driving low percussion and dark echoes" : "low drones and soft echoes";
         }
-        return "airy strings";
+        return intense ? "tense driving strings" : "airy strings";
     }
 
-    private static String timeCue(String raw) {
+    private static String timeCue(String raw, boolean intense) {
         return switch (ContextPromptBuilder.sanitizeId(raw)) {
-            case "dawn" -> "hopeful dawn mood";
-            case "day" -> "bright day mood";
-            case "dusk" -> "wistful dusk mood";
-            case "night" -> "still night mood";
+            case "dawn" -> intense ? "urgent dawn drive" : "hopeful dawn mood";
+            case "day" -> intense ? "driving day tension" : "bright day mood";
+            case "dusk" -> intense ? "tense dusk drive" : "wistful dusk mood";
+            case "night" -> intense ? "tense night drive" : "still night mood";
             default -> "";
         };
     }
 
-    private static String weatherCue(String raw) {
+    private static String weatherCue(String raw, boolean intense) {
         return switch (ContextPromptBuilder.sanitizeId(raw)) {
-            case "clear" -> "clear bell tones";
-            case "rain" -> "rainy brushed piano";
-            case "snow" -> "snowy celesta shimmer";
+            case "clear" -> intense ? "crisp brass stabs" : "clear bell tones";
+            case "rain" -> intense ? "driving rain percussion" : "rainy brushed piano";
+            case "snow" -> intense ? "icy brass hits" : "snowy celesta shimmer";
             case "thunderstorm" -> "stormy low drums";
             default -> "";
         };
     }
 
-    private static String temperatureCue(Double temperature) {
+    private static String temperatureCue(Double temperature, boolean intense) {
         if (temperature == null || temperature.isNaN()) {
             return "";
         }
         if (temperature.doubleValue() < COLD_BELOW) {
-            return "icy glass tones";
+            return intense ? "icy brass hits" : "icy glass tones";
         }
         if (temperature.doubleValue() >= WARM_AT_OR_ABOVE) {
-            return "sunlit warm guitar";
+            return intense ? "searing brass hits" : "sunlit warm guitar";
         }
-        return "even tempered piano";
+        return intense ? "taut midrange strings" : "even tempered piano";
     }
 
     private static String moonCue(Integer moonPhase) {
@@ -139,11 +197,11 @@ final class FallbackPromptPalette {
         return PromptVocabulary.safe(PromptVocabulary.MOON_PHASE_CUES.get(moonPhase));
     }
 
-    private static String precipitationCue(String precipitation) {
+    private static String precipitationCue(String precipitation, boolean intense) {
         return switch (precipitation == null ? "" : precipitation) {
-            case "none" -> "dry plucked strings";
-            case "rain" -> "showery finger piano";
-            case "snow" -> "flurried celesta";
+            case "none" -> intense ? "dry driving percussion" : "dry plucked strings";
+            case "rain" -> intense ? "driving rain drums" : "showery finger piano";
+            case "snow" -> intense ? "icy driving percussion" : "flurried celesta";
             default -> "";
         };
     }
@@ -161,5 +219,11 @@ final class FallbackPromptPalette {
         private static final Tone DEFAULT = new Tone(
                 "soft piano, warm pads, and light strings",
                 "C major");
+        private static final Tone COMBAT_DEFAULT = new Tone(
+                "driving percussion, tense strings, and low brass",
+                "C minor");
+        private static final Tone BOSS_DEFAULT = new Tone(
+                "dark orchestral hits, low brass, and driving percussion",
+                "C minor");
     }
 }
