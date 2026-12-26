@@ -9,6 +9,7 @@ import java.util.Random;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
@@ -121,6 +122,31 @@ class TrackSelectorMatchingTest {
     }
 
     @Test
+    @DisplayName("Flag bonus awards only when both the tag and the request are true")
+    void flagBonusAwardsOnlyWhenTagAndRequested() {
+        assertFlagBonus("high_altitude");
+        assertFlagBonus("sheltered");
+        assertFlagBonus("deep_underground");
+        assertFlagBonus("boss_bar_active");
+    }
+
+    @Test
+    @DisplayName("A flag mismatch stays selectable")
+    void flagMismatchStaysSelectable() {
+        TrackRequest request = SelectorFixtures.ambient(
+                withFlag(SelectorFixtures.forestDay(), "sheltered", true),
+                TrackLengthBucket.MEDIUM);
+        LibraryTrack mismatch = SelectorFixtures.track(
+                "unsheltered",
+                withFlag(SelectorFixtures.forestDay(), "sheltered", false),
+                TrackLengthBucket.MEDIUM);
+
+        LibraryTrack picked = selector.select(request, List.of(mismatch), new RecencyHistory())
+                .orElseThrow();
+        assertEquals("unsheltered", picked.id());
+    }
+
+    @Test
     @DisplayName("Underground requests score cave tracks above surface tracks")
     void undergroundPrefersCaveTracks() {
         TrackRequest request = SelectorFixtures.ambient(
@@ -131,5 +157,55 @@ class TrackSelectorMatchingTest {
                 "surface", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
 
         assertTrue(selector.score(request, cave) > selector.score(request, surface));
+    }
+
+    private void assertFlagBonus(String flag) {
+        ContextFingerprint requestTrue = withFlag(SelectorFixtures.forestDay(), flag, true);
+        ContextFingerprint requestFalse = withFlag(SelectorFixtures.forestDay(), flag, false);
+        LibraryTrack tagTrue = SelectorFixtures.track(
+                flag + "-true", withFlag(SelectorFixtures.forestDay(), flag, true),
+                TrackLengthBucket.MEDIUM);
+        LibraryTrack tagFalse = SelectorFixtures.track(
+                flag + "-false", withFlag(SelectorFixtures.forestDay(), flag, false),
+                TrackLengthBucket.MEDIUM);
+        TrackRequest requested = SelectorFixtures.ambient(requestTrue, TrackLengthBucket.MEDIUM);
+        TrackRequest unset = SelectorFixtures.ambient(requestFalse, TrackLengthBucket.MEDIUM);
+
+        double bothTrue = selector.score(requested, tagTrue);
+        double tagOnly = selector.score(requested, tagFalse);
+        double requestOnly = selector.score(unset, tagTrue);
+        double neither = selector.score(unset, tagFalse);
+
+        assertEquals(0.012, bothTrue - tagOnly, 1.0e-12);
+        assertEquals(0.0, requestOnly - neither, 1.0e-12);
+        assertEquals(tagOnly, neither, 1.0e-12);
+        assertEquals(requestOnly, neither, 1.0e-12);
+    }
+
+    private static ContextFingerprint withFlag(
+            ContextFingerprint base, String flag, boolean value) {
+        boolean highAltitude = "high_altitude".equals(flag) ? value : base.highAltitude();
+        boolean sheltered = "sheltered".equals(flag) ? value : base.sheltered();
+        boolean deepUnderground = "deep_underground".equals(flag) ? value : base.deepUnderground();
+        boolean bossBarActive = "boss_bar_active".equals(flag) ? value : base.bossBarActive();
+        return new ContextFingerprint(
+                base.dimension(),
+                base.biomeId(),
+                base.biomeTags(),
+                base.underground(),
+                base.timeOfDay(),
+                base.weather(),
+                base.activity(),
+                base.inCombat(),
+                base.nearBoss(),
+                base.structureId(),
+                base.bossEntityId(),
+                base.environment(),
+                base.biomeTemperature(),
+                base.biomePrecipitation(),
+                bossBarActive,
+                highAltitude,
+                sheltered,
+                deepUnderground);
     }
 }

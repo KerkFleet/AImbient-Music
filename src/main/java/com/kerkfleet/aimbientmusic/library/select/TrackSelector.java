@@ -50,6 +50,8 @@ public final class TrackSelector {
 
     static final double MAX_RECENCY_PENALTY = 0.45;
 
+    static final double DRAW_WEIGHT_FLOOR = 0.10;
+
     private static final double RUNG1_BASE = 0.82;
     private static final double RUNG2_BASE = 0.58;
     private static final double RUNG2_OVERLAP = 0.06;
@@ -159,7 +161,7 @@ public final class TrackSelector {
             lastSelectionRung = OptionalInt.empty();
             return Optional.empty();
         }
-        eligible.sort(rankingFor(rung));
+        eligible.sort(ranking());
         int limit = Math.min(topK, eligible.size());
         List<ScoredTrack> top = eligible.subList(0, limit);
         lastSelectionRung = OptionalInt.of(rung);
@@ -205,7 +207,8 @@ public final class TrackSelector {
      * Recency multiplier for a track last played {@code playsAgo} selections ago.
      *
      * Plays inside the last-{@code N} exclude window, never-played tracks, and
-     * plays older than 20 keep a factor of 1. Ages 6–20 decay toward 1.
+     * plays older than 20 keep a factor of 1. Ages {@code N+1}–20 decay toward
+     * 1, dividing by {@code span} so age {@code N+1} takes the full 45% penalty.
      *
      * @param playsAgo 1 when the track was the most recent play, or 0 when absent
      * @return multiplier in {@code (0, 1]}
@@ -219,9 +222,53 @@ public final class TrackSelector {
             return 1.0;
         }
         double remaining = RecencyHistory.PENALTY_WINDOW - playsAgo + 1;
-        double penalty = MAX_RECENCY_PENALTY * (remaining / (double) RecencyHistory.PENALTY_WINDOW);
+        double penalty = MAX_RECENCY_PENALTY * (remaining / (double) span);
         double factor = 1.0 - penalty;
         return factor < 0.05 ? 0.05 : factor;
+    }
+
+    /**
+     * Age-proportional multiplier used when the last-{@code N} window relaxes.
+     *
+     * The most recent play takes the full 45% penalty. Older plays inside
+     * {@code N} keep a smaller penalty so they still outrank newer plays.
+     * Never-played tracks keep {@code 1.0}.
+     *
+     * @param playsAgo 1 when the track was the most recent play, or 0 when absent
+     * @return multiplier in {@code (0, 1]}
+     */
+    double relaxedRecencyFactor(int playsAgo) {
+        if (playsAgo <= 0 || recencyN <= 0) {
+            return 1.0;
+        }
+        if (playsAgo > recencyN) {
+            return recencyFactor(playsAgo);
+        }
+        double penalty = MAX_RECENCY_PENALTY
+                * ((recencyN - playsAgo + 1) / (double) recencyN);
+        double factor = 1.0 - penalty;
+        return factor < 0.05 ? 0.05 : factor;
+    }
+
+    /**
+     * Draw weight after removing the rung base. Rung 2 tag overlap stays in
+     * the weight. Recency is applied separately by the weighted pick.
+     *
+     * @param request selection request
+     * @param track candidate track
+     * @return {@code (score - rungBase) + 0.10}, or 0 when ineligible
+     */
+    double drawWeight(TrackRequest request, LibraryTrack track) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(track, "track");
+        if (TrackLane.ofRequest(request) != TrackLane.ofCandidate(track.tags())) {
+            return 0.0;
+        }
+        int rung = rungOf(request, track);
+        if (rung == 0) {
+            return 0.0;
+        }
+        return drawWeight(scoreOnRung(request, track, rung), rung);
     }
 
     /**
@@ -285,10 +332,8 @@ public final class TrackSelector {
     private List<ScoredTrack> scoreAll(TrackRequest request, List<LibraryTrack> pool, int rung) {
         List<ScoredTrack> scored = new ArrayList<>(pool.size());
         for (LibraryTrack track : pool) {
-            scored.add(new ScoredTrack(
-                    track,
-                    scoreOnRung(request, track, rung),
-                    tagOverlapRatio(request.context(), track.tags())));
+            double raw = scoreOnRung(request, track, rung);
+            scored.add(new ScoredTrack(track, raw, raw, 1.0, rung));
         }
         return scored;
     }
@@ -357,9 +402,15 @@ public final class TrackSelector {
         List<ScoredTrack> penalized = new ArrayList<>(candidates.size());
         for (ScoredTrack candidate : candidates) {
             int ago = history.playsAgo(candidate.track.id());
-            double factor = recencyFactor(ago);
+            double factor = ago > 0 && ago <= recencyN
+                    ? relaxedRecencyFactor(ago)
+                    : recencyFactor(ago);
             penalized.add(new ScoredTrack(
-                    candidate.track, candidate.score * factor, candidate.overlapRatio));
+                    candidate.track,
+                    candidate.rawScore * factor,
+                    candidate.rawScore,
+                    factor,
+                    candidate.rung));
         }
         return penalized;
     }
@@ -367,7 +418,7 @@ public final class TrackSelector {
     private ScoredTrack pickWeighted(List<ScoredTrack> top) {
         double total = 0.0;
         for (ScoredTrack candidate : top) {
-            total += Math.max(0.0, candidate.score);
+            total += weightedDraw(candidate);
         }
         if (total <= 0.0) {
             return top.get(random.nextInt(top.size()));
@@ -375,12 +426,33 @@ public final class TrackSelector {
         double draw = random.nextDouble() * total;
         double cursor = 0.0;
         for (ScoredTrack candidate : top) {
-            cursor += Math.max(0.0, candidate.score);
+            cursor += weightedDraw(candidate);
             if (draw <= cursor) {
                 return candidate;
             }
         }
         return top.get(top.size() - 1);
+    }
+
+    private static double weightedDraw(ScoredTrack candidate) {
+        return drawWeight(candidate.rawScore, candidate.rung) * candidate.recencyFactor;
+    }
+
+    private static double drawWeight(double score, int rung) {
+        return Math.max(0.0, (score - rungBase(rung)) + DRAW_WEIGHT_FLOOR);
+    }
+
+    private static double rungBase(int rung) {
+        if (rung == 1) {
+            return RUNG1_BASE;
+        }
+        if (rung == 2) {
+            return RUNG2_BASE;
+        }
+        if (rung == 3) {
+            return RUNG3_BASE;
+        }
+        return RUNG4_BASE;
     }
 
     private int bestRung(TrackRequest request, List<LibraryTrack> pool) {
@@ -548,7 +620,7 @@ public final class TrackSelector {
     }
 
     private static double flagBonus(boolean tag, boolean requested) {
-        return tag == requested ? TIE_FLAG : 0.0;
+        return tag && requested ? TIE_FLAG : 0.0;
     }
 
     private static double temperatureBonus(Double tag, Double requested) {
@@ -595,15 +667,7 @@ public final class TrackSelector {
         return AsciiText.lower(path);
     }
 
-    private static Comparator<ScoredTrack> rankingFor(int rung) {
-        if (rung == 2) {
-            return Comparator
-                    .comparingDouble((ScoredTrack scored) -> scored.overlapRatio)
-                    .reversed()
-                    .thenComparing(Comparator.comparingDouble((ScoredTrack scored) -> scored.score)
-                            .reversed())
-                    .thenComparing(scored -> scored.track.id());
-        }
+    private static Comparator<ScoredTrack> ranking() {
         return Comparator
                 .comparingDouble((ScoredTrack scored) -> scored.score)
                 .reversed()
@@ -613,12 +677,21 @@ public final class TrackSelector {
     private static final class ScoredTrack {
         private final LibraryTrack track;
         private final double score;
-        private final double overlapRatio;
+        private final double rawScore;
+        private final double recencyFactor;
+        private final int rung;
 
-        private ScoredTrack(LibraryTrack track, double score, double overlapRatio) {
+        private ScoredTrack(
+                LibraryTrack track,
+                double score,
+                double rawScore,
+                double recencyFactor,
+                int rung) {
             this.track = track;
             this.score = score;
-            this.overlapRatio = overlapRatio;
+            this.rawScore = rawScore;
+            this.recencyFactor = recencyFactor;
+            this.rung = rung;
         }
     }
 }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.Random;
@@ -121,42 +122,45 @@ class TrackSelectorLaneRungTest {
     }
 
     @Test
-    @DisplayName("Higher overlap ratio ranks higher on rung 2")
-    void higherOverlapRatioRanksHigherOnRungTwo() {
+    @DisplayName("Rung 2 top-K membership follows score order, then track id")
+    void rungTwoTopKFollowsScoreThenTrackId() {
         ContextFingerprint requestContext = fingerprint(
                 "minecraft:forest",
                 Set.of("minecraft:is_forest", "minecraft:is_taiga", "forge:is_coniferous"),
                 false,
                 "exploring");
         TrackRequest request = SelectorFixtures.ambient(requestContext, TrackLengthBucket.MEDIUM);
-        LibraryTrack high = track("high", withTimeWeather(fingerprint(
+        LibraryTrack highOverlap = track("high", withTimeWeather(fingerprint(
                 "minecraft:birch_forest",
                 Set.of("minecraft:is_forest", "minecraft:is_taiga", "forge:is_coniferous"),
                 false,
                 "exploring"), "night", "rain"));
-        LibraryTrack low = track("low", fingerprint(
+        LibraryTrack higherScore = track("low", fingerprint(
                 "minecraft:dark_forest",
                 Set.of("minecraft:is_forest"),
                 false,
                 "exploring"));
 
-        assertEquals(2, selector.rungOf(request, high));
-        assertEquals(2, selector.rungOf(request, low));
-        assertTrue(TrackSelector.tagOverlapRatio(requestContext, high.tags())
-                > TrackSelector.tagOverlapRatio(requestContext, low.tags()));
-        assertTrue(selector.score(request, low) > selector.score(request, high),
-                "tiebreakers can outscore a higher overlap; ranking must still prefer overlap");
+        assertEquals(2, selector.rungOf(request, highOverlap));
+        assertEquals(2, selector.rungOf(request, higherScore));
+        assertTrue(TrackSelector.tagOverlapRatio(requestContext, highOverlap.tags())
+                > TrackSelector.tagOverlapRatio(requestContext, higherScore.tags()));
+        assertTrue(selector.score(request, higherScore) > selector.score(request, highOverlap),
+                "tiebreakers can outscore a higher overlap; ranking must follow score");
 
         List<LibraryTrack> library = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            library.add(track("high-" + i, high.tags()));
+            library.add(track("high-" + i, highOverlap.tags()));
         }
-        library.add(low);
+        library.add(higherScore);
         RecencyHistory recency = new RecencyHistory();
+        Set<String> seen = new HashSet<>();
         for (int i = 0; i < 80; i++) {
-            LibraryTrack picked = selector.select(request, library, recency).orElseThrow();
-            assertTrue(picked.id().startsWith("high-"), picked.id());
+            seen.add(selector.select(request, library, recency).orElseThrow().id());
         }
+        assertTrue(seen.contains("low"), "highest-score candidate must stay in the top K");
+        assertTrue(seen.stream().noneMatch("high-5"::equals),
+                "lowest score after id tiebreak must leave the top K");
         assertEquals(OptionalInt.of(2), selector.lastSelectionRung());
     }
 
