@@ -20,6 +20,7 @@ import com.kerkfleet.aimbientmusic.client.notice.HostedLimitNotice;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
 import com.kerkfleet.aimbientmusic.client.trigger.ClientContextAdapter;
 import com.kerkfleet.aimbientmusic.client.trigger.MinecraftClientContextSource;
+import com.kerkfleet.aimbientmusic.configuration.DebugLogFlags;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
@@ -300,15 +301,11 @@ public class ClientEvents {
         systemManager.onClientSessionStarted();
         tickCount++;
         long currentTime = System.currentTimeMillis();
-        if (isDebugLoggingEnabled(systemManager)) {
-            if (lastTickTime > 0) {
-                long deltaMs = currentTime - lastTickTime;
-                AImbientMusic.LOGGER.debug("=== Music System Tick #{} ({}ms since last tick) ===",
-                        tickCount, deltaMs);
-            } else {
-                AImbientMusic.LOGGER.debug("=== Music System Tick #{} (first tick) ===", tickCount);
-            }
-        }
+        logDirectorTickIfEnabled(
+                systemManager.getConfigManager(),
+                tickCount,
+                lastTickTime,
+                currentTime);
         lastTickTime = currentTime;
         applyDirectorTick(systemManager, adapterFor(systemManager, minecraft));
     }
@@ -475,13 +472,25 @@ public class ClientEvents {
         return level instanceof Level world && world.isClientSide();
     }
 
-    private static boolean isDebugLoggingEnabled(MusicSystemManager systemManager) {
-        try {
-            var configManager = systemManager.getConfigManager();
-            return configManager != null
-                    && Boolean.TRUE.equals(configManager.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING));
-        } catch (RuntimeException failure) {
-            return false;
+    /**
+     * Per-second tick banners stay off unless pipeline component logging is on.
+     *
+     * @param configManager YAML config, or null
+     * @param tick          director tick count
+     * @param previousTick  previous tick timestamp, or 0 on the first tick
+     * @param currentTime   current timestamp
+     */
+    public static void logDirectorTickIfEnabled(
+            IConfigurationManager configManager, long tick, long previousTick, long currentTime) {
+        if (!DebugLogFlags.componentEnabled(
+                configManager, MusicConfigDefaults.Debug.LOG_PIPELINE_EXECUTION)) {
+            return;
+        }
+        if (previousTick > 0) {
+            AImbientMusic.LOGGER.debug("=== Music System Tick #{} ({}ms since last tick) ===",
+                    tick, currentTime - previousTick);
+        } else {
+            AImbientMusic.LOGGER.debug("=== Music System Tick #{} (first tick) ===", tick);
         }
     }
 }

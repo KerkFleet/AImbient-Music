@@ -388,6 +388,10 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
             // Streaming thread only: reuse cached WAV gain, or measure once off the tick thread.
             float trim = WavLoudnessTrim.gainFor(request.track.file());
             slot.prepare(request.track.id(), decoder, loop, trim);
+            LOGGER.info(
+                    "Playback start track={} gain={}",
+                    LogSanitizer.sanitize(request.track.id()),
+                    trim);
         } catch (IOException | RuntimeException ex) {
             decoder.close();
             slot.release();

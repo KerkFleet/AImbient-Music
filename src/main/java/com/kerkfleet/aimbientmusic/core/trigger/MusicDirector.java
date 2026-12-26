@@ -144,6 +144,7 @@ public final class MusicDirector implements PlaybackListener {
     private String lastLaneTrackId;
     private LibraryTrack lastLaneTrack;
     private PlaybackPriority rotationLane;
+    private String nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
 
     /**
      * Creates a director with injected collaborators.
@@ -484,6 +485,7 @@ public final class MusicDirector implements PlaybackListener {
         currentPriority = PlaybackPriority.AMBIENT;
         generationRequestId = null;
         pendingStart = null;
+        nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
         clearGenerationWait();
         playbackEvents.clear();
         warmupTimer.reset();
@@ -571,6 +573,12 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void handlePlaybackEnded(String trackId, PlaybackEndReason reason) {
+        if (trackId != null) {
+            String stopReason = reason == PlaybackEndReason.FAILED
+                    ? "failed"
+                    : (reason == null ? "ended" : reason.name());
+            PlaybackLifecycleLog.stop(trackId, stopReason);
+        }
         if (currentTrack == null || trackId == null || !trackId.equals(currentTrack.id())) {
             return;
         }
@@ -616,6 +624,7 @@ public final class MusicDirector implements PlaybackListener {
             TrackRequest request = buildRequest(lane, true);
             pendingRequest = request;
             currentPriority = lane;
+            nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
             schedulePlay(lastLaneTrack, request, true, TransitionMode.START);
             return;
         }
@@ -767,7 +776,7 @@ public final class MusicDirector implements PlaybackListener {
                 return;
             }
             LOGGER.debug("Stark-transition preemption fired: {}", trigger);
-            fadeOutToSilenceAndCooldown();
+            fadeOutToSilenceAndCooldown("ambient_shift");
             beginAmbientFadeHold();
         }
     }
@@ -806,7 +815,7 @@ public final class MusicDirector implements PlaybackListener {
                 && currentPriority == PlaybackPriority.AMBIENT) {
             deferredUndergroundFade = false;
             LOGGER.debug("Deferred underground fade reached the ambient play floor");
-            fadeOutToSilenceAndCooldown();
+            fadeOutToSilenceAndCooldown("ambient_shift");
             beginAmbientFadeHold();
         }
     }
@@ -815,12 +824,17 @@ public final class MusicDirector implements PlaybackListener {
      * Stops the current or pending ambient start and opens the normal silence gap.
      * Same sequence combat and boss endings use.
      */
-    private void fadeOutToSilenceAndCooldown() {
+    private void fadeOutToSilenceAndCooldown(String reason) {
         pendingStart = null;
         deferredUndergroundFade = false;
-        audio.fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END);
+        fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END, reason);
         currentTrack = null;
         enterCooldown(false);
+    }
+
+    private void fadeOutAndStop(long durationMillis, FadeReason fadeReason, String reason) {
+        PlaybackLifecycleLog.fadeOut(reason, durationMillis);
+        audio.fadeOutAndStop(durationMillis, fadeReason);
     }
 
     private static boolean isStarkShift(StabilizedTrigger trigger) {
@@ -905,6 +919,7 @@ public final class MusicDirector implements PlaybackListener {
                 enterGenerationWait(match.get(), request, hard, mode);
                 return;
             }
+            nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
             schedulePlay(match.get(), request, hard, mode);
             return;
         }
@@ -948,9 +963,17 @@ public final class MusicDirector implements PlaybackListener {
         pendingStart = null;
         library.recordPlayed(start.track.id());
         PlaybackOptions committed = withoutEntryDelay(start.options);
+        if (committed.transition() == TransitionMode.CROSSFADE) {
+            PlaybackLifecycleLog.crossfade(
+                    start.track.id(),
+                    currentPriority == null ? "crossfade" : currentPriority.name(),
+                    committed.fadeInMillis());
+        }
         audio.play(start.track, committed);
         audio.setLooping(committed.loop());
         currentTrack = start.track;
+        PlaybackLifecycleLog.start(start.track.id(), currentPriority, nextTrackSource);
+        nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
         state = MusicDirectorState.PLAYING;
         failedAlternateAttempted = false;
         if (currentPriority == PlaybackPriority.AMBIENT) {
@@ -1030,6 +1053,7 @@ public final class MusicDirector implements PlaybackListener {
             Optional<LibraryTrack> match = library.select(pendingRequest);
             if (match.isPresent()) {
                 boolean hard = isHardPriority(pendingRequest.priority());
+                nextTrackSource = PlaybackLifecycleLog.SOURCE_GENERATED;
                 schedulePlay(match.get(), pendingRequest, hard, TransitionMode.START);
                 return;
             }
@@ -1053,22 +1077,30 @@ public final class MusicDirector implements PlaybackListener {
             return;
         }
         if (loadingTimer.hasReached(generationWaitTimeoutMillis())) {
-            playSavedFallback(false);
+            playSavedFallback(false, true);
         }
     }
 
     private void playGeneratedOrFallback() {
         LibraryTrack generated = selectPendingMatch();
-        if (generated != null) {
+        if (generated != null
+                && (fallbackTrack == null || !generated.id().equals(fallbackTrack.id()))) {
+            nextTrackSource = PlaybackLifecycleLog.SOURCE_GENERATED;
             playResolvedTrack(generated);
             return;
         }
-        playSavedFallback(true);
+        playSavedFallback(true, false);
     }
 
-    private void playSavedFallback(boolean generationFinished) {
+    private void playSavedFallback(boolean generationFinished, boolean timedOut) {
         LibraryTrack saved = fallbackTrack != null ? fallbackTrack : selectPendingMatch();
         if (saved != null) {
+            if (timedOut) {
+                PlaybackLifecycleLog.generationWaitTimeoutFallback(saved.id());
+            } else {
+                PlaybackLifecycleLog.generationWaitFallback(saved.id());
+            }
+            nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
             playResolvedTrack(saved);
             return;
         }
@@ -1121,6 +1153,9 @@ public final class MusicDirector implements PlaybackListener {
         loadingTimer.reset();
         state = MusicDirectorState.LOADING_OR_GENERATING;
         ambientArmed = false;
+        PlaybackLifecycleLog.generationWait(
+                request == null ? currentPriority : request.priority(),
+                generationWaitTimeoutMillis());
     }
 
     private void clearGenerationWait() {
@@ -1241,7 +1276,7 @@ public final class MusicDirector implements PlaybackListener {
         dead = true;
         pendingStart = null;
         if (state == MusicDirectorState.PLAYING || currentTrack != null) {
-            audio.fadeOutAndStop(DEATH_FADE_MILLIS, FadeReason.HARD_STOP);
+            fadeOutAndStop(DEATH_FADE_MILLIS, FadeReason.HARD_STOP, "death");
         }
         if (state == MusicDirectorState.LOADING_OR_GENERATING) {
             cancelLoading();
@@ -1483,6 +1518,9 @@ public final class MusicDirector implements PlaybackListener {
         }
         int wraps = audio.snapshot().completedLoops();
         if (wraps > observedWraps) {
+            for (int completed = observedWraps + 1; completed <= wraps; completed++) {
+                PlaybackLifecycleLog.loopWrap(currentTrack.id(), completed);
+            }
             completedPlays += wraps - observedWraps;
             observedWraps = wraps;
         }
@@ -1540,6 +1578,8 @@ public final class MusicDirector implements PlaybackListener {
             if (!combatOrBossActive && currentPriority == PlaybackPriority.COMBAT) {
                 combatReentryActive = true;
                 combatReentryTimer.reset();
+                PlaybackLifecycleLog.combatCooldown(
+                        "reentry", settings.combatReentryCooldownMillis());
             }
             return;
         }
@@ -1585,10 +1625,12 @@ public final class MusicDirector implements PlaybackListener {
         finishLoopForMarathon = false;
         combatPlayActive = false;
         marathonStretchActive = false;
-        fadeOutToSilenceAndCooldown();
+        fadeOutToSilenceAndCooldown("combat_end");
         if (startReentry) {
             combatReentryActive = true;
             combatReentryTimer.reset();
+            PlaybackLifecycleLog.combatCooldown(
+                    "reentry", settings.combatReentryCooldownMillis());
         }
     }
 
@@ -1598,7 +1640,7 @@ public final class MusicDirector implements PlaybackListener {
         pendingStart = null;
         looping = false;
         audio.setLooping(false);
-        audio.fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END);
+        fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END, "loop_rotation");
         currentTrack = null;
         rotationLane = currentPriority;
         long breather = currentPriority == PlaybackPriority.BOSS
@@ -1608,7 +1650,8 @@ public final class MusicDirector implements PlaybackListener {
         loopBreatherActive = true;
         loopBreatherTimer.reset();
         state = MusicDirectorState.IDLE;
-        LOGGER.debug("Combat lane loop cap reached; waiting the rotation breather");
+        PlaybackLifecycleLog.loopCapRotation(currentPriority, loopBreatherDurationMillis);
+        PlaybackLifecycleLog.combatCooldown("loop_rotation", loopBreatherDurationMillis);
     }
 
     private void beginMarathonBreather() {
@@ -1618,12 +1661,13 @@ public final class MusicDirector implements PlaybackListener {
         pendingStart = null;
         looping = false;
         audio.setLooping(false);
-        audio.fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END);
+        fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END, "marathon_breather");
         currentTrack = null;
         marathonBreatherActive = true;
         marathonBreatherTimer.reset();
         state = MusicDirectorState.IDLE;
-        LOGGER.debug("Combat marathon loop finished; starting the combat-music breather");
+        PlaybackLifecycleLog.combatCooldown(
+                "marathon_breather", settings.combatMarathonBreatherMillis());
     }
 
     private void startRotatedLaneTrack(PlaybackPriority lane) {
@@ -1635,6 +1679,7 @@ public final class MusicDirector implements PlaybackListener {
         boolean alternate = match.isPresent()
                 && (lastLaneTrackId == null || !lastLaneTrackId.equals(match.get().id()));
         if (alternate) {
+            nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
             schedulePlay(match.get(), request, true, TransitionMode.START);
             return;
         }
@@ -1654,6 +1699,7 @@ public final class MusicDirector implements PlaybackListener {
         }
         LibraryTrack replay = match.orElse(rotationFallbackTrack(lane));
         if (replay != null) {
+            nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
             schedulePlay(replay, request, true, TransitionMode.START);
             return;
         }

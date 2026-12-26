@@ -84,7 +84,7 @@ Settings that exist in the YAML file include:
 - **Marathon combat breather** — `music_system.algorithm.combat_detection.marathon_breather_seconds` (default `150.0`, range `120.0`-`180.0`). Missing or unset uses 150 s. Boss starts ignore this cooldown.
 - **New generation probability** — `music_system.strategies.track_selection.generation.new_generation_probability` (default `0.3`)
 - **Playback frequency** — `music_system.strategies.cooldown.frequency_setting`: `rare`, `normal`, or `frequent`
-- **Debug logging** — `music_system.debug.enable_logging`
+- **Debug logging** — `music_system.debug.enable_logging`. Per-second tick, gather, and biome-tag lines also need the matching `music_system.debug.log_components.*` flag.
 
 `connection.mode` is `hosted` (default), `byok_stability`, or `local_only`. A mode change in YAML applies on the next world join or session start. Change the mode in the YAML file through **Open Config Folder**. There is no in-game mode cycle button.
 
