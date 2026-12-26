@@ -16,6 +16,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -127,15 +128,14 @@ public final class StructureSightingCollector {
                 if (structureId == null) {
                     continue;
                 }
-                boolean inside = structureStart.getBoundingBox().isInside(playerPos);
-                BlockPos center = structureStart.getBoundingBox().getCenter();
-                double distance = Math.sqrt(playerPos.distSqr(center));
-                if (!NearbyStructureScan.countsAsNearby(inside, distance)) {
+                boolean insideStart = structureStart.getBoundingBox().isInside(playerPos);
+                boolean insidePiece = insideStart && insideAnyPiece(structureStart, playerPos);
+                if (!NearbyStructureScan.countsAsInside(insideStart, insidePiece)) {
                     continue;
                 }
                 sightings.add(new NearbyStructureScan.Sighting(
                         structureId,
-                        inside ? 0.0 : distance,
+                        0.0,
                         structureStart.getChunkPos().x,
                         structureStart.getChunkPos().z));
             }
@@ -143,6 +143,18 @@ public final class StructureSightingCollector {
             LOGGER.debug("Could not read structures in chunk ({}, {}): {}",
                     chunkX, chunkZ, failure.getMessage());
         }
+    }
+
+    private static boolean insideAnyPiece(StructureStart structureStart, BlockPos playerPos) {
+        for (StructurePiece piece : structureStart.getPieces()) {
+            if (piece == null) {
+                continue;
+            }
+            if (piece.getBoundingBox().isInside(playerPos)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ChunkAccess loadedChunk(Level level, int chunkX, int chunkZ) {

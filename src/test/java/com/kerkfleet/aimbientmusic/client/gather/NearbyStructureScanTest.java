@@ -14,6 +14,12 @@ import org.junit.jupiter.api.Test;
 
 class NearbyStructureScanTest {
 
+    private static final int START_MIN = 0;
+    private static final int START_MAX = 40;
+    private static final int PIECE_MIN = 16;
+    private static final int PIECE_MAX = 24;
+    private static final int CENTER = 20;
+
     @Test
     @DisplayName("The client scan is smaller than the old 289-chunk walk")
     void scanIsSmallerThanTheLegacyRadius() {
@@ -53,11 +59,49 @@ class NearbyStructureScanTest {
     }
 
     @Test
-    @DisplayName("Standing inside a structure counts even when the center is farther away")
+    @DisplayName("Standing inside a piece box counts the structure")
+    void insidePieceCounts() {
+        boolean insideStart = startContains(CENTER, 12, CENTER);
+        boolean insidePiece = pieceContains(CENTER, 12, CENTER);
+
+        assertTrue(insideStart);
+        assertTrue(insidePiece);
+        assertTrue(NearbyStructureScan.countsAsInside(insideStart, insidePiece));
+    }
+
+    @Test
+    @DisplayName("Inside the start box but outside every piece does not count")
+    void insideStartOutsideEveryPieceDoesNotCount() {
+        boolean insideStart = startContains(4, 12, 4);
+        boolean insidePiece = pieceContains(4, 12, 4);
+
+        assertTrue(insideStart);
+        assertFalse(insidePiece);
+        assertFalse(NearbyStructureScan.countsAsInside(insideStart, insidePiece));
+    }
+
+    @Test
+    @DisplayName("Ten to forty-eight blocks from the center outside the boxes does not count")
+    void tenToFortyEightBlocksFromCenterOutsideDoesNotCount() {
+        int x = CENTER + 30;
+        boolean insideStart = startContains(x, 12, CENTER);
+        boolean insidePiece = pieceContains(x, 12, CENTER);
+        double distanceToCenter = Math.abs(x - CENTER);
+
+        assertTrue(distanceToCenter >= 10.0 && distanceToCenter <= 48.0);
+        assertFalse(insideStart);
+        assertFalse(insidePiece);
+        assertFalse(NearbyStructureScan.countsAsInside(insideStart, insidePiece));
+        assertFalse(NearbyStructureScan.countsAsInside(false, true));
+    }
+
+    @Test
+    @DisplayName("Standing inside a structure counts only when a piece box also contains the player")
     void insideCountsAsNearby() {
-        assertTrue(NearbyStructureScan.countsAsNearby(true, 200.0));
-        assertFalse(NearbyStructureScan.countsAsNearby(false, 200.0));
-        assertTrue(NearbyStructureScan.countsAsNearby(false, 48.0));
+        assertTrue(NearbyStructureScan.countsAsInside(true, true));
+        assertFalse(NearbyStructureScan.countsAsInside(true, false));
+        assertFalse(NearbyStructureScan.countsAsInside(false, false));
+        assertFalse(NearbyStructureScan.countsAsInside(false, true));
     }
 
     @Test
@@ -67,6 +111,8 @@ class NearbyStructureScanTest {
                 "src/main/java/com/kerkfleet/aimbientmusic/client/MinecraftGameStateGatherer.java"));
         String collector = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/gather/StructureSightingCollector.java"));
+        String scan = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/gather/NearbyStructureScan.java"));
 
         assertTrue(collector.contains("Registries.STRUCTURE"));
         assertFalse(gatherer.contains("STRUCTURE_TYPE"));
@@ -77,6 +123,12 @@ class NearbyStructureScanTest {
         assertTrue(gatherer.contains("StructureSightingCollector"));
         assertFalse(gatherer.contains("getAllStarts("));
         assertFalse(gatherer.contains(".getTarget("));
+        assertTrue(collector.contains("countsAsInside"));
+        assertTrue(collector.contains("getPieces()"));
+        assertFalse(collector.contains("NEARBY_BLOCKS"));
+        assertFalse(scan.contains("NEARBY_BLOCKS"));
+        assertFalse(collector.contains("countsAsNearby"));
+        assertFalse(scan.contains("countsAsNearby"));
     }
 
     @Test
@@ -94,5 +146,15 @@ class NearbyStructureScanTest {
     void structureDataUnavailableWithoutStarts() {
         assertFalse(NearbyStructureScan.structureDataAvailable(false));
         assertTrue(NearbyStructureScan.structureDataAvailable(true));
+    }
+
+    private static boolean startContains(int x, int y, int z) {
+        return NearbyStructureScan.boxContains(
+                START_MIN, 0, START_MIN, START_MAX, 40, START_MAX, x, y, z);
+    }
+
+    private static boolean pieceContains(int x, int y, int z) {
+        return NearbyStructureScan.boxContains(
+                PIECE_MIN, 8, PIECE_MIN, PIECE_MAX, 16, PIECE_MAX, x, y, z);
     }
 }
