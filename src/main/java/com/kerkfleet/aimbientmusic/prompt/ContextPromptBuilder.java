@@ -140,7 +140,12 @@ public final class ContextPromptBuilder {
 
     private static List<String> atmosphereParts(ContextFingerprint context, boolean insideStructure) {
         List<String> parts = new ArrayList<>();
-        add(parts, PromptVocabulary.knownOrHumanized(PromptVocabulary.ACTIVITIES, context.activity()));
+        boolean intenseLane = context.inCombat() || context.nearBoss();
+        String activity = PromptVocabulary.knownOrHumanized(
+                PromptVocabulary.ACTIVITIES, context.activity());
+        if (!(intenseLane && isCalmActivityCue(activity))) {
+            add(parts, activity);
+        }
         if (context.bossBarActive()) {
             add(parts, "boss bar");
         }
@@ -157,7 +162,7 @@ public final class ContextPromptBuilder {
         }
         add(parts, PromptVocabulary.safe(
                 PromptVocabulary.DANGER_REASON_CUES.get(context.dangerReason())));
-        if (context.moonPhase() != null) {
+        if (!intenseLane && context.moonPhase() != null) {
             add(parts, PromptVocabulary.safe(
                     PromptVocabulary.MOON_PHASE_CUES.get(context.moonPhase())));
         }
@@ -196,6 +201,10 @@ public final class ContextPromptBuilder {
         }
         prompt.append(". ");
         prompt.append(String.join(", ", parts));
+    }
+
+    private static boolean isCalmActivityCue(String activity) {
+        return "idle rest".equals(activity) || "mining".equals(activity);
     }
 
     private static void add(List<String> parts, String phrase) {

@@ -38,20 +38,20 @@ class ContextPromptBuilderTest {
                     + "Seamless loop, no fade-out. No vocals, no lyrics, no speech.";
 
     private static final String COMBAT_PALETTE =
-            "Instrumental loop-friendly driving combat scored with nylon guitar, soft piano, "
-                    + "and cello, airy strings, still night mood, rainy brushed piano, "
-                    + "124 to 138 BPM, D major tense mood, clean studio recording. "
-                    + "overworld landscape, temperate forest, forest. exploring. "
-                    + "Medium piece around two minutes. Seamless loop, no fade-out. "
+            "Instrumental loop-friendly driving combat scored with driving percussion, "
+                    + "tense strings, and brass hits, tense driving strings, tense night drive, "
+                    + "driving rain percussion, 124 to 138 BPM, D minor tense mood, "
+                    + "clean studio recording. overworld landscape, temperate forest, forest. "
+                    + "exploring. Medium piece around two minutes. Seamless loop, no fade-out. "
                     + "No vocals, no lyrics, no speech.";
 
     private static final String BOSS_PALETTE =
-            "Instrumental loop-friendly driving boss scored with low brass, taiko, and dark "
-                    + "synth pads, airy strings, bright day mood, clear bell tones, "
-                    + "96 to 112 BPM, C minor ominous mood, clean studio recording. "
-                    + "nether caverns, nether wastes, nether. combat, near nether fortress. "
-                    + "Long piece around three to four minutes. Seamless loop, no fade-out. "
-                    + "No vocals, no lyrics, no speech.";
+            "Instrumental loop-friendly driving boss scored with dark orchestral hits, "
+                    + "low brass, and taiko, tense driving strings, driving day tension, "
+                    + "crisp brass stabs, 96 to 112 BPM, C minor ominous mood, "
+                    + "clean studio recording. nether caverns, nether wastes, nether. "
+                    + "combat, near nether fortress. Long piece around three to four minutes. "
+                    + "Seamless loop, no fade-out. No vocals, no lyrics, no speech.";
 
     private static final String CAVE_PALETTE =
             "Instrumental calm ambient scored with nylon guitar, soft piano, and cello, "
@@ -229,14 +229,17 @@ class ContextPromptBuilderTest {
                 true,
                 true);
         String prompt = ContextPromptBuilder.build(full, TrackLengthBucket.MEDIUM, true);
-        assertTrue(prompt.contains("muffled underwater harp"));
+        assertTrue(prompt.contains("driving percussion under heavy water"));
+        assertFalse(prompt.contains("muffled underwater harp"));
         assertFalse(prompt.contains("surface terrain"));
         assertTrue(prompt.contains("sailing"));
         assertTrue(prompt.contains("high altitude"));
         assertTrue(prompt.contains("sheltered indoors"));
         assertTrue(prompt.contains("deep underground"));
-        assertTrue(prompt.contains("even tempered piano"));
-        assertTrue(prompt.contains("dry plucked strings"));
+        assertTrue(prompt.contains("taut midrange strings"));
+        assertTrue(prompt.contains("dry driving percussion"));
+        assertFalse(prompt.contains("even tempered piano"));
+        assertFalse(prompt.contains("dry plucked strings"));
         assertFalse(prompt.contains("temperate air"));
         assertFalse(prompt.contains("dry climate"));
         assertTrue(prompt.contains("boss bar"));
@@ -276,7 +279,33 @@ class ContextPromptBuilderTest {
         assertTrue(signalPrompt.contains("pillager raid"));
         assertTrue(signalPrompt.contains("tense, in danger"));
         assertTrue(signalPrompt.contains("drowning"));
-        assertTrue(signalPrompt.contains("full moon"));
+        assertFalse(signalPrompt.contains("full moon"));
+        ContextFingerprint ambientMoon = new ContextFingerprint(
+                "minecraft:overworld",
+                "minecraft:plains",
+                Set.of("minecraft:is_overworld"),
+                false,
+                "night",
+                "clear",
+                "exploring",
+                false,
+                false,
+                null,
+                "",
+                ContextFingerprint.ENVIRONMENT_SURFACE,
+                null,
+                "",
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                "",
+                Integer.valueOf(0));
+        assertTrue(ContextPromptBuilder.build(ambientMoon, TrackLengthBucket.MEDIUM, false)
+                .contains("full moon"));
         ContextFingerprint absent = ambient();
         String absentPrompt = ContextPromptBuilder.build(absent, TrackLengthBucket.SHORT, true);
         assertFalse(absentPrompt.contains("near a village"));
@@ -605,14 +634,15 @@ class ContextPromptBuilderTest {
                         "clean studio recording"),
                 palette("combat-night-rain", combatForest(),
                         "loop-friendly driving combat",
-                        "still night mood",
-                        "rainy brushed piano",
+                        "driving percussion, tense strings, and brass hits",
+                        "tense night drive",
+                        "driving rain percussion",
                         "124 to 138 BPM",
-                        "D major tense mood"),
+                        "D minor tense mood"),
                 palette("boss-nether-day", bossNether(),
                         "loop-friendly driving boss",
-                        "low brass, taiko, and dark synth pads",
-                        "bright day mood",
+                        "dark orchestral hits, low brass, and taiko",
+                        "driving day tension",
                         "96 to 112 BPM",
                         "C minor ominous mood"),
                 palette("jungle", biomeFingerprint("minecraft:jungle", Set.of()),
