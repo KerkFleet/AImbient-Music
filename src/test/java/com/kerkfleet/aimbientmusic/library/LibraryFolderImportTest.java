@@ -98,7 +98,7 @@ class LibraryFolderImportTest {
         library.scanNow();
 
         assertEquals(TrackLengthBucket.SHORT, library.findTrack("tiny").orElseThrow().bucket());
-        assertEquals(TrackLengthBucket.LONG, library.findTrack("epic").orElseThrow().bucket());
+        assertEquals(TrackLengthBucket.EXTENDED, library.findTrack("epic").orElseThrow().bucket());
         library.close();
     }
 

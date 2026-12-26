@@ -13,9 +13,13 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.apache.logging.log4j.Level;
@@ -79,7 +83,8 @@ class StabilityGenerationPortTest {
                 assertTrue(body.contains("name=\"output_format\""));
                 assertTrue(body.contains("wav"));
                 assertTrue(body.contains("name=\"duration\""));
-                assertTrue(body.contains("120"));
+                int duration = durationFromBody(body);
+                assertTrue(duration >= 90 && duration <= 149, "MEDIUM duration " + duration);
                 assertTrue(body.contains(ContextPromptBuilder.build(request)));
                 assertFalse(body.contains("ogg"));
             } finally {
@@ -122,7 +127,7 @@ class StabilityGenerationPortTest {
     }
 
     @Test
-    @DisplayName("SHORT and LONG buckets send 60 and 180 second durations")
+    @DisplayName("SHORT and LONG buckets send durations inside the continuous ranges")
     void bucketDurationsMatchSpec() throws Exception {
         try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
             server.wav(200, SyntheticWav.bytes(200L));
@@ -130,11 +135,105 @@ class StabilityGenerationPortTest {
             try {
                 harness.port.requestAsync(request(TrackLengthBucket.SHORT, false), "short");
                 await(harness.port, "short");
-                assertTrue(server.lastBody.get().contains("\r\n60\r\n")
-                        || server.lastBody.get().contains("60"));
+                int shortDuration = durationFromBody(server.lastBody.get());
+                assertTrue(shortDuration >= 45 && shortDuration <= 89, "SHORT duration " + shortDuration);
                 harness.port.requestAsync(request(TrackLengthBucket.LONG, false), "long");
                 await(harness.port, "long");
-                assertTrue(server.lastBody.get().contains("180"));
+                int longDuration = durationFromBody(server.lastBody.get());
+                assertTrue(longDuration >= 150 && longDuration <= 239, "LONG duration " + longDuration);
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Seeded duration draws stay inside the bucket, vary, and repeat")
+    void seededDurationDrawsStayInsideBucketVaryAndRepeat() {
+        Random first = new Random(20261226L);
+        Random second = new Random(20261226L);
+        for (TrackLengthBucket bucket : TrackLengthBucket.values()) {
+            List<Integer> drawsA = new ArrayList<>();
+            List<Integer> drawsB = new ArrayList<>();
+            for (int i = 0; i < 48; i++) {
+                drawsA.add(StabilityGenerationPort.drawDurationSeconds(bucket, first));
+                drawsB.add(StabilityGenerationPort.drawDurationSeconds(bucket, second));
+            }
+            assertEquals(drawsA, drawsB);
+            assertTrue(new HashSet<>(drawsA).size() > 1, bucket + " draws did not vary");
+            for (int duration : drawsA) {
+                assertTrue(
+                        duration >= bucket.drawMinSeconds() && duration <= bucket.drawMaxSeconds(),
+                        bucket + " duration " + duration);
+                if (bucket != TrackLengthBucket.EXTENDED) {
+                    assertTrue(duration < bucket.drawMaxSeconds() + 1);
+                }
+            }
+        }
+        Random extendedRng = new Random(7L);
+        boolean sawNotOneTwenty = false;
+        for (int i = 0; i < 24; i++) {
+            StabilityGenerationPort.DurationTarget target = StabilityGenerationPort.durationTarget(
+                    TrackLengthBucket.EXTENDED, extendedRng, StabilityUris.MODEL_STABLE_AUDIO_3);
+            assertTrue(target.durationSeconds() >= 240 && target.durationSeconds() <= 330);
+            assertEquals(TrackLengthBucket.EXTENDED, target.recordedBucket());
+            if (target.durationSeconds() != 120) {
+                sawNotOneTwenty = true;
+            }
+        }
+        assertTrue(sawNotOneTwenty, "EXTENDED must not fall back to 120 seconds");
+    }
+
+    @Test
+    @DisplayName("Stable Audio 2.5 clamps targets to 180 seconds and records LONG")
+    void stableAudio25ClampsAndRecordsLong() {
+        Random rng = new Random(11L);
+        for (int i = 0; i < 40; i++) {
+            StabilityGenerationPort.DurationTarget extended = StabilityGenerationPort.durationTarget(
+                    TrackLengthBucket.EXTENDED, rng, StabilityUris.MODEL_STABLE_AUDIO_2_5);
+            assertTrue(extended.durationSeconds() <= 180);
+            assertEquals(TrackLengthBucket.LONG, extended.recordedBucket());
+            StabilityGenerationPort.DurationTarget longTarget = StabilityGenerationPort.durationTarget(
+                    TrackLengthBucket.LONG, rng, StabilityUris.MODEL_STABLE_AUDIO_2_5);
+            assertTrue(longTarget.durationSeconds() <= 180);
+            assertEquals(TrackLengthBucket.LONG, longTarget.recordedBucket());
+        }
+        Random sa3 = new Random(13L);
+        for (TrackLengthBucket bucket : TrackLengthBucket.values()) {
+            for (int i = 0; i < 16; i++) {
+                StabilityGenerationPort.DurationTarget target = StabilityGenerationPort.durationTarget(
+                        bucket, sa3, StabilityUris.MODEL_STABLE_AUDIO_3);
+                assertTrue(target.durationSeconds() >= bucket.drawMinSeconds());
+                assertTrue(target.durationSeconds() <= bucket.drawMaxSeconds());
+                assertEquals(bucket, target.recordedBucket());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Stable Audio 2.5 EXTENDED save records LONG in the sidecar and library")
+    void stableAudio25ExtendedSaveRecordsLong() throws Exception {
+        try (StabilityHttpFixture server = StabilityHttpFixture.start()) {
+            server.stableAudio25(SyntheticWav.bytes(400L));
+            Harness harness = open(
+                    server,
+                    KEY,
+                    StabilityUris.MODEL_STABLE_AUDIO_2_5,
+                    new FakePollClock(),
+                    null,
+                    new Random(21L));
+            try {
+                harness.port.requestAsync(request(TrackLengthBucket.EXTENDED, false), "ext-25");
+                assertTrue(harness.port.await("ext-25", 15, TimeUnit.SECONDS));
+                int duration = durationFromBody(server.lastBody.get());
+                assertTrue(duration <= 180, "clamped duration " + duration);
+                Path saved = onlyWav(harness.tracks);
+                Path sidecar = harness.tracks.resolve(strip(saved) + ".json");
+                String sidecarJson = Files.readString(sidecar);
+                assertTrue(sidecarJson.contains("\"bucket\""));
+                assertTrue(sidecarJson.contains("LONG"));
+                LibraryTrack indexed = harness.library.findTrack(strip(saved)).orElseThrow();
+                assertEquals(TrackLengthBucket.LONG, indexed.bucket());
             } finally {
                 harness.close();
             }
@@ -433,7 +532,8 @@ class StabilityGenerationPortTest {
                 assertEquals("Bearer " + DUMMY_KEY, server.pollAuthorization.get());
                 assertTrue(server.lastBody.get().contains(prompt));
                 assertTrue(server.lastBody.get().contains("stable-audio-3"));
-                assertLoggedRequest(portLogs, 60, StabilityUris.MODEL_STABLE_AUDIO_3, prompt);
+                assertLoggedRequestInRange(
+                        portLogs, 45, 89, StabilityUris.MODEL_STABLE_AUDIO_3, prompt);
                 assertSecretsAbsent(portLogs.joined() + "\n" + transportLogs.joined(), server);
             } finally {
                 harness.close();
@@ -464,7 +564,8 @@ class StabilityGenerationPortTest {
                 assertEquals("Bearer " + DUMMY_KEY, server.lastAuthorization.get());
                 assertTrue(server.lastBody.get().contains(prompt));
                 assertTrue(server.lastBody.get().contains("stable-audio-2.5"));
-                assertLoggedRequest(portLogs, 180, StabilityUris.MODEL_STABLE_AUDIO_2_5, prompt);
+                assertLoggedRequestInRange(
+                        portLogs, 150, 180, StabilityUris.MODEL_STABLE_AUDIO_2_5, prompt);
                 assertSecretsAbsent(portLogs.joined() + "\n" + transportLogs.joined(), server);
             } finally {
                 harness.close();
@@ -703,32 +804,34 @@ class StabilityGenerationPortTest {
             String model,
             StabilityPollClock clock,
             IConfigurationManager configuration) throws Exception {
+        return open(server, key, model, clock, configuration, new Random(1L));
+    }
+
+    private Harness open(
+            StabilityHttpFixture server,
+            String key,
+            String model,
+            StabilityPollClock clock,
+            IConfigurationManager configuration,
+            Random random) throws Exception {
         Path tracks = tempDir.resolve("tracks-" + key.hashCode() + "-" + server.baseUrl().hashCode());
         Files.createDirectories(tracks);
         LocalTrackLibrary library = new LocalTrackLibrary(tracks);
         library.scanNow();
         RemoteHttpTransport transport = new RemoteHttpTransport();
-        StabilityGenerationPort port = clock == null
-                ? new StabilityGenerationPort(
-                        transport,
-                        URI.create(server.baseUrl()),
-                        key,
-                        tracks,
-                        library,
-                        null,
-                        model,
-                        configuration)
-                : new StabilityGenerationPort(
-                        transport,
-                        URI.create(server.baseUrl()),
-                        key,
-                        tracks,
-                        library,
-                        null,
-                        model,
-                        clock,
-                        StabilityGenerationPort.POLL_TIMEOUT_MILLIS,
-                        configuration);
+        StabilityPollClock pollClock = clock == null ? new FakePollClock() : clock;
+        StabilityGenerationPort port = new StabilityGenerationPort(
+                transport,
+                URI.create(server.baseUrl()),
+                key,
+                tracks,
+                library,
+                null,
+                model,
+                pollClock,
+                StabilityGenerationPort.POLL_TIMEOUT_MILLIS,
+                configuration,
+                random);
         return new Harness(tracks, library, transport, port);
     }
 
@@ -738,14 +841,24 @@ class StabilityGenerationPortTest {
         return configuration;
     }
 
-    private static void assertLoggedRequest(LogCapture logs, int duration, String model, String prompt) {
+    private static void assertLoggedRequestInRange(
+            LogCapture logs, int minDuration, int maxDuration, String model, String prompt) {
         List<String> lines = promptLogs(logs);
         assertEquals(1, lines.size());
         String line = lines.get(0);
         assertTrue(line.startsWith("DEBUG:"));
-        assertTrue(line.contains("duration=" + duration));
+        Matcher matcher = Pattern.compile("duration=(\\d+)").matcher(line);
+        assertTrue(matcher.find(), line);
+        int duration = Integer.parseInt(matcher.group(1));
+        assertTrue(duration >= minDuration && duration <= maxDuration, "logged duration " + duration);
         assertTrue(line.contains("model=" + model));
         assertTrue(line.contains("prompt=" + prompt));
+    }
+
+    private static int durationFromBody(String body) {
+        Matcher matcher = Pattern.compile("name=\"duration\"\\r\\n\\r\\n(\\d+)").matcher(body);
+        assertTrue(matcher.find(), body);
+        return Integer.parseInt(matcher.group(1));
     }
 
     private static List<String> promptLogs(LogCapture logs) {

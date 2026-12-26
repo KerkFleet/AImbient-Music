@@ -16,6 +16,7 @@ import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.contract.v1.ContractJson;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.library.WavPcmHeader;
 
 /**
@@ -69,6 +70,19 @@ public final class StabilityTrackStore {
      * @return saved {@code .wav} path, or null when nothing was written
      */
     public Path persist(byte[] wavBytes, ContextFingerprint fingerprint) {
+        return persist(wavBytes, fingerprint, null);
+    }
+
+    /**
+     * Saves a validated PCM WAV and fingerprint sidecar, recording {@code bucket}
+     * when the generation target was clamped.
+     *
+     * @param wavBytes    Stability WAV response
+     * @param fingerprint request fingerprint
+     * @param bucket      recorded length bucket, or null to omit
+     * @return saved {@code .wav} path, or null when nothing was written
+     */
+    public Path persist(byte[] wavBytes, ContextFingerprint fingerprint, TrackLengthBucket bucket) {
         if (!WavPcmHeader.isValidPcmWav(wavBytes)) {
             warnInvalidWav();
             return null;
@@ -84,7 +98,7 @@ public final class StabilityTrackStore {
         Path sidecar = audio.resolveSibling(id + ".json");
         try {
             Files.write(audio, wavBytes);
-            Files.writeString(sidecar, sidecarJson(fingerprint), StandardCharsets.UTF_8);
+            Files.writeString(sidecar, sidecarJson(fingerprint, bucket), StandardCharsets.UTF_8);
             return audio;
         } catch (IOException | RuntimeException ex) {
             warnReadOnly();
@@ -95,10 +109,17 @@ public final class StabilityTrackStore {
     }
 
     static String sidecarJson(ContextFingerprint fingerprint) {
+        return sidecarJson(fingerprint, null);
+    }
+
+    static String sidecarJson(ContextFingerprint fingerprint, TrackLengthBucket bucket) {
         ContextFingerprint domain = fingerprint == null
                 ? new ContextFingerprint("", "", java.util.Set.of(), false, "", "", "", false, false, null)
                 : fingerprint;
         Map<String, Object> json = new LinkedHashMap<>();
+        if (bucket != null) {
+            json.put("bucket", bucket.name());
+        }
         json.put("dimension", domain.dimension());
         json.put("biomeId", domain.biomeId());
         json.put("biomeTags", new ArrayList<>(domain.biomeTags()));

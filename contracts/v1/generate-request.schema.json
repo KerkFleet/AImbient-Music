@@ -8,7 +8,7 @@
   "properties": {
     "schema_version": { "type": "integer", "const": 1 },
     "fingerprint": { "type": "object" },
-    "length_bucket": { "type": "string", "enum": ["SHORT", "MEDIUM", "LONG"] },
+    "length_bucket": { "type": "string", "enum": ["SHORT", "MEDIUM", "LONG", "EXTENDED"] },
     "loopable": { "type": "boolean" }
   }
 }

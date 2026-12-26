@@ -482,7 +482,7 @@ class MusicDirectorAmbientFadeOnShiftTest {
 
     private static boolean expectIdleEnvironmentStart(long seed) {
         Random random = SeededRandom.of(seed);
-        random.nextDouble();
+        random.nextInt(100);
         int dwellSpan = (int) (ContextStabilizer.UNDERGROUND_DWELL_MAX_MILLIS
                 - ContextStabilizer.UNDERGROUND_DWELL_MIN_MILLIS);
         random.nextInt(dwellSpan + 1);
@@ -491,7 +491,7 @@ class MusicDirectorAmbientFadeOnShiftTest {
 
     private static long expectedSilenceGap(long seed, MusicFrequency frequency) {
         Random random = SeededRandom.of(seed);
-        random.nextDouble();
+        random.nextInt(100);
         int fadeSpan = (int) (MusicDirector.AMBIENT_FADE_MAX_MILLIS - MusicDirector.AMBIENT_FADE_MIN_MILLIS);
         int delaySpan = (int) (MusicDirector.AMBIENT_DELAY_MAX_MILLIS - MusicDirector.AMBIENT_DELAY_MIN_MILLIS);
         random.nextInt(fadeSpan + 1);

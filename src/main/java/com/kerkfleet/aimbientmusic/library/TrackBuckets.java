@@ -6,8 +6,9 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 /**
  * Maps a duration or filename token onto a {@link TrackLengthBucket}.
  *
- * Durations inside a closed bucket range keep that bucket. Durations in the
- * gaps, and very short or very long files, take the nearest bucket.
+ * Continuous ranges cover 45–330 seconds. Shared edges belong to the longer
+ * bucket. Durations under 45 seconds map to {@link TrackLengthBucket#SHORT};
+ * durations over 330 seconds map to {@link TrackLengthBucket#EXTENDED}.
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -18,31 +19,16 @@ final class TrackBuckets {
     }
 
     static TrackLengthBucket fromDuration(long durationMillis) {
-        if (TrackLengthBucket.SHORT.contains(durationMillis)) {
+        if (durationMillis < 90_000L) {
             return TrackLengthBucket.SHORT;
         }
-        if (TrackLengthBucket.MEDIUM.contains(durationMillis)) {
+        if (durationMillis < 150_000L) {
             return TrackLengthBucket.MEDIUM;
         }
-        if (TrackLengthBucket.LONG.contains(durationMillis)) {
+        if (durationMillis < 240_000L) {
             return TrackLengthBucket.LONG;
         }
-        if (durationMillis < 45_000L) {
-            return TrackLengthBucket.SHORT;
-        }
-        if (durationMillis > 180_000L) {
-            return TrackLengthBucket.LONG;
-        }
-        long shortDistance = distanceToRange(durationMillis, 45_000L, 60_000L);
-        long mediumDistance = distanceToRange(durationMillis, 90_000L, 120_000L);
-        long longDistance = distanceToRange(durationMillis, 150_000L, 180_000L);
-        if (shortDistance <= mediumDistance && shortDistance <= longDistance) {
-            return TrackLengthBucket.SHORT;
-        }
-        if (mediumDistance <= longDistance) {
-            return TrackLengthBucket.MEDIUM;
-        }
-        return TrackLengthBucket.LONG;
+        return TrackLengthBucket.EXTENDED;
     }
 
     static TrackLengthBucket fromToken(String token) {
@@ -59,16 +45,9 @@ final class TrackBuckets {
         if ("long".equals(folded)) {
             return TrackLengthBucket.LONG;
         }
+        if ("extended".equals(folded)) {
+            return TrackLengthBucket.EXTENDED;
+        }
         return null;
-    }
-
-    private static long distanceToRange(long value, long min, long max) {
-        if (value < min) {
-            return min - value;
-        }
-        if (value > max) {
-            return value - max;
-        }
-        return 0L;
     }
 }
