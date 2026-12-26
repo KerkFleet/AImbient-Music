@@ -36,6 +36,15 @@ public final class CompletingGenerationPort implements GenerationPort {
         }
     }
 
+    /**
+     * Inner port this wrapper forwards to.
+     *
+     * @return wrapped generation port
+     */
+    GenerationPort wrapped() {
+        return inner;
+    }
+
     @Override
     public GenerationAvailability availability() {
         return inner.availability();

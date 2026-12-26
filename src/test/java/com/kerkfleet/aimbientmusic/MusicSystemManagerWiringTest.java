@@ -124,11 +124,13 @@ class MusicSystemManagerWiringTest {
         when(config.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY)).thenReturn("sparse");
         when(config.getConfig(MusicConfigDefaults.Player.TRACK_LENGTH)).thenReturn("long");
         when(config.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY)).thenReturn(25);
+        when(config.getConfig(MusicConfigDefaults.CombatDetection.GENERATION_WAIT_SECONDS)).thenReturn(3.0d);
 
         DirectorSettings mapped = MusicSystemManager.directorSettings(config);
         assertEquals(MusicFrequency.SPARSE, mapped.musicFrequency());
         assertEquals(TrackLengthPreference.LONG, mapped.trackLength());
         assertEquals(25, mapped.generationFrequency());
+        assertEquals(3_000L, mapped.combatGenerationWaitMillis());
 
         MutableClock clock = new MutableClock(0L);
         MusicSystemManager manager = new MusicSystemManager(
@@ -136,6 +138,7 @@ class MusicSystemManagerWiringTest {
         assertEquals(MusicFrequency.SPARSE, manager.getDirector().settings().musicFrequency());
         assertEquals(TrackLengthPreference.LONG, manager.getDirector().settings().trackLength());
         assertEquals(25, manager.getDirector().settings().generationFrequency());
+        assertEquals(3_000L, manager.getDirector().settings().combatGenerationWaitMillis());
 
         when(config.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY)).thenReturn("continuous");
         manager.onTick(plains());

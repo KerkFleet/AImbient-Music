@@ -35,8 +35,13 @@ import com.kerkfleet.aimbientmusic.generation.GenerationBudgetGate;
  * environment change fades ambient playback out over the configured fade-out
  * duration, then uses the normal cooldown. Environment cuts also wait for a
  * 50 s ambient play floor. Combat and boss playback are left alone.
- * While a generation remains in flight, loading waits for that request through
- * the existing HTTP or poll timeout.
+ * When a Generation Frequency roll passes and generation is eligible, a saved
+ * match waits in {@code LOADING_OR_GENERATING} for the new track. Ambient and
+ * boss wait up to {@link #AMBIENT_BOSS_GENERATION_WAIT_MILLIS}; combat waits up
+ * to the configured combat generation wait (default
+ * {@link #COMBAT_GENERATION_WAIT_MILLIS}), then falls back to the saved match
+ * and lets background generation finish. A no-match load still waits through
+ * the existing HTTP or poll timeout while that request stays in flight.
  *
  * Listener callbacks are queued and applied on the next {@link #onTick}.
  * Clock and {@link Random} are injected. This class never opens a network
@@ -48,6 +53,8 @@ import com.kerkfleet.aimbientmusic.generation.GenerationBudgetGate;
 public final class MusicDirector implements PlaybackListener {
 
     static final long LOADING_TIMEOUT_MILLIS = 30_000L;
+    static final long AMBIENT_BOSS_GENERATION_WAIT_MILLIS = 20_000L;
+    static final long COMBAT_GENERATION_WAIT_MILLIS = 8_000L;
     static final long NO_MATCH_RETRY_MILLIS = 30_000L;
     static final long AMBIENT_FADE_MIN_MILLIS = 2_000L;
     static final long AMBIENT_FADE_MAX_MILLIS = 6_000L;
@@ -112,6 +119,10 @@ public final class MusicDirector implements PlaybackListener {
     private PlaybackPriority currentPriority = PlaybackPriority.AMBIENT;
     private String generationRequestId;
     private PendingStart pendingStart;
+    private boolean waitingForGeneratedTrack;
+    private LibraryTrack fallbackTrack;
+    private boolean waitHard;
+    private TransitionMode waitMode;
 
     /**
      * Creates a director with injected collaborators.
@@ -396,6 +407,7 @@ public final class MusicDirector implements PlaybackListener {
         currentPriority = PlaybackPriority.AMBIENT;
         generationRequestId = null;
         pendingStart = null;
+        clearGenerationWait();
         playbackEvents.clear();
         warmupTimer.reset();
         cooldownTimer.reset();
@@ -533,6 +545,7 @@ public final class MusicDirector implements PlaybackListener {
         if (triggers.isEmpty()) {
             if (combatOrBossActive
                     && state != MusicDirectorState.PLAYING
+                    && state != MusicDirectorState.LOADING_OR_GENERATING
                     && pendingStart == null
                     && warmupComplete()) {
                 tryStartFromIdleOrCooldown(hardCombatPriority(tick), true);
@@ -728,6 +741,10 @@ public final class MusicDirector implements PlaybackListener {
         Optional<LibraryTrack> match = library.select(request);
         if (match.isPresent()) {
             maybeRequestGeneration(request);
+            if (shouldWaitForGeneratedTrack()) {
+                enterGenerationWait(match.get(), request, hard, mode);
+                return;
+            }
             schedulePlay(match.get(), request, hard, mode);
             return;
         }
@@ -842,6 +859,10 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void handleLoadingTick() {
+        if (waitingForGeneratedTrack) {
+            handleGeneratedTrackWait();
+            return;
+        }
         if (pendingRequest != null) {
             Optional<LibraryTrack> match = library.select(pendingRequest);
             if (match.isPresent()) {
@@ -860,6 +881,93 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     /**
+     * Waits for a passed eligible roll. The saved match stays unused until the
+     * new track arrives, generation fails, or the lane timeout elapses.
+     */
+    private void handleGeneratedTrackWait() {
+        if (!generationInFlight()) {
+            playGeneratedOrFallback();
+            return;
+        }
+        if (loadingTimer.hasReached(generationWaitTimeoutMillis())) {
+            playSavedFallback(false);
+        }
+    }
+
+    private void playGeneratedOrFallback() {
+        LibraryTrack generated = selectPendingMatch();
+        if (generated != null) {
+            playResolvedTrack(generated);
+            return;
+        }
+        playSavedFallback(true);
+    }
+
+    private void playSavedFallback(boolean generationFinished) {
+        LibraryTrack saved = fallbackTrack != null ? fallbackTrack : selectPendingMatch();
+        if (saved != null) {
+            playResolvedTrack(saved);
+            return;
+        }
+        waitingForGeneratedTrack = false;
+        fallbackTrack = null;
+        if (generationFinished) {
+            cancelLoading();
+            enterCooldown(false);
+        }
+    }
+
+    private void playResolvedTrack(LibraryTrack track) {
+        TrackRequest request = pendingRequest;
+        boolean hard = waitHard;
+        TransitionMode mode = waitMode == null ? TransitionMode.START : waitMode;
+        clearGenerationWait();
+        if (request == null) {
+            return;
+        }
+        schedulePlay(track, request, hard, mode);
+    }
+
+    private LibraryTrack selectPendingMatch() {
+        if (pendingRequest == null) {
+            return null;
+        }
+        return library.select(pendingRequest).orElse(null);
+    }
+
+    private long generationWaitTimeoutMillis() {
+        if (pendingRequest != null && pendingRequest.priority() == PlaybackPriority.COMBAT) {
+            return settings.combatGenerationWaitMillis();
+        }
+        return AMBIENT_BOSS_GENERATION_WAIT_MILLIS;
+    }
+
+    private boolean shouldWaitForGeneratedTrack() {
+        return generation instanceof GenerationBudgetGate gate
+                && gate.lastRequestSent()
+                && gate.inFlight();
+    }
+
+    private void enterGenerationWait(
+            LibraryTrack saved, TrackRequest request, boolean hard, TransitionMode mode) {
+        pendingRequest = request;
+        fallbackTrack = saved;
+        waitHard = hard;
+        waitMode = mode;
+        waitingForGeneratedTrack = true;
+        loadingTimer.reset();
+        state = MusicDirectorState.LOADING_OR_GENERATING;
+        ambientArmed = false;
+    }
+
+    private void clearGenerationWait() {
+        waitingForGeneratedTrack = false;
+        fallbackTrack = null;
+        waitHard = false;
+        waitMode = null;
+    }
+
+    /**
      * Production generation is wrapped by {@link GenerationBudgetGate}, which
      * stays in flight until the Stability request, optional LLM prompt call, or
      * Stable Audio poll finishes or hits its HTTP/poll timeout. The director
@@ -875,6 +983,7 @@ public final class MusicDirector implements PlaybackListener {
             generationRequestId = null;
         }
         loadingTimer.reset();
+        clearGenerationWait();
     }
 
     private void enterCooldown(boolean combatExitZero) {
@@ -973,6 +1082,7 @@ public final class MusicDirector implements PlaybackListener {
         if (state == MusicDirectorState.LOADING_OR_GENERATING) {
             cancelLoading();
         }
+        clearGenerationWait();
         currentTrack = null;
         looping = false;
         audio.setLooping(false);

@@ -485,6 +485,7 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 "duck_duration_ms",
                 "disable_vanilla_music",
                 "boss_proximity_radius_blocks",
+                "generation_wait_seconds",
                 "enable_logging",
                 "forest_tags",
                 "plains_tags",

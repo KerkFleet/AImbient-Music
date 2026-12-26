@@ -39,6 +39,8 @@ music_system:
     combat_detection:
       # Radius for boss proximity detection, in blocks
       boss_proximity_radius_blocks: 32.0
+      # Seconds to wait for a combat generation before falling back to a saved track
+      generation_wait_seconds: 8.0
 
     # Maps Minecraft biome tags to biome categories.
     biome_categorization:
