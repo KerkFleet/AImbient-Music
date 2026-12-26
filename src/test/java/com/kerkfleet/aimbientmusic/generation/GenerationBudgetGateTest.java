@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import com.kerkfleet.aimbientmusic.core.trigger.DirectorSettings;
 import com.kerkfleet.aimbientmusic.core.trigger.MusicDirector;
+import com.kerkfleet.aimbientmusic.core.trigger.MusicDirectorState;
 import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
@@ -217,6 +218,59 @@ class GenerationBudgetGateTest {
     }
 
     @Test
+    @DisplayName("A passed eligible roll reports that generation was sent")
+    void passedEligibleRollReportsRequestSent() {
+        Harness harness = Harness.available(100);
+        harness.match(true, 1);
+        harness.gate.requestAsync(sampleRequest(), "wait-1");
+
+        assertTrue(harness.gate.lastRequestSent());
+        assertTrue(harness.gate.inFlight());
+        assertEquals(List.of("wait-1"), harness.inner.requestIds);
+    }
+
+    @Test
+    @DisplayName("A failed roll, 0% frequency, or unavailable generation does not report a send")
+    void failedRollZeroOrUnavailableDoesNotReportSend() {
+        Harness failed = Harness.available(0);
+        failed.match(true, 1);
+        failed.gate.requestAsync(sampleRequest(), "zero");
+        assertFalse(failed.gate.lastRequestSent());
+        assertFalse(failed.gate.inFlight());
+
+        Harness unavailable = Harness.available(100);
+        unavailable.inner.availability = GenerationAvailability.UNAVAILABLE;
+        unavailable.match(true, 1);
+        unavailable.gate.requestAsync(sampleRequest(), "offline");
+        assertFalse(unavailable.gate.lastRequestSent());
+        assertTrue(unavailable.inner.requests.isEmpty());
+
+        Harness rolled = Harness.available(25);
+        boolean[] shouldSend = expectedBackgroundSends(25, 20);
+        for (int i = 0; i < 20; i++) {
+            rolled.match(true, 1);
+            rolled.gate.noteTrackStarted();
+            rolled.gate.complete(rolled.lastRequestId());
+            rolled.gate.requestAsync(sampleRequest(), "roll-" + i);
+            assertEquals(shouldSend[i], rolled.gate.lastRequestSent());
+        }
+    }
+
+    @Test
+    @DisplayName("Cancel lets a later matching request send without another track start")
+    void cancelAllowsALaterSendWithoutAnotherTrackStart() {
+        Harness harness = Harness.available(100);
+        harness.match(true, 1);
+        harness.gate.requestAsync(sampleRequest(), "first");
+        harness.gate.cancel("first");
+        harness.gate.requestAsync(sampleRequest(), "after-cancel");
+
+        assertEquals(List.of("first", "after-cancel"), harness.inner.requestIds);
+        assertTrue(harness.gate.lastRequestSent());
+        assertTrue(harness.gate.inFlight());
+    }
+
+    @Test
     @DisplayName("Cancel on session end still reaches the inner port")
     void cancelReachesInnerPort() {
         Harness harness = Harness.available(100);
@@ -325,6 +379,12 @@ class GenerationBudgetGateTest {
             ticks++;
             if (director.waitingForEntryDelay()) {
                 clock.advance(Math.max(1_000L, director.entryDelayDurationMillis()));
+                director.onTick(snapshot);
+            }
+            if (director.state() == MusicDirectorState.LOADING_OR_GENERATING
+                    && gate != null
+                    && gate.inFlight()) {
+                gate.complete(inner.requestIds.get(inner.requestIds.size() - 1));
                 director.onTick(snapshot);
             }
             if (audio.playing()) {

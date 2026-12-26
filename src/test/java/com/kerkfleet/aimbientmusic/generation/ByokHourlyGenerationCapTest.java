@@ -265,12 +265,10 @@ class ByokHourlyGenerationCapTest {
 
         gate.requestAsync(request(), "refused");
         assertEquals(List.of("first"), inner.requestIds);
-        assertTrue(gate.inFlight());
+        assertFalse(gate.inFlight());
+        assertFalse(gate.lastRequestSent());
 
         clock.advance(HOUR_MILLIS);
-        gate.requestAsync(request(), "blocked-while-in-flight");
-        assertEquals(List.of("first"), inner.requestIds);
-
         for (String requestId : cap.drainRefusedRequestIds()) {
             gate.complete(requestId);
         }

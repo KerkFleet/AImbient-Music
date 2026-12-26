@@ -97,6 +97,16 @@ public final class ByokHourlyGenerationCap implements GenerationPort {
         return List.copyOf(drained);
     }
 
+    /**
+     * Whether {@code requestId} was refused and has not yet been drained.
+     *
+     * @param requestId request id passed to {@link #requestAsync}
+     * @return true when that request was not forwarded
+     */
+    public synchronized boolean refused(String requestId) {
+        return requestId != null && refusedRequestIds.contains(requestId);
+    }
+
     @Override
     public synchronized GenerationAvailability availability() {
         return inner.availability();

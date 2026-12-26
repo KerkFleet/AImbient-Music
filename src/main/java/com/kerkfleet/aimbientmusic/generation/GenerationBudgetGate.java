@@ -20,7 +20,10 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
  * {@code min(100, 2 x effective)} when the effective frequency is greater than
  * {@code 0}. A no-match {@code LOADING_OR_GENERATING} request is always sent
  * unless a generation is already in flight or the effective frequency is
- * {@code 0%}. This class never calls {@code TrackLibraryPort.select}.
+ * {@code 0%}. A passed roll that actually forwards is visible through
+ * {@link #lastRequestSent()} so the director can wait for the new track
+ * instead of starting a saved match. This class never calls
+ * {@code TrackLibraryPort.select}.
  */
 public final class GenerationBudgetGate implements GenerationPort {
 
@@ -32,6 +35,7 @@ public final class GenerationBudgetGate implements GenerationPort {
     private String inFlightRequestId;
     private boolean generationSent;
     private boolean trackStartedSinceLastGeneration = true;
+    private boolean lastRequestSent;
 
     /**
      * Creates a gate in front of {@code inner}.
@@ -81,6 +85,18 @@ public final class GenerationBudgetGate implements GenerationPort {
         return inFlightRequestId != null;
     }
 
+    /**
+     * Whether the most recent {@link #requestAsync} forwarded a generation.
+     *
+     * Failed rolls, {@code 0%} frequency, unavailability, an already in-flight
+     * request, and hourly-cap refusals all leave this false.
+     *
+     * @return true when the last request was forwarded to the inner port
+     */
+    public synchronized boolean lastRequestSent() {
+        return lastRequestSent;
+    }
+
     @Override
     public GenerationAvailability availability() {
         return inner.availability();
@@ -88,6 +104,7 @@ public final class GenerationBudgetGate implements GenerationPort {
 
     @Override
     public synchronized void requestAsync(TrackRequest request, String requestId) {
+        lastRequestSent = false;
         if (request == null || requestId == null || requestId.isBlank()) {
             return;
         }
@@ -120,14 +137,31 @@ public final class GenerationBudgetGate implements GenerationPort {
         inner.cancel(requestId);
         if (requestId != null && requestId.equals(inFlightRequestId)) {
             inFlightRequestId = null;
+            trackStartedSinceLastGeneration = true;
         }
     }
 
     private void send(TrackRequest request, String requestId) {
         inner.requestAsync(request, requestId);
+        if (refusedByHourlyCap(requestId)) {
+            return;
+        }
         inFlightRequestId = requestId;
         generationSent = true;
         trackStartedSinceLastGeneration = false;
+        lastRequestSent = true;
+    }
+
+    /**
+     * Hourly-cap refusals stay {@code AVAILABLE} on the inner port, so the gate
+     * has to notice a refused forward and leave the director on saved playback.
+     */
+    private boolean refusedByHourlyCap(String requestId) {
+        GenerationPort port = inner;
+        if (port instanceof CompletingGenerationPort completing) {
+            port = completing.wrapped();
+        }
+        return port instanceof ByokHourlyGenerationCap cap && cap.refused(requestId);
     }
 
     /**
