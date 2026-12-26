@@ -388,6 +388,10 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
             // Streaming thread only: reuse cached WAV gain, or measure once off the tick thread.
             float trim = WavLoudnessTrim.gainFor(request.track.file());
             slot.prepare(request.track.id(), decoder, loop, trim);
+            LOGGER.info(
+                    "Playback start track={} gain={}",
+                    LogSanitizer.sanitize(request.track.id()),
+                    trim);
         } catch (IOException | RuntimeException ex) {
             decoder.close();
             slot.release();
@@ -413,6 +417,11 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
             incoming.startSource();
             notifyStarted(incoming.trackId());
         }
+        LOGGER.info(
+                "Playback crossfade track={} reason={} duration_ms={}",
+                LogSanitizer.sanitize(currentTrackId),
+                "crossfade",
+                fadeDurationMillis);
         if (fadeDurationMillis <= 0L && current != null) {
             current.release();
             current = incoming;
@@ -533,6 +542,10 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
         fadingOut = true;
         fadeDurationMillis = fadeMillis;
         fadeStartedEffective = effectiveNow();
+        LOGGER.info(
+                "Playback fade-out reason={} duration_ms={}",
+                reason == null ? "TRACK_END" : reason.name(),
+                fadeMillis);
     }
 
     private void applyPaused(boolean paused) {

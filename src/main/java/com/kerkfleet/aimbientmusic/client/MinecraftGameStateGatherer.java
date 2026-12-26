@@ -19,6 +19,7 @@ import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
 import com.kerkfleet.aimbientmusic.client.gather.SettlementProximity;
 import com.kerkfleet.aimbientmusic.client.gather.StructureSightingCollector;
+import com.kerkfleet.aimbientmusic.configuration.DebugLogFlags;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.foundation.gamestate.GameStateGathererMetadata;
@@ -80,6 +81,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
     // State caching
     private IGameState lastState;
     private long lastStateTimestamp;
+    private Set<String> lastLoggedBiomeTags = Set.of();
     private final ClientCombatMemory combatMemory = new ClientCombatMemory();
 
     /**
@@ -95,7 +97,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
 
     @Override
     public IGameState gatherState() {
-        LOGGER.debug("Gathering Minecraft raw game state");
+        logGatherIfEnabled(configManager);
 
         try {
             LocalPlayer player = minecraft.player;
@@ -112,6 +114,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             // Update cache
             lastState = state;
             lastStateTimestamp = System.currentTimeMillis();
+            lastLoggedBiomeTags = logBiomeTagsIfNeeded(
+                    configManager, state.getBiomeTags(), lastLoggedBiomeTags);
 
             return state;
 
@@ -152,6 +156,43 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
      */
     public void resetCombatMemory() {
         combatMemory.reset();
+        lastLoggedBiomeTags = Set.of();
+    }
+
+    /**
+     * Per-second gather lines stay off unless context-gathering component logging is on.
+     *
+     * @param configManager YAML config, or null
+     */
+    public static void logGatherIfEnabled(IConfigurationManager configManager) {
+        if (DebugLogFlags.componentEnabled(
+                configManager, MusicConfigDefaults.Debug.LOG_CONTEXT_GATHERING)) {
+            LOGGER.debug("Gathering Minecraft raw game state");
+        }
+    }
+
+    /**
+     * Biome-tag dumps stay off unless context-gathering logging is on. Otherwise
+     * the gatherer logs only when the tag set changes.
+     *
+     * @param configManager YAML config, or null
+     * @param tags          biome tags from this gather
+     * @param previous      tags logged on the previous change, or empty
+     * @return tags to remember for the next change-only comparison
+     */
+    public static Set<String> logBiomeTagsIfNeeded(
+            IConfigurationManager configManager, Set<String> tags, Set<String> previous) {
+        Set<String> current = tags == null ? Set.of() : Set.copyOf(tags);
+        if (DebugLogFlags.componentEnabled(
+                configManager, MusicConfigDefaults.Debug.LOG_CONTEXT_GATHERING)) {
+            LOGGER.debug("Found {} biome tags for biome: {}", current.size(), current);
+            return current;
+        }
+        Set<String> last = previous == null ? Set.of() : previous;
+        if (!current.equals(last)) {
+            LOGGER.debug("Biome tags changed: {}", current);
+        }
+        return current;
     }
 
     @Override
@@ -406,7 +447,6 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     tags.add(tagId.toString());
                 });
 
-                LOGGER.debug("Found {} biome tags for biome: {}", tags.size(), tags);
                 return tags;
 
             } catch (Exception e) {
