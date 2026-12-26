@@ -1680,12 +1680,17 @@ public final class MusicDirector implements PlaybackListener {
         if (position <= 0L) {
             return fromTimer;
         }
-        long loopPosition = looping ? position : position % duration;
-        if (!looping && loopPosition == 0L) {
-            return 0L;
+        if (looping) {
+            return Math.max(0L, duration - position);
         }
-        long fromSnapshot = Math.max(0L, duration - loopPosition);
-        return Math.min(fromTimer, fromSnapshot);
+        // After the loop cap, playback reports absolute frames from the start,
+        // so loop 3 begins near completedLoops * duration rather than at 0.
+        int completed = Math.max(0, snapshot.completedLoops());
+        long intoLastLoop = position - ((long) completed * duration);
+        if (intoLastLoop < 0L) {
+            intoLastLoop = 0L;
+        }
+        return Math.max(0L, duration - intoLastLoop);
     }
 
     private void beginLoopRotationFade() {

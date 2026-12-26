@@ -288,6 +288,46 @@ class MusicDirectorCombatLoopTest {
     }
 
     @Test
+    @DisplayName("Combat loop-cap fade waits for the last window when snapshot position is absolute")
+    void combatLoopCapFadeUsesAbsoluteSnapshotPositionOnLastLoop() {
+        DirectorHarness harness = combatHarness(SEED + 12);
+        LibraryTrack first = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "combat-abs-a");
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "combat-abs-b");
+        harness.library.pinTrackWithAlternate(first, second);
+        enterCombat(harness);
+        harness.completeEntryDelay();
+        wrapAndHoldCombat(harness);
+        harness.audio.wrapOnce();
+        long duration = first.durationMillis();
+        harness.audio.setAbsolutePositionMillis(2L * duration);
+        holdCombat(harness, 1_000L);
+        assertFalse(harness.director.looping());
+        assertEquals(2, harness.audio.completedLoops);
+        assertTrue(harness.audio.fades.isEmpty(),
+                "absolute position near 2x duration is the start of loop 3, not the end");
+        assertEquals("combat-abs-a", harness.audio.currentTrackId);
+
+        holdCombatAdvancingAbsolutePosition(harness, duration - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 1_000L);
+        assertTrue(harness.audio.fades.isEmpty(), "fade must wait until the last fade window");
+        assertEquals("combat-abs-a", harness.audio.currentTrackId);
+
+        holdCombatAdvancingAbsolutePosition(harness, 1_000L);
+        assertEquals(1, harness.audio.fades.size());
+        assertTrue(harness.audio.lastFadeWhilePlaying,
+                "loop 3 must still be playing when the rotation fade starts");
+
+        holdCombat(harness, DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
+        int playsAfterFade = harness.audio.plays.size();
+        holdCombat(harness, MusicDirector.COMBAT_LOOP_BREATHER_MILLIS - 1_000L);
+        assertEquals(playsAfterFade, harness.audio.plays.size());
+        holdCombat(harness, 2_000L);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals("combat-abs-b", harness.audio.currentTrackId);
+    }
+
+    @Test
     @DisplayName("A single saved combat track replays after the breather when generation is unavailable")
     void singleSavedCombatTrackReplaysAfterBreather() {
         DirectorHarness harness = combatHarness(SEED + 2);
@@ -458,6 +498,16 @@ class MusicDirectorCombatLoopTest {
         long remaining = durationMillis;
         while (remaining > 0L) {
             long step = Math.min(1_000L, remaining);
+            harness.hold(combatSnapshot(harness), step);
+            remaining -= step;
+        }
+    }
+
+    private static void holdCombatAdvancingAbsolutePosition(DirectorHarness harness, long durationMillis) {
+        long remaining = durationMillis;
+        while (remaining > 0L) {
+            long step = Math.min(1_000L, remaining);
+            harness.audio.setAbsolutePositionMillis(harness.audio.positionMillis + step);
             harness.hold(combatSnapshot(harness), step);
             remaining -= step;
         }
