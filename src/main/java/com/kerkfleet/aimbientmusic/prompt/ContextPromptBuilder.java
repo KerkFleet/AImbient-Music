@@ -132,6 +132,9 @@ public final class ContextPromptBuilder {
         if (context.deepUnderground()) {
             add(parts, "deep underground");
         }
+        if (context.nearSettlement()) {
+            add(parts, PromptVocabulary.NEAR_SETTLEMENT_CUE);
+        }
         return parts;
     }
 
@@ -145,6 +148,18 @@ public final class ContextPromptBuilder {
         String structure = lookupStructure(context.structureId());
         if (!structure.isEmpty()) {
             add(parts, (insideStructure ? "inside " : "near ") + structure);
+        }
+        if (context.raidActive()) {
+            add(parts, PromptVocabulary.RAID_ACTIVE_CUE);
+        }
+        if (context.inDanger()) {
+            add(parts, PromptVocabulary.IN_DANGER_CUE);
+        }
+        add(parts, PromptVocabulary.safe(
+                PromptVocabulary.DANGER_REASON_CUES.get(context.dangerReason())));
+        if (context.moonPhase() != null) {
+            add(parts, PromptVocabulary.safe(
+                    PromptVocabulary.MOON_PHASE_CUES.get(context.moonPhase())));
         }
         return parts;
     }

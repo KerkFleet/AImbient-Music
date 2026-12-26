@@ -38,6 +38,7 @@ class BossBarVisibilityTest {
         assertFalse(source.contains("\"events\""));
         assertFalse(source.contains("getDeclaredField(\"events\")"));
         assertTrue(source.contains("Map.class.isAssignableFrom"));
+        assertTrue(source.contains("overlayHasRaidBar"));
     }
 
     /**

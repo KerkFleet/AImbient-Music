@@ -49,7 +49,12 @@ public record ContextSnapshot(
         String biomePrecipitation,
         boolean highAltitude,
         boolean sheltered,
-        boolean deepUnderground) {
+        boolean deepUnderground,
+        boolean nearSettlement,
+        boolean raidActive,
+        boolean inDanger,
+        String dangerReason,
+        Integer moonPhase) {
 
     /**
      * Copies collections and rejects missing identity fields.
@@ -78,6 +83,11 @@ public record ContextSnapshot(
         biomePrecipitation = ContextFingerprint.normalizePrecipitation(biomePrecipitation);
         if (ContextFingerprint.ENVIRONMENT_CAVE.equals(environment)) {
             sheltered = false;
+        }
+        dangerReason = ContextFingerprint.normalizeDangerReason(dangerReason);
+        moonPhase = ContextFingerprint.normalizeMoonPhase(moonPhase);
+        if (!inDanger) {
+            dangerReason = "";
         }
     }
 
@@ -140,6 +150,80 @@ public record ContextSnapshot(
                 false,
                 false,
                 false);
+    }
+
+    /**
+     * Builds a snapshot with settlement, raid, danger, and moon fields absent.
+     */
+    public ContextSnapshot(
+            String sessionId,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            String timeOfDay,
+            String weather,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            float maxHealth,
+            long lastDamageTakenMillis,
+            long lastDamageDealtMillis,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused,
+            String environment,
+            String bossEntityId,
+            float biomeTemperature,
+            String biomePrecipitation,
+            boolean highAltitude,
+            boolean sheltered,
+            boolean deepUnderground) {
+        this(
+                sessionId,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                timeOfDay,
+                weather,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                maxHealth,
+                lastDamageTakenMillis,
+                lastDamageDealtMillis,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                environment,
+                bossEntityId,
+                biomeTemperature,
+                biomePrecipitation,
+                highAltitude,
+                sheltered,
+                deepUnderground,
+                false,
+                false,
+                false,
+                "",
+                null);
     }
 
     /**

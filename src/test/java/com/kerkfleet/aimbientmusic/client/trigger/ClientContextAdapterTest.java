@@ -100,6 +100,51 @@ class ClientContextAdapterTest {
     }
 
     @Test
+    @DisplayName("Two villagers mark near settlement even when structure data is missing")
+    void villagersMarkSettlementWithoutStructureData() {
+        FakeClientContextSource source = new FakeClientContextSource();
+        source.setObservation(signalObservation(2, false, 20.0f, 20.0f, false, 300, false, false, 18000L, 0));
+        ClientContextAdapter adapter = new ClientContextAdapter(
+                source, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        ContextSnapshot snapshot = adapter.capture().orElseThrow();
+
+        assertFalse(snapshot.structureDataAvailable());
+        assertTrue(snapshot.nearSettlement());
+        assertEquals(Integer.valueOf(0), snapshot.moonPhase());
+    }
+
+    @Test
+    @DisplayName("Day snapshots omit moon phase")
+    void dayOmitsMoonPhase() {
+        FakeClientContextSource source = new FakeClientContextSource();
+        source.setObservation(signalObservation(0, false, 20.0f, 20.0f, false, 300, false, false, 6000L, 3));
+        ClientContextAdapter adapter = new ClientContextAdapter(
+                source, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        ContextSnapshot snapshot = adapter.capture().orElseThrow();
+
+        assertEquals("day", snapshot.timeOfDay());
+        assertEquals(null, snapshot.moonPhase());
+    }
+
+    @Test
+    @DisplayName("Low health marks danger without changing combat or boss flags")
+    void dangerDoesNotChangeLaneSignals() {
+        FakeClientContextSource source = new FakeClientContextSource();
+        source.setObservation(signalObservation(0, false, 12.0f, 40.0f, false, 300, false, false, 6000L, 0));
+        ClientContextAdapter adapter = new ClientContextAdapter(
+                source, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        ContextSnapshot snapshot = adapter.capture().orElseThrow();
+
+        assertTrue(snapshot.inDanger());
+        assertEquals("low_health", snapshot.dangerReason());
+        assertFalse(snapshot.bossBarVisible());
+        assertEquals(0, snapshot.nearbyHostileCount());
+    }
+
+    @Test
     @DisplayName("Damage ages become absolute timestamps on the injected clock")
     void damageTimestampsUseInjectedClock() {
         FakeClientContextSource source = new FakeClientContextSource();
@@ -357,6 +402,59 @@ class ClientContextAdapterTest {
                 structures,
                 structureDataAvailable,
                 paused);
+    }
+
+    private static RawClientObservation signalObservation(
+            int villagers,
+            boolean raidActive,
+            float health,
+            float maxHealth,
+            boolean eyesInWater,
+            int airSupply,
+            boolean onFire,
+            boolean freezing,
+            long gameTime,
+            int moonPhase) {
+        return new RawClientObservation(
+                true,
+                "minecraft:overworld",
+                "minecraft:plains",
+                Set.of("minecraft:is_overworld"),
+                64,
+                15,
+                true,
+                false,
+                gameTime,
+                false,
+                false,
+                0.8f,
+                "exploring",
+                false,
+                false,
+                health,
+                maxHealth,
+                -1L,
+                -1L,
+                0,
+                Double.POSITIVE_INFINITY,
+                raidActive,
+                false,
+                List.of(),
+                false,
+                false,
+                "SURFACE",
+                "",
+                "",
+                false,
+                false,
+                false,
+                villagers,
+                raidActive,
+                eyesInWater,
+                airSupply,
+                onFire,
+                freezing,
+                moonPhase);
     }
 
     private static RawClientObservation stormObservation(

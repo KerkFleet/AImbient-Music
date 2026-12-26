@@ -39,6 +39,18 @@ final class FallbackPromptPalette {
         add(parts, weatherCue(context.weather()));
         add(parts, temperatureCue(context.biomeTemperature()));
         add(parts, precipitationCue(context.biomePrecipitation()));
+        add(parts, moonCue(context.moonPhase()));
+        if (context.nearSettlement()) {
+            add(parts, PromptVocabulary.NEAR_SETTLEMENT_CUE);
+        }
+        if (context.raidActive()) {
+            add(parts, PromptVocabulary.RAID_ACTIVE_CUE);
+        }
+        if (context.inDanger()) {
+            add(parts, PromptVocabulary.IN_DANGER_CUE);
+            add(parts, PromptVocabulary.safe(
+                    PromptVocabulary.DANGER_REASON_CUES.get(context.dangerReason())));
+        }
         parts.add(lane.bpm);
         parts.add(tone.key + " " + lane.mood);
         parts.add(STUDIO);
@@ -118,6 +130,13 @@ final class FallbackPromptPalette {
             return "sunlit warm guitar";
         }
         return "even tempered piano";
+    }
+
+    private static String moonCue(Integer moonPhase) {
+        if (moonPhase == null) {
+            return "";
+        }
+        return PromptVocabulary.safe(PromptVocabulary.MOON_PHASE_CUES.get(moonPhase));
     }
 
     private static String precipitationCue(String precipitation) {

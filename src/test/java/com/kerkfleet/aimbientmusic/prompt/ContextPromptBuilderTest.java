@@ -247,6 +247,44 @@ class ContextPromptBuilderTest {
         assertTrue(prompt.contains("ominous mood"));
         assertInstrumentalAndSanitized(prompt);
 
+        ContextFingerprint signals = new ContextFingerprint(
+                "minecraft:overworld",
+                "minecraft:plains",
+                Set.of("minecraft:is_overworld"),
+                false,
+                "night",
+                "clear",
+                "exploring",
+                false,
+                true,
+                null,
+                "",
+                ContextFingerprint.ENVIRONMENT_SURFACE,
+                null,
+                "",
+                true,
+                false,
+                false,
+                false,
+                true,
+                true,
+                true,
+                "drowning",
+                Integer.valueOf(0));
+        String signalPrompt = ContextPromptBuilder.build(signals, TrackLengthBucket.MEDIUM, true);
+        assertTrue(signalPrompt.contains("near a village"));
+        assertTrue(signalPrompt.contains("pillager raid"));
+        assertTrue(signalPrompt.contains("tense, in danger"));
+        assertTrue(signalPrompt.contains("drowning"));
+        assertTrue(signalPrompt.contains("full moon"));
+        ContextFingerprint absent = ambient();
+        String absentPrompt = ContextPromptBuilder.build(absent, TrackLengthBucket.SHORT, true);
+        assertFalse(absentPrompt.contains("near a village"));
+        assertFalse(absentPrompt.contains("pillager raid"));
+        assertFalse(absentPrompt.contains("tense, in danger"));
+        assertFalse(absentPrompt.contains("full moon"));
+        assertFalse(absentPrompt.contains("new moon"));
+
         ContextFingerprint fishing = withActivity(ambient(), "fishing");
         ContextFingerprint sleeping = withActivity(ambient(), "sleeping");
         assertTrue(ContextPromptBuilder.build(fishing, TrackLengthBucket.SHORT, false)

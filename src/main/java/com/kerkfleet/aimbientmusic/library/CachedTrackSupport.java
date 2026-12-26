@@ -314,6 +314,11 @@ final class CachedTrackSupport {
         json.put("highAltitude", Boolean.valueOf(value.highAltitude()));
         json.put("sheltered", Boolean.valueOf(value.sheltered()));
         json.put("deepUnderground", Boolean.valueOf(value.deepUnderground()));
+        json.put("nearSettlement", Boolean.valueOf(value.nearSettlement()));
+        json.put("raidActive", Boolean.valueOf(value.raidActive()));
+        json.put("inDanger", Boolean.valueOf(value.inDanger()));
+        json.put("dangerReason", value.dangerReason());
+        json.put("moonPhase", value.moonPhase());
         return json;
     }
 

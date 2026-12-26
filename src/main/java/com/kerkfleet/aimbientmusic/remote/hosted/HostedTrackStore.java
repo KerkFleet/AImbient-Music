@@ -140,6 +140,11 @@ public final class HostedTrackStore {
         json.put("highAltitude", Boolean.valueOf(domain.highAltitude()));
         json.put("sheltered", Boolean.valueOf(domain.sheltered()));
         json.put("deepUnderground", Boolean.valueOf(domain.deepUnderground()));
+        json.put("nearSettlement", Boolean.valueOf(domain.nearSettlement()));
+        json.put("raidActive", Boolean.valueOf(domain.raidActive()));
+        json.put("inDanger", Boolean.valueOf(domain.inDanger()));
+        json.put("dangerReason", domain.dangerReason());
+        json.put("moonPhase", domain.moonPhase());
         return ContractJson.stringify(json);
     }
 

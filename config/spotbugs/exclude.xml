@@ -37,6 +37,7 @@
             <Class name="com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSilencer"/>
             <Class name="com.kerkfleet.aimbientmusic.client.audio.openal.MinecraftVolumeSource"/>
             <Class name="com.kerkfleet.aimbientmusic.client.events.ClientEvents"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.gather.BossBarVisibility"/>
         </Or>
         <Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
     </Match>
@@ -51,6 +52,7 @@
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorTopKTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorLaneRungTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorGenericCombatTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.select.TrackSelectorLightweightSignalTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.GenericCombatFilenameMatchTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CombatTagLaneRegressionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest"/>

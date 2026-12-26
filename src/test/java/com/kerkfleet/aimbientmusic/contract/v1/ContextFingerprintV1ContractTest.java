@@ -216,6 +216,38 @@ class ContextFingerprintV1ContractTest {
     }
 
     @Test
+    @DisplayName("fingerprints with and without settlement, raid, danger, and moon fields parse")
+    void lightweightSignalFieldsAreOptional() throws Exception {
+        ContextFingerprintV1 without = ContractV1Codec.parseContextFingerprint(
+                read("context-fingerprint.canonical.valid.json"));
+        assertFalse(without.nearSettlement());
+        assertFalse(without.raidActive());
+        assertFalse(without.inDanger());
+        assertEquals("", without.dangerReason());
+        assertNull(without.moonPhase());
+
+        String fixture = read("context-fingerprint.a8-fields.valid.json");
+        ContextFingerprintV1 parsed = ContractV1Codec.parseContextFingerprint(fixture);
+        Map<String, Object> written = ContractJson.asObject(
+                ContractJson.parse(ContractV1Codec.writeContextFingerprint(parsed)));
+
+        assertTrue(parsed.nearSettlement());
+        assertTrue(parsed.raidActive());
+        assertTrue(parsed.inDanger());
+        assertEquals("low_health", parsed.dangerReason());
+        assertEquals(Integer.valueOf(0), parsed.moonPhase());
+        assertEquals(Boolean.TRUE, written.get("near_settlement"));
+        assertEquals(Boolean.TRUE, written.get("raid_active"));
+        assertEquals(Boolean.TRUE, written.get("in_danger"));
+        assertEquals("low_health", written.get("danger_reason"));
+        assertEquals(0, ((Number) written.get("moon_phase")).intValue());
+
+        ContextFingerprintV1 again = ContractV1Codec.parseContextFingerprint(
+                ContractV1Codec.writeContextFingerprint(parsed));
+        assertEquals(parsed.toDomain(), again.toDomain());
+    }
+
+    @Test
     @DisplayName("absent environment is derived from underground and swimming")
     void absentEnvironmentIsDerived() {
         ContextFingerprintV1 cave = ContractV1Codec.parseContextFingerprint("""

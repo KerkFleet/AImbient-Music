@@ -1010,7 +1010,12 @@ public final class MusicDirector implements PlaybackListener {
                 snapshot.bossBarVisible(),
                 snapshot.highAltitude(),
                 snapshot.sheltered(),
-                snapshot.deepUnderground());
+                snapshot.deepUnderground(),
+                snapshot.nearSettlement(),
+                snapshot.raidActive(),
+                snapshot.inDanger(),
+                snapshot.dangerReason(),
+                snapshot.moonPhase());
     }
 
     /**

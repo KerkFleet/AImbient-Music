@@ -132,7 +132,14 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 state.getBiomePrecipitation(),
                 location.highAltitude(),
                 location.sheltered(),
-                location.deepUnderground());
+                location.deepUnderground(),
+                state.getNearbyVillagerCount(),
+                state.isRaidActive(),
+                state.isEyesInWater(),
+                state.getAirSupply(),
+                state.isOnFire(),
+                state.isFreezing(),
+                state.getMoonPhase());
     }
 
     private static boolean nearbyBossEntity(List<String> bossEntities) {

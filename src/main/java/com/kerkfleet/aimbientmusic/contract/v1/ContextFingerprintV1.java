@@ -14,6 +14,7 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  *
  * {@code structureId} stays nullable so {@code structure_id: null} round-trips.
  * Optional Phase 1c fields use the same defaults as {@link ContextFingerprint}.
+ * Settlement, raid, danger, and moon fields stay optional.
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -37,7 +38,12 @@ public record ContextFingerprintV1(
         boolean bossBarActive,
         boolean highAltitude,
         boolean sheltered,
-        boolean deepUnderground) {
+        boolean deepUnderground,
+        boolean nearSettlement,
+        boolean raidActive,
+        boolean inDanger,
+        String dangerReason,
+        Integer moonPhase) {
 
     /** Current contract version. */
     public static final int SCHEMA_VERSION = 1;
@@ -56,6 +62,11 @@ public record ContextFingerprintV1(
         bossEntityId = bossEntityId == null ? "" : bossEntityId;
         environment = ContextFingerprint.normalizeEnvironment(environment, underground, activity);
         biomePrecipitation = ContextFingerprint.normalizePrecipitation(biomePrecipitation);
+        dangerReason = ContextFingerprint.normalizeDangerReason(dangerReason);
+        moonPhase = ContextFingerprint.normalizeMoonPhase(moonPhase);
+        if (!inDanger) {
+            dangerReason = "";
+        }
     }
 
     /**
@@ -108,6 +119,77 @@ public record ContextFingerprintV1(
     }
 
     /**
+     * Builds a {@code v1} fingerprint with settlement, raid, danger, and moon
+     * fields absent.
+     *
+     * @param schemaVersion contract version
+     * @param dimension dimension id
+     * @param biome biome id
+     * @param biomeTags biome tags
+     * @param underground legacy cave flag
+     * @param timeOfDay time of day
+     * @param weather weather
+     * @param activity activity label
+     * @param inCombat combat flag
+     * @param boss boss flag
+     * @param structureId structure id, or null
+     * @param bossEntityId boss entity id
+     * @param environment environment label
+     * @param biomeTemperature biome temperature, or null
+     * @param biomePrecipitation precipitation label
+     * @param bossBarActive boss-bar flag
+     * @param highAltitude high-altitude flag
+     * @param sheltered sheltered flag
+     * @param deepUnderground deep-underground flag
+     */
+    public ContextFingerprintV1(
+            int schemaVersion,
+            String dimension,
+            String biome,
+            List<String> biomeTags,
+            boolean underground,
+            String timeOfDay,
+            String weather,
+            String activity,
+            boolean inCombat,
+            boolean boss,
+            String structureId,
+            String bossEntityId,
+            String environment,
+            Double biomeTemperature,
+            String biomePrecipitation,
+            boolean bossBarActive,
+            boolean highAltitude,
+            boolean sheltered,
+            boolean deepUnderground) {
+        this(
+                schemaVersion,
+                dimension,
+                biome,
+                biomeTags,
+                underground,
+                timeOfDay,
+                weather,
+                activity,
+                inCombat,
+                boss,
+                structureId,
+                bossEntityId,
+                environment,
+                biomeTemperature,
+                biomePrecipitation,
+                bossBarActive,
+                highAltitude,
+                sheltered,
+                deepUnderground,
+                false,
+                false,
+                false,
+                "",
+                null);
+    }
+
+    /**
      * Builds a {@code v1} fingerprint from the domain record.
      *
      * @param fingerprint domain fingerprint
@@ -135,7 +217,12 @@ public record ContextFingerprintV1(
                 fingerprint.bossBarActive(),
                 fingerprint.highAltitude(),
                 fingerprint.sheltered(),
-                fingerprint.deepUnderground());
+                fingerprint.deepUnderground(),
+                fingerprint.nearSettlement(),
+                fingerprint.raidActive(),
+                fingerprint.inDanger(),
+                emptyIfNull(fingerprint.dangerReason()),
+                fingerprint.moonPhase());
     }
 
     /**
@@ -163,7 +250,12 @@ public record ContextFingerprintV1(
                 bossBarActive,
                 highAltitude,
                 sheltered,
-                deepUnderground);
+                deepUnderground,
+                nearSettlement,
+                raidActive,
+                inDanger,
+                dangerReason,
+                moonPhase);
     }
 
     private static String emptyIfNull(String value) {
