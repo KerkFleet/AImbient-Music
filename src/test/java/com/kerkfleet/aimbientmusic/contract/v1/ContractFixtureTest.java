@@ -92,6 +92,16 @@ class ContractFixtureTest {
                 ContractJson.asArray(fingerprintSchema.get("required")).stream()
                         .map(String::valueOf)
                         .toList());
+        Map<String, Object> generateSchema = ContractJson.asObject(
+                ContractJson.parse(Files.readString(
+                        CONTRACTS.resolve("generate-request.schema.json"), StandardCharsets.UTF_8)));
+        Map<String, Object> generateProperties = ContractJson.asObject(generateSchema.get("properties"));
+        assertEquals(
+                List.of("SHORT", "MEDIUM", "LONG", "EXTENDED"),
+                ContractJson.asArray(ContractJson.asObject(generateProperties.get("length_bucket")).get("enum"))
+                        .stream()
+                        .map(String::valueOf)
+                        .toList());
         Map<String, Object> properties = ContractJson.asObject(fingerprintSchema.get("properties"));
         assertEquals(1L, ContractJson.asObject(properties.get("schema_version")).get("const"));
         assertTrue(properties.containsKey("boss_entity_id"));
@@ -176,6 +186,18 @@ class ContractFixtureTest {
         GenerateRequestV1 parsed = ContractV1Codec.parseGenerateRequest(
                 read("generate-request.canonical.valid.json"));
         assertFalse(ContractV1Codec.writeGenerateRequest(parsed).contains("prompt"));
+        GenerateRequestV1 extended = ContractV1Codec.parseGenerateRequest(
+                read("generate-request.extended.valid.json"));
+        assertEquals(
+                com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket.EXTENDED,
+                extended.lengthBucket());
+        assertEquals("SHORT", ContractV1Codec.parseGenerateRequest(
+                read("generate-request.canonical.valid.json")).lengthBucket().name());
+        for (String bucket : List.of("SHORT", "MEDIUM", "LONG", "EXTENDED")) {
+            String body = read("generate-request.canonical.valid.json")
+                    .replace("\"SHORT\"", "\"" + bucket + "\"");
+            assertEquals(bucket, ContractV1Codec.parseGenerateRequest(body).lengthBucket().name());
+        }
     }
 
     @Test

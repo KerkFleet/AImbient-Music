@@ -50,10 +50,10 @@ class SilenceGapDistributionTest {
     }
 
     @Test
-    @DisplayName("Simulated Balanced uptime stays 35-45%")
+    @DisplayName("Simulated Balanced uptime stays 50-60%")
     void simulatedUptimeStaysInRange() {
         PacingPolicySimulationTest.SimulationResult result = PacingPolicySimulationTest.simulate(42L);
-        assertTrue(result.uptime() >= 0.35 && result.uptime() <= 0.45, "uptime " + result.uptime());
+        assertTrue(result.uptime() >= 0.50 && result.uptime() <= 0.60, "uptime " + result.uptime());
     }
 
     private static String sequence(long seed) {

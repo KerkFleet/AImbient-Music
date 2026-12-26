@@ -28,8 +28,23 @@ final class TagParser {
     }
 
     static ContextFingerprint fromJsonFile(Path jsonFile) throws IOException {
+        return fromJson(readJsonObject(jsonFile));
+    }
+
+    static Map<String, Object> readJsonObject(Path jsonFile) throws IOException {
         String text = Files.readString(jsonFile, StandardCharsets.UTF_8);
-        return fromJson(IndexJson.asObject(IndexJson.parse(text)));
+        return IndexJson.asObject(IndexJson.parse(text));
+    }
+
+    static TrackLengthBucket bucketFromJson(Map<String, Object> json) {
+        if (json == null) {
+            return null;
+        }
+        TrackLengthBucket bucket = TrackBuckets.fromToken(IndexJson.asString(json.get("bucket"), null));
+        if (bucket != null) {
+            return bucket;
+        }
+        return TrackBuckets.fromToken(IndexJson.asString(json.get("length_bucket"), null));
     }
 
     static ContextFingerprint fromJson(Map<String, Object> json) {

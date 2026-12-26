@@ -14,43 +14,64 @@ import org.junit.jupiter.api.Test;
 class TrackLengthBucketTest {
 
     @Test
-    @DisplayName("SHORT contains 45-60 seconds inclusive")
-    void shortContainsFortyFiveToSixtySeconds() {
+    @DisplayName("SHORT contains 45 seconds up to but not including 90 seconds")
+    void shortContainsFortyFiveUntilNinetySeconds() {
         assertFalse(TrackLengthBucket.SHORT.contains(44_999L));
         assertTrue(TrackLengthBucket.SHORT.contains(45_000L));
-        assertTrue(TrackLengthBucket.SHORT.contains(52_000L));
-        assertTrue(TrackLengthBucket.SHORT.contains(60_000L));
-        assertFalse(TrackLengthBucket.SHORT.contains(60_001L));
+        assertTrue(TrackLengthBucket.SHORT.contains(89_900L));
+        assertFalse(TrackLengthBucket.SHORT.contains(90_000L));
     }
 
     @Test
-    @DisplayName("MEDIUM contains 90-120 seconds inclusive")
-    void mediumContainsNinetyToOneHundredTwentySeconds() {
+    @DisplayName("MEDIUM contains 90 seconds up to but not including 150 seconds")
+    void mediumContainsNinetyUntilOneHundredFiftySeconds() {
         assertFalse(TrackLengthBucket.MEDIUM.contains(89_999L));
         assertTrue(TrackLengthBucket.MEDIUM.contains(90_000L));
-        assertTrue(TrackLengthBucket.MEDIUM.contains(105_000L));
-        assertTrue(TrackLengthBucket.MEDIUM.contains(120_000L));
-        assertFalse(TrackLengthBucket.MEDIUM.contains(120_001L));
+        assertTrue(TrackLengthBucket.MEDIUM.contains(149_900L));
+        assertFalse(TrackLengthBucket.MEDIUM.contains(150_000L));
     }
 
     @Test
-    @DisplayName("LONG contains 150-180 seconds inclusive")
-    void longContainsOneHundredFiftyToOneHundredEightySeconds() {
+    @DisplayName("LONG contains 150 seconds up to but not including 240 seconds")
+    void longContainsOneHundredFiftyUntilTwoHundredFortySeconds() {
         assertFalse(TrackLengthBucket.LONG.contains(149_999L));
         assertTrue(TrackLengthBucket.LONG.contains(150_000L));
-        assertTrue(TrackLengthBucket.LONG.contains(165_000L));
-        assertTrue(TrackLengthBucket.LONG.contains(180_000L));
-        assertFalse(TrackLengthBucket.LONG.contains(180_001L));
+        assertTrue(TrackLengthBucket.LONG.contains(239_900L));
+        assertFalse(TrackLengthBucket.LONG.contains(240_000L));
     }
 
     @Test
-    @DisplayName("Gaps between buckets are contained by no bucket")
-    void gapsBetweenBucketsAreUncontained() {
-        assertFalse(TrackLengthBucket.SHORT.contains(75_000L));
-        assertFalse(TrackLengthBucket.MEDIUM.contains(75_000L));
-        assertFalse(TrackLengthBucket.LONG.contains(75_000L));
-        assertFalse(TrackLengthBucket.SHORT.contains(135_000L));
-        assertFalse(TrackLengthBucket.MEDIUM.contains(135_000L));
-        assertFalse(TrackLengthBucket.LONG.contains(135_000L));
+    @DisplayName("EXTENDED contains 240-330 seconds inclusive")
+    void extendedContainsTwoHundredFortyToThreeHundredThirtySeconds() {
+        assertFalse(TrackLengthBucket.EXTENDED.contains(239_999L));
+        assertTrue(TrackLengthBucket.EXTENDED.contains(240_000L));
+        assertTrue(TrackLengthBucket.EXTENDED.contains(330_000L));
+        assertFalse(TrackLengthBucket.EXTENDED.contains(330_001L));
+    }
+
+    @Test
+    @DisplayName("Shared edges belong to the longer bucket")
+    void sharedEdgesBelongToTheLongerBucket() {
+        assertFalse(TrackLengthBucket.SHORT.contains(90_000L));
+        assertTrue(TrackLengthBucket.MEDIUM.contains(90_000L));
+        assertFalse(TrackLengthBucket.MEDIUM.contains(150_000L));
+        assertTrue(TrackLengthBucket.LONG.contains(150_000L));
+        assertFalse(TrackLengthBucket.LONG.contains(240_000L));
+        assertTrue(TrackLengthBucket.EXTENDED.contains(240_000L));
+    }
+
+    @Test
+    @DisplayName("Named duration edges sit in the continuous buckets")
+    void namedDurationEdgesSitInContinuousBuckets() {
+        assertTrue(TrackLengthBucket.SHORT.contains(45_000L));
+        assertTrue(TrackLengthBucket.SHORT.contains(89_900L));
+        assertTrue(TrackLengthBucket.MEDIUM.contains(90_000L));
+        assertTrue(TrackLengthBucket.MEDIUM.contains(149_900L));
+        assertTrue(TrackLengthBucket.LONG.contains(150_000L));
+        assertTrue(TrackLengthBucket.LONG.contains(239_900L));
+        assertTrue(TrackLengthBucket.EXTENDED.contains(240_000L));
+        assertTrue(TrackLengthBucket.EXTENDED.contains(330_000L));
+        assertFalse(TrackLengthBucket.SHORT.contains(44_999L));
+        assertFalse(TrackLengthBucket.EXTENDED.contains(330_001L));
     }
 }

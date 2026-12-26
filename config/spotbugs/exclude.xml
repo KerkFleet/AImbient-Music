@@ -102,6 +102,15 @@
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>
 
+    <!-- BYOK duration draws are gameplay randomness. Tests inject a fixed seed. -->
+    <Match>
+        <Or>
+            <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPortTest"/>
+        </Or>
+        <Bug pattern="PREDICTABLE_RANDOM"/>
+    </Match>
+
     <!-- Generation budget tests inject a fixed seed so frequency rolls stay deterministic. -->
     <Match>
         <Or>

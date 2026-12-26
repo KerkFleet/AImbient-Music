@@ -50,7 +50,7 @@ class ContextPromptBuilderTest {
                     + "synth pads, airy strings, bright day mood, clear bell tones, "
                     + "96 to 112 BPM, C minor ominous mood, clean studio recording. "
                     + "nether caverns, nether wastes, nether. combat, near nether fortress. "
-                    + "Long piece around three minutes. Seamless loop, no fade-out. "
+                    + "Long piece around three to four minutes. Seamless loop, no fade-out. "
                     + "No vocals, no lyrics, no speech.";
 
     private static final String CAVE_PALETTE =
@@ -60,6 +60,18 @@ class ContextPromptBuilderTest {
                     + "overworld landscape, temperate forest, forest. mining, near mineshaft. "
                     + "Medium piece around two minutes. Gentle ending. "
                     + "No vocals, no lyrics, no speech.";
+
+    @Test
+    @DisplayName("LONG and EXTENDED bucket phrases use the widened ranges")
+    void longAndExtendedBucketPhrasesUseWidenedRanges() {
+        ContextFingerprint fingerprint = ambient();
+        String longPrompt = ContextPromptBuilder.build(fingerprint, TrackLengthBucket.LONG, false);
+        String extendedPrompt = ContextPromptBuilder.build(fingerprint, TrackLengthBucket.EXTENDED, false);
+        assertTrue(longPrompt.contains("Long piece around three to four minutes"));
+        assertTrue(extendedPrompt.contains("Extended piece around five minutes"));
+        assertFalse(extendedPrompt.contains("around two minutes"));
+        assertFalse(extendedPrompt.contains("around three minutes"));
+    }
 
     @Test
     @DisplayName("Same fingerprint, bucket, and loop produce the same instrumental prompt")

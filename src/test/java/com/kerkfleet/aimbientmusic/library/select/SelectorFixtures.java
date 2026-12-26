@@ -178,6 +178,7 @@ final class SelectorFixtures {
             case SHORT -> 50_000L;
             case MEDIUM -> 100_000L;
             case LONG -> 160_000L;
+            case EXTENDED -> 270_000L;
         };
         return new LibraryTrack(
                 id,

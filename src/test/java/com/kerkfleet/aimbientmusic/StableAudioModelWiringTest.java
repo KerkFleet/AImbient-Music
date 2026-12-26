@@ -16,6 +16,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -139,7 +141,10 @@ class StableAudioModelWiringTest {
                 String prompt = ContextPromptBuilder.build(request);
                 String captured = logs.joined();
                 assertTrue(captured.contains("DEBUG:"));
-                assertTrue(captured.contains("duration=60"));
+                Matcher duration = Pattern.compile("duration=(\\d+)").matcher(captured);
+                assertTrue(duration.find(), captured);
+                int seconds = Integer.parseInt(duration.group(1));
+                assertTrue(seconds >= 45 && seconds <= 89, "SHORT duration " + seconds);
                 assertTrue(captured.contains("model=" + StabilityUris.MODEL_STABLE_AUDIO_3));
                 assertTrue(captured.contains(prompt));
                 assertFalse(captured.contains("wiring-test-key"));

@@ -41,6 +41,23 @@ class HostedGenerateContractTest {
     Path tempDir;
 
     @Test
+    @DisplayName("Generate request schema and EXTENDED example stay valid with the old buckets")
+    void generateRequestAcceptsExtendedAndOldBuckets() throws Exception {
+        String schema = Files.readString(
+                Path.of("contracts/v1/generate-request.schema.json"), StandardCharsets.UTF_8);
+        assertTrue(schema.contains("\"EXTENDED\""));
+        GenerateRequestV1 extended = ContractV1Codec.parseGenerateRequest(
+                HostedTestSupport.fixture("contracts/v1/examples/generate-request.extended.valid.json"));
+        assertEquals("EXTENDED", extended.lengthBucket().name());
+        for (String bucket : List.of("SHORT", "MEDIUM", "LONG")) {
+            String body = HostedTestSupport.fixture(
+                    "contracts/v1/examples/generate-request.canonical.valid.json")
+                    .replace("\"SHORT\"", "\"" + bucket + "\"");
+            assertEquals(bucket, ContractV1Codec.parseGenerateRequest(body).lengthBucket().name());
+        }
+    }
+
+    @Test
     @DisplayName("Generate request matches the fixture and contains no prompt text")
     void generateRequestMatchesFixtureWithoutPrompt() throws Exception {
         try (HostedHttpFixture server = HostedHttpFixture.start()) {

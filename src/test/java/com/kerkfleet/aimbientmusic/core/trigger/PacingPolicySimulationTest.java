@@ -15,10 +15,10 @@ class PacingPolicySimulationTest {
     private static final long SESSION_MILLIS = 3L * 60L * 60L * 1_000L;
 
     @Test
-    @DisplayName("Balanced multi-hour session lands at 35-45% uptime and 12-18 tracks/hr")
+    @DisplayName("Balanced multi-hour session lands at 50-60% uptime and 12-18 tracks/hr")
     void balancedSessionHitsUptimeAndTrackRate() {
         SimulationResult result = simulate(SEED);
-        assertTrue(result.uptime >= 0.35 && result.uptime <= 0.45, "uptime " + result.uptime);
+        assertTrue(result.uptime >= 0.50 && result.uptime <= 0.60, "uptime " + result.uptime);
         assertTrue(
                 result.tracksPerHour >= 12.0 && result.tracksPerHour <= 18.0,
                 "tracks/hr " + result.tracksPerHour);

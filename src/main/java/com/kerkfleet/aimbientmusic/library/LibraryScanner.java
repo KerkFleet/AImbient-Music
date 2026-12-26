@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.apache.logging.log4j.LogManager;
@@ -111,14 +112,19 @@ public final class LibraryScanner {
                     id = sidecarId;
                 }
             }
+            TrackLengthBucket sidecarBucket = null;
             if (Files.isRegularFile(jsonTags)) {
-                tags = TagParser.fromJsonFile(jsonTags);
+                Map<String, Object> sidecar = TagParser.readJsonObject(jsonTags);
+                tags = TagParser.fromJson(sidecar);
+                sidecarBucket = TagParser.bucketFromJson(sidecar);
             }
 
             long durationMillis = readDuration(file, properties, migrateProperties);
             TrackLengthBucket bucket = namedBucket != null
                     ? namedBucket
-                    : TrackBuckets.fromDuration(durationMillis);
+                    : sidecarBucket != null
+                            ? sidecarBucket
+                            : TrackBuckets.fromDuration(durationMillis);
             long sizeBytes = Files.size(file);
             long modifiedMillis = Files.getLastModifiedTime(file).toMillis();
             return new IndexedTrack(

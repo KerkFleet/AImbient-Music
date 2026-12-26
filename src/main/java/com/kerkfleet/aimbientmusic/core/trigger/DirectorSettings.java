@@ -15,7 +15,7 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
  * @param trackLength          Short / Dynamic / Long
  * @param generationFrequency  0-100; 0 never requests generation
  * @param softTriggerRoll      IDLE soft-trigger play chance, default 0.70
- * @param vignetteChance       ambient Medium/Long step-down chance, default 0.17
+ * @param vignetteChance       retained ambient setting, default 0.17; length policy ignores it
  * @param ambientNudgeChance   dawn/dusk/thunderstorm IDLE nudge, default 0.45
  * @param warmupMillis         unpaused world-join warm-up, default 12 s
  *

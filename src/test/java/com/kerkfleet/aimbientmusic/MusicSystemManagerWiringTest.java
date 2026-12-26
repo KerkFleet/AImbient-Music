@@ -464,6 +464,7 @@ class MusicSystemManagerWiringTest {
                 case SHORT -> 52_000L;
                 case MEDIUM -> 105_000L;
                 case LONG -> 165_000L;
+                case EXTENDED -> 270_000L;
             };
             String id = "track-" + nextId++;
             return Optional.of(new LibraryTrack(

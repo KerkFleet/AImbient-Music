@@ -3,13 +3,17 @@ package com.kerkfleet.aimbientmusic.core.trigger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.EnumMap;
+import java.util.Map;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
 
 /**
- * Fixed-seed tests for ambient vignette step-down.
+ * Ambient length mix after the vignette step-down was replaced by weighted draws.
  */
 class TrackLengthVignetteTest {
 
@@ -17,57 +21,51 @@ class TrackLengthVignetteTest {
     private static final int SAMPLES = 2_000;
 
     @Test
-    @DisplayName("About 15-20% of ambient Medium/Long picks step down one bucket")
-    void ambientMediumAndLongSometimesStepDown() {
+    @DisplayName("Ambient Dynamic draws keep SHORT and MEDIUM chances beside LONG and EXTENDED")
+    void ambientMixKeepsShortAndMediumBesideLongerTracks() {
         TrackLengthPolicy policy = new TrackLengthPolicy(SeededRandom.of(SEED));
-        int mediumDown = 0;
-        int longDown = 0;
+        Map<TrackLengthBucket, Integer> counts = emptyCounts();
+        ContextSnapshot exploring = Snapshots.plains();
         for (int i = 0; i < SAMPLES; i++) {
-            if (policy.applyVignette(TrackLengthBucket.MEDIUM, false, 0.17) == TrackLengthBucket.SHORT) {
-                mediumDown++;
-            }
-            if (policy.applyVignette(TrackLengthBucket.LONG, false, 0.17) == TrackLengthBucket.MEDIUM) {
-                longDown++;
-            }
+            TrackLengthBucket bucket = policy.choose(
+                    exploring, false, false, 0L, TrackLengthPreference.DYNAMIC, 0.17);
+            counts.put(bucket, counts.get(bucket) + 1);
         }
-        assertRate(mediumDown, SAMPLES);
-        assertRate(longDown, SAMPLES);
+        for (TrackLengthBucket bucket : TrackLengthBucket.values()) {
+            assertTrue(counts.get(bucket) > 0, bucket + " never appeared");
+        }
+        int longer = counts.get(TrackLengthBucket.LONG) + counts.get(TrackLengthBucket.EXTENDED);
+        assertTrue(longer > SAMPLES / 2, "LONG+EXTENDED should stay the majority");
     }
 
     @Test
-    @DisplayName("Combat, boss, and SHORT picks never step down")
-    void combatBossAndShortNeverStepDown() {
-        TrackLengthPolicy policy = new TrackLengthPolicy(SeededRandom.of(SEED));
-        for (int i = 0; i < SAMPLES; i++) {
-            assertEquals(
-                    TrackLengthBucket.MEDIUM,
-                    policy.applyVignette(TrackLengthBucket.MEDIUM, true, 0.17));
-            assertEquals(
-                    TrackLengthBucket.LONG,
-                    policy.applyVignette(TrackLengthBucket.LONG, true, 0.17));
-            assertEquals(
-                    TrackLengthBucket.SHORT,
-                    policy.applyVignette(TrackLengthBucket.SHORT, false, 0.17));
-        }
+    @DisplayName("vignetteChance does not change the ambient mix")
+    void vignetteChanceIsIgnored() {
+        assertEquals(sequence(SEED, 0.0), sequence(SEED, 0.99));
     }
 
     @Test
-    @DisplayName("Same seed draws the same vignette sequence")
-    void sameSeedSameVignetteSequence() {
-        assertEquals(sequence(SEED), sequence(SEED));
+    @DisplayName("Same seed draws the same ambient sequence")
+    void sameSeedSameAmbientSequence() {
+        assertEquals(sequence(SEED, 0.17), sequence(SEED, 0.17));
     }
 
-    private static String sequence(long seed) {
+    private static String sequence(long seed, double vignetteChance) {
         TrackLengthPolicy policy = new TrackLengthPolicy(SeededRandom.of(seed));
         StringBuilder builder = new StringBuilder();
+        ContextSnapshot exploring = Snapshots.plains();
         for (int i = 0; i < 20; i++) {
-            builder.append(policy.applyVignette(TrackLengthBucket.MEDIUM, false, 0.17).name());
+            builder.append(policy.choose(
+                    exploring, false, false, 0L, TrackLengthPreference.DYNAMIC, vignetteChance).name());
         }
         return builder.toString();
     }
 
-    private static void assertRate(int hits, int samples) {
-        double rate = hits / (double) samples;
-        assertTrue(rate >= 0.15 && rate <= 0.20, "vignette rate " + rate);
+    private static Map<TrackLengthBucket, Integer> emptyCounts() {
+        Map<TrackLengthBucket, Integer> counts = new EnumMap<>(TrackLengthBucket.class);
+        for (TrackLengthBucket bucket : TrackLengthBucket.values()) {
+            counts.put(bucket, 0);
+        }
+        return counts;
     }
 }

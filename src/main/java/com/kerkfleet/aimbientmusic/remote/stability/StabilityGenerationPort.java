@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -66,6 +67,9 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     /** Consecutive failed generations that pause BYOK for the rest of the session. */
     static final int CONSECUTIVE_FAILURE_PAUSE = 2;
 
+    /** Stable Audio 2.5 generated-target ceiling in whole seconds. */
+    static final int STABLE_AUDIO_2_5_MAX_DURATION_SEC = 180;
+
     private final RemoteHttpTransport transport;
     private final URI stabilityBase;
     private final URI endpoint;
@@ -78,8 +82,10 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     private final IConfigurationManager configuration;
     private final StabilityPollClock pollClock;
     private final long pollTimeoutMillis;
+    private final Random random;
     private final Map<String, CompletableFuture<?>> inFlight = new ConcurrentHashMap<>();
     private final Map<String, Thread> pollThreads = new ConcurrentHashMap<>();
+    private final Map<String, TrackLengthBucket> recordedBuckets = new ConcurrentHashMap<>();
 
     private final AtomicInteger consecutiveFailures = new AtomicInteger();
     private volatile boolean sessionUnavailable;
@@ -206,6 +212,47 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             StabilityPollClock pollClock,
             long pollTimeoutMillis,
             IConfigurationManager configuration) {
+        this(
+                transport,
+                stabilityBase,
+                apiKey,
+                tracksDirectory,
+                library,
+                llmDirector,
+                stabilityModel,
+                pollClock,
+                pollTimeoutMillis,
+                configuration,
+                new Random());
+    }
+
+    /**
+     * Port with an injected poll clock and duration RNG. Tests use a fixed seed.
+     *
+     * @param transport          HTTP transport
+     * @param stabilityBase      Stability API origin or full text-to-audio URL
+     * @param apiKey             player Stability key, or blank
+     * @param tracksDirectory    {@code tracks/} directory
+     * @param library            local library to reindex after a save
+     * @param llmDirector        optional director, or null
+     * @param stabilityModel     configured model id
+     * @param pollClock          poll clock
+     * @param pollTimeoutMillis  bound for the poll loop
+     * @param configuration      configuration manager, or null to leave prompt logging off
+     * @param random             duration draw source
+     */
+    StabilityGenerationPort(
+            RemoteHttpTransport transport,
+            URI stabilityBase,
+            String apiKey,
+            Path tracksDirectory,
+            LocalTrackLibrary library,
+            LlmDirector llmDirector,
+            String stabilityModel,
+            StabilityPollClock pollClock,
+            long pollTimeoutMillis,
+            IConfigurationManager configuration,
+            Random random) {
         this.transport = Objects.requireNonNull(transport, "transport cannot be null");
         this.stabilityBase = Objects.requireNonNull(stabilityBase, "stabilityBase");
         this.model = canonicalModel(stabilityModel);
@@ -218,6 +265,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         this.configuration = configuration;
         this.pollClock = pollClock == null ? SystemStabilityPollClock.INSTANCE : pollClock;
         this.pollTimeoutMillis = pollTimeoutMillis > 0L ? pollTimeoutMillis : POLL_TIMEOUT_MILLIS;
+        this.random = random == null ? new Random() : random;
     }
 
     /**
@@ -317,7 +365,9 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         if (closed || completion.isCancelled()) {
             return;
         }
-        int duration = durationSeconds(request.lengthBucket());
+        DurationTarget target = durationTarget(request.lengthBucket(), random, model);
+        recordedBuckets.put(requestId, target.recordedBucket());
+        int duration = target.durationSeconds();
         logOutgoingRequest(duration, prompt);
         StabilityMultipart multipart = StabilityMultipart.of(
                 StabilityMultipart.textToAudioFields(prompt, duration, model));
@@ -404,13 +454,46 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     }
 
     static int durationSeconds(TrackLengthBucket bucket) {
-        if (bucket == TrackLengthBucket.SHORT) {
-            return 60;
+        return durationTarget(bucket, new Random(), StabilityUris.MODEL_STABLE_AUDIO_3).durationSeconds();
+    }
+
+    static DurationTarget durationTarget(TrackLengthBucket bucket, Random random, String model) {
+        TrackLengthBucket resolved = bucket == null ? TrackLengthBucket.MEDIUM : bucket;
+        Random rng = random == null ? new Random() : random;
+        int drawn = drawDurationSeconds(resolved, rng);
+        int clamped = clampDurationForModel(drawn, model);
+        TrackLengthBucket recorded = bucketForDurationSeconds(clamped);
+        return new DurationTarget(clamped, recorded);
+    }
+
+    static int drawDurationSeconds(TrackLengthBucket bucket, Random random) {
+        int low = bucket.drawMinSeconds();
+        int high = bucket.drawMaxSeconds();
+        return low + random.nextInt(high - low + 1);
+    }
+
+    static int clampDurationForModel(int durationSeconds, String model) {
+        if (StabilityUris.MODEL_STABLE_AUDIO_2_5.equals(canonicalModel(model))) {
+            return Math.min(durationSeconds, STABLE_AUDIO_2_5_MAX_DURATION_SEC);
         }
-        if (bucket == TrackLengthBucket.LONG) {
-            return 180;
+        return durationSeconds;
+    }
+
+    static TrackLengthBucket bucketForDurationSeconds(int durationSeconds) {
+        long millis = durationSeconds * 1_000L;
+        if (millis < 90_000L) {
+            return TrackLengthBucket.SHORT;
         }
-        return 120;
+        if (millis < 150_000L) {
+            return TrackLengthBucket.MEDIUM;
+        }
+        if (millis < 240_000L) {
+            return TrackLengthBucket.LONG;
+        }
+        return TrackLengthBucket.EXTENDED;
+    }
+
+    record DurationTarget(int durationSeconds, TrackLengthBucket recordedBucket) {
     }
 
     static String canonicalModel(String configured) {
@@ -486,7 +569,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             recordFailure();
             return false;
         }
-        finishSave(request, response.body());
+        finishSave(requestId, request, response.body());
         return false;
     }
 
@@ -528,7 +611,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
                 recordFailure();
                 return;
             }
-            finishSave(request, response.body());
+            finishSave(requestId, request, response.body());
         } finally {
             if (!handedOff) {
                 complete(requestId, completion);
@@ -651,8 +734,10 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         return doubled;
     }
 
-    private void finishSave(TrackRequest request, byte[] body) {
-        Path saved = store.persist(body, request.context());
+    private void finishSave(String requestId, TrackRequest request, byte[] body) {
+        TrackLengthBucket recorded = recordedBuckets.getOrDefault(
+                requestId, request.lengthBucket() == null ? TrackLengthBucket.MEDIUM : request.lengthBucket());
+        Path saved = store.persist(body, request.context(), recorded);
         if (saved == null) {
             recordFailure();
             return;
@@ -766,6 +851,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
 
     private void complete(String requestId, CompletableFuture<Void> completion) {
         inFlight.remove(requestId, completion);
+        recordedBuckets.remove(requestId);
         completion.complete(null);
         notifyFinished(requestId);
     }

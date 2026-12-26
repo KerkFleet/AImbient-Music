@@ -61,6 +61,7 @@ final class FakeTrackLibrary implements TrackLibraryPort {
             case SHORT -> 52_000L;
             case MEDIUM -> 105_000L;
             case LONG -> 165_000L;
+            case EXTENDED -> 270_000L;
         };
         return new LibraryTrack(
                 id,

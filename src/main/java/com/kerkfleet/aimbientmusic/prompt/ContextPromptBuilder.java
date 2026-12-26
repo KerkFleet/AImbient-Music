@@ -195,7 +195,10 @@ public final class ContextPromptBuilder {
             return "Short piece around one minute";
         }
         if (bucket == TrackLengthBucket.LONG) {
-            return "Long piece around three minutes";
+            return "Long piece around three to four minutes";
+        }
+        if (bucket == TrackLengthBucket.EXTENDED) {
+            return "Extended piece around five minutes";
         }
         return "Medium piece around two minutes";
     }
