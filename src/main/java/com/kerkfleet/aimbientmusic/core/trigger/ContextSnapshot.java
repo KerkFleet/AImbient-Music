@@ -12,7 +12,9 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * Damage timestamps use the same millisecond clock injected into the
  * stabilizer. A negative timestamp means no damage has been recorded.
  * {@code nearestHostileDistance} is {@link Double#POSITIVE_INFINITY} when no
- * hostile is nearby. {@code structureDataAvailable} is false when the client
+ * hostile is nearby. {@code visibleHostileCountWithin12} is the client-only
+ * count of Enemy mobs within 12 blocks that have line of sight.
+ * {@code structureDataAvailable} is false when the client
  * level exposes no structure starts.
  *
  * @author KerkFleet
@@ -54,7 +56,8 @@ public record ContextSnapshot(
         boolean raidActive,
         boolean inDanger,
         String dangerReason,
-        Integer moonPhase) {
+        Integer moonPhase,
+        int visibleHostileCountWithin12) {
 
     /**
      * Copies collections and rejects missing identity fields.
@@ -73,6 +76,9 @@ public record ContextSnapshot(
         }
         if (nearbyHostileCount < 0) {
             nearbyHostileCount = 0;
+        }
+        if (visibleHostileCountWithin12 < 0) {
+            visibleHostileCountWithin12 = 0;
         }
         if (Double.isNaN(nearestHostileDistance) || nearestHostileDistance < 0.0) {
             nearestHostileDistance = Double.POSITIVE_INFINITY;
@@ -223,7 +229,85 @@ public record ContextSnapshot(
                 false,
                 false,
                 "",
-                null);
+                null,
+                0);
+    }
+
+    /**
+     * Builds a snapshot with settlement, raid, danger, and moon fields absent
+     * and an explicit visible-hostile count.
+     */
+    public ContextSnapshot(
+            String sessionId,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            String timeOfDay,
+            String weather,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            float maxHealth,
+            long lastDamageTakenMillis,
+            long lastDamageDealtMillis,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused,
+            String environment,
+            String bossEntityId,
+            float biomeTemperature,
+            String biomePrecipitation,
+            boolean highAltitude,
+            boolean sheltered,
+            boolean deepUnderground,
+            int visibleHostileCountWithin12) {
+        this(
+                sessionId,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                timeOfDay,
+                weather,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                maxHealth,
+                lastDamageTakenMillis,
+                lastDamageDealtMillis,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                environment,
+                bossEntityId,
+                biomeTemperature,
+                biomePrecipitation,
+                highAltitude,
+                sheltered,
+                deepUnderground,
+                false,
+                false,
+                false,
+                "",
+                null,
+                visibleHostileCountWithin12);
     }
 
     /**
@@ -234,6 +318,17 @@ public record ContextSnapshot(
      */
     public boolean hostileWithin(double maxDistance) {
         return nearbyHostileCount > 0 && nearestHostileDistance <= maxDistance;
+    }
+
+    /**
+     * Returns true when at least {@code minimum} visible Enemy mobs are within
+     * 12 blocks.
+     *
+     * @param minimum required visible count
+     * @return true when the visible close count meets the minimum
+     */
+    public boolean visibleHostilesWithin12(int minimum) {
+        return visibleHostileCountWithin12 >= minimum;
     }
 
     /**

@@ -139,7 +139,8 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 state.getAirSupply(),
                 state.isOnFire(),
                 state.isFreezing(),
-                state.getMoonPhase());
+                state.getMoonPhase(),
+                state.getVisibleHostileCountWithin12());
     }
 
     private static boolean nearbyBossEntity(List<String> bossEntities) {

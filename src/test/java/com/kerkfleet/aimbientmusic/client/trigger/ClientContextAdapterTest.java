@@ -56,6 +56,7 @@ class ClientContextAdapterTest {
         assertTrue(snapshot.bossBarVisible());
         assertEquals(2, snapshot.nearbyHostileCount());
         assertEquals(7.5, snapshot.nearestHostileDistance());
+        assertEquals(0, snapshot.visibleHostileCountWithin12());
         assertEquals(1, snapshot.structures().size());
         assertEquals("minecraft:village_plains", snapshot.structures().get(0).structureId());
         assertEquals(4, snapshot.structures().get(0).originChunkX());
@@ -454,7 +455,8 @@ class ClientContextAdapterTest {
                 airSupply,
                 onFire,
                 freezing,
-                moonPhase);
+                moonPhase,
+                0);
     }
 
     private static RawClientObservation stormObservation(

@@ -32,11 +32,11 @@ class LiveCombatTargetingRegressionTest {
     void fiveNearbyHostilesEnterLiveCombat() {
         MutableClock clock = new MutableClock(0L);
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
-        stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L));
+        stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L, 0));
 
-        ContextSnapshot hostiles = plains(5, 8.0, -1L);
+        ContextSnapshot hostiles = plains(5, 8.0, -1L, 5);
         stabilizer.tick(hostiles);
-        hold(stabilizer, clock, hostiles, 4_000L);
+        hold(stabilizer, clock, hostiles, 5_000L);
         assertFalse(stabilizer.inCombat());
 
         hold(stabilizer, clock, hostiles, 1_000L);
@@ -48,10 +48,10 @@ class LiveCombatTargetingRegressionTest {
     void noHostilesStayOutOfLiveCombat() {
         MutableClock clock = new MutableClock(0L);
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
-        stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L));
+        stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L, 0));
 
-        ContextSnapshot quiet = plains(0, Double.POSITIVE_INFINITY, -1L);
-        hold(stabilizer, clock, quiet, 5_000L);
+        ContextSnapshot quiet = plains(0, Double.POSITIVE_INFINITY, -1L, 0);
+        hold(stabilizer, clock, quiet, 6_000L);
         assertFalse(stabilizer.inCombat());
     }
 
@@ -63,6 +63,7 @@ class LiveCombatTargetingRegressionTest {
 
         assertFalse(gatherer.contains(".getTarget("));
         assertTrue(gatherer.contains("HostileProximity"));
+        assertTrue(gatherer.contains("ClientHostileLos"));
         assertTrue(gatherer.contains("nearbyHostileMobCount"));
     }
 
@@ -78,7 +79,10 @@ class LiveCombatTargetingRegressionTest {
     }
 
     private static ContextSnapshot plains(
-            int nearbyHostileCount, double nearestHostileDistance, long lastDamageTakenMillis) {
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            long lastDamageTakenMillis,
+            int visibleHostileCountWithin12) {
         return new ContextSnapshot(
                 "session-1",
                 "overworld",
@@ -94,6 +98,7 @@ class LiveCombatTargetingRegressionTest {
                 false,
                 false,
                 20.0f,
+                20.0f,
                 lastDamageTakenMillis,
                 -1L,
                 nearbyHostileCount,
@@ -102,7 +107,15 @@ class LiveCombatTargetingRegressionTest {
                 false,
                 List.of(),
                 true,
-                false);
+                false,
+                "SURFACE",
+                "",
+                0.8f,
+                "",
+                false,
+                false,
+                false,
+                visibleHostileCountWithin12);
     }
 
     private static final class MutableClock extends Clock {

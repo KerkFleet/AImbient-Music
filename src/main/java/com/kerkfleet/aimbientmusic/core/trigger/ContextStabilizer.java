@@ -40,11 +40,12 @@ public final class ContextStabilizer {
     static final long ACTIVITY_DWELL_MAX_MILLIS = 7_000L;
     static final long RECENT_BIOME_WINDOW_MILLIS = 180_000L;
     static final long COMBAT_DAMAGE_WINDOW_MILLIS = 3_000L;
-    static final long COMBAT_HOSTILE_HOLD_MILLIS = 5_000L;
+    static final long COMBAT_HOSTILE_HOLD_MILLIS = 6_000L;
     static final long COMBAT_EXIT_QUIET_MILLIS = 8_000L;
     static final long BOSS_HOLD_MILLIS = 5_000L;
     static final long BOSS_EXIT_QUIET_MILLIS = 8_000L;
     static final double HOSTILE_RANGE_BLOCKS = 16.0;
+    static final int COMBAT_PROXIMITY_VISIBLE_MIN = 2;
     static final int STRUCTURE_LRU_CAPACITY = 64;
 
     private static final Logger LOGGER = LogManager.getLogger(ContextStabilizer.class);
@@ -274,8 +275,9 @@ public final class ContextStabilizer {
     private void updateCombat(
             ContextSnapshot snapshot, boolean paused, List<StabilizedTrigger> triggers) {
         boolean hostileNear = snapshot.hostileWithin(HOSTILE_RANGE_BLOCKS);
+        boolean visibleProximity = snapshot.visibleHostilesWithin12(COMBAT_PROXIMITY_VISIBLE_MIN);
         boolean damagedRecently = damagedWithinWindow(snapshot);
-        if (hostileNear) {
+        if (visibleProximity) {
             hostileHoldTimer.tick(paused);
         } else {
             hostileHoldTimer.reset();
@@ -284,8 +286,9 @@ public final class ContextStabilizer {
 
         if (!inCombat) {
             boolean sustainedDamage = damagedRecently && hostileNear;
-            boolean hostileHeld = hostileNear && hostileHoldTimer.hasReached(COMBAT_HOSTILE_HOLD_MILLIS);
-            if (!paused && (sustainedDamage || hostileHeld)) {
+            boolean visibleHeld = visibleProximity
+                    && hostileHoldTimer.hasReached(COMBAT_HOSTILE_HOLD_MILLIS);
+            if (!paused && (sustainedDamage || visibleHeld)) {
                 inCombat = true;
                 combatQuietTimer.reset();
                 triggers.add(StabilizedTrigger.COMBAT_START);

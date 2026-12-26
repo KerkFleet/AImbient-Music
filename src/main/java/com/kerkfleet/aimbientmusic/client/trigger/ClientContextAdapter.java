@@ -133,7 +133,8 @@ public final class ClientContextAdapter {
                 observation.raidActive(),
                 danger.inDanger(),
                 danger.reason(),
-                MoonPhaseSignals.forTimeOfDay(timeOfDay, observation.moonPhase()));
+                MoonPhaseSignals.forTimeOfDay(timeOfDay, observation.moonPhase()),
+                observation.visibleHostileCountWithin12());
     }
 
     private static List<StructureSighting> copyStructures(List<StructureSighting> structures) {
