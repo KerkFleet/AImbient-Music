@@ -214,6 +214,80 @@ class MusicDirectorCombatLoopTest {
     }
 
     @Test
+    @DisplayName("Combat loop-cap fade starts on live loop 3 audio and leaves only the short breather")
+    void combatLoopCapFadeStartsOnLiveAudioBeforeLoopThreeEnds() {
+        DirectorHarness harness = combatHarness(SEED + 10);
+        LibraryTrack first = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "combat-fade-a");
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "combat-fade-b");
+        harness.library.pinTrackWithAlternate(first, second);
+        enterCombat(harness);
+        harness.completeEntryDelay();
+        wrapAndHoldCombat(harness);
+        wrapAndHoldCombat(harness);
+        assertFalse(harness.director.looping());
+        assertEquals("combat-fade-a", harness.audio.currentTrackId);
+        assertTrue(harness.audio.fades.isEmpty());
+
+        long fadeLeadIn = first.durationMillis() - DirectorSettings.DEFAULT_FADE_OUT_MILLIS;
+        holdCombat(harness, fadeLeadIn - 1_000L);
+        assertTrue(harness.audio.fades.isEmpty(), "fade must wait until the last fade window");
+        assertEquals("combat-fade-a", harness.audio.currentTrackId);
+
+        holdCombat(harness, 1_000L);
+        assertEquals(1, harness.audio.fades.size());
+        assertTrue(harness.audio.lastFadeWhilePlaying,
+                "loop 3 must still be playing when the rotation fade starts");
+        assertEquals(DirectorSettings.DEFAULT_FADE_OUT_MILLIS, harness.audio.fades.get(0).fadeMillis());
+
+        holdCombat(harness, DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
+        int playsAfterFade = harness.audio.plays.size();
+        holdCombat(harness, MusicDirector.COMBAT_LOOP_BREATHER_MILLIS - 1_000L);
+        assertEquals(playsAfterFade, harness.audio.plays.size());
+        holdCombat(harness, 2_000L);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals("combat-fade-b", harness.audio.currentTrackId);
+    }
+
+    @Test
+    @DisplayName("Boss loop-cap fade starts on live loop 3 audio and leaves only the short breather")
+    void bossLoopCapFadeStartsOnLiveAudioBeforeLoopThreeEnds() {
+        DirectorHarness harness = combatHarness(SEED + 11);
+        LibraryTrack first = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "boss-fade-a");
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "boss-fade-b");
+        harness.library.pinTrackWithAlternate(first, second);
+        enterBoss(harness);
+        harness.completeEntryDelay();
+        wrapAndHoldBoss(harness);
+        wrapAndHoldBoss(harness);
+        assertFalse(harness.director.looping());
+        assertEquals("boss-fade-a", harness.audio.currentTrackId);
+        assertTrue(harness.audio.fades.isEmpty());
+
+        long fadeLeadIn = first.durationMillis() - DirectorSettings.DEFAULT_FADE_OUT_MILLIS;
+        holdBoss(harness, fadeLeadIn - 1_000L);
+        assertTrue(harness.audio.fades.isEmpty(), "fade must wait until the last fade window");
+        assertEquals("boss-fade-a", harness.audio.currentTrackId);
+
+        holdBoss(harness, 1_000L);
+        assertEquals(1, harness.audio.fades.size());
+        assertTrue(harness.audio.lastFadeWhilePlaying,
+                "loop 3 must still be playing when the rotation fade starts");
+        assertEquals(DirectorSettings.DEFAULT_FADE_OUT_MILLIS, harness.audio.fades.get(0).fadeMillis());
+
+        holdBoss(harness, DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
+        int playsAfterFade = harness.audio.plays.size();
+        holdBoss(harness, MusicDirector.BOSS_LOOP_BREATHER_MILLIS - 1_000L);
+        assertEquals(playsAfterFade, harness.audio.plays.size());
+        holdBoss(harness, 2_000L);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals("boss-fade-b", harness.audio.currentTrackId);
+    }
+
+    @Test
     @DisplayName("A single saved combat track replays after the breather when generation is unavailable")
     void singleSavedCombatTrackReplaysAfterBreather() {
         DirectorHarness harness = combatHarness(SEED + 2);

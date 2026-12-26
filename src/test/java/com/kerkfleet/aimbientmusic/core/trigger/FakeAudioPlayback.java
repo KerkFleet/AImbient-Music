@@ -26,6 +26,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
     PlaybackListener listener;
     String currentTrackId;
     int completedLoops;
+    boolean lastFadeWhilePlaying;
 
     @Override
     public void play(LibraryTrack track, PlaybackOptions options) {
@@ -45,6 +46,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
 
     @Override
     public void fadeOutAndStop(long fadeMillis, FadeReason reason) {
+        lastFadeWhilePlaying = currentTrackId != null;
         fades.add(new FadeCall(fadeMillis, reason));
         endCurrent(PlaybackEndReason.STOPPED);
     }
