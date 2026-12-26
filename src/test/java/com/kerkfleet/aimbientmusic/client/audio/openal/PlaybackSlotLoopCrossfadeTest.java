@@ -155,6 +155,33 @@ class PlaybackSlotLoopCrossfadeTest {
     }
 
     @Test
+    @DisplayName("Loop wraps increment completedLoops and prepare or release resets it")
+    void completedLoopsIncrementOnWrapAndResetOnPrepareAndRelease() throws Exception {
+        int frames = SAMPLE_RATE * 8;
+        short[] pcm = toneTrack(frames, 0, 0);
+        FakeClock clock = new FakeClock(1_000L);
+        FakeOpenAlBinding al = new FakeOpenAlBinding(clock);
+        PlaybackSlot slot = new PlaybackSlot(al, 4, 250);
+        slot.prepare("combat-wrap", new SyntheticPcmDecoder(pcm, 1, SAMPLE_RATE), true, 1.0f);
+        slot.startSource();
+        assertEquals(0, slot.completedLoops());
+
+        pumpUntilCompletedLoops(slot, clock, 1);
+        assertEquals(1, slot.completedLoops());
+        pumpUntilCompletedLoops(slot, clock, 2);
+        assertEquals(2, slot.completedLoops());
+
+        slot.prepare("combat-wrap-again", new SyntheticPcmDecoder(pcm, 1, SAMPLE_RATE), true, 1.0f);
+        assertEquals(0, slot.completedLoops(), "prepare resets completedLoops");
+        slot.startSource();
+        pumpUntilCompletedLoops(slot, clock, 1);
+        assertEquals(1, slot.completedLoops());
+
+        slot.release();
+        assertEquals(0, slot.completedLoops(), "release resets completedLoops");
+    }
+
+    @Test
     @DisplayName("Ambient tracks do not loop")
     void ambientTracksDoNotLoop() throws Exception {
         int frames = SAMPLE_RATE * 2;
@@ -175,6 +202,15 @@ class PlaybackSlotLoopCrossfadeTest {
         assertEquals(pcm.length, uploaded.length, "ambient must play the file once without wrapping");
         assertEquals(0, uploaded[0], "ambient keeps leading silence instead of looping trim");
         slot.release();
+    }
+
+    private static void pumpUntilCompletedLoops(PlaybackSlot slot, FakeClock clock, int target)
+            throws IOException {
+        for (int i = 0; i < 160 && slot.completedLoops() < target; i++) {
+            clock.advance(250L);
+            assertFalse(slot.pump(), "looping playback must stay open while wrapping");
+        }
+        assertTrue(slot.completedLoops() >= target, "loop wrap must increment completedLoops");
     }
 
     private static short[] playLooping(short[] pcm, boolean loop, long playMillis) throws IOException {

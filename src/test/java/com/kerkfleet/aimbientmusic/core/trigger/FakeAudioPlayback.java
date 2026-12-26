@@ -25,12 +25,14 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
     boolean paused;
     PlaybackListener listener;
     String currentTrackId;
+    int completedLoops;
 
     @Override
     public void play(LibraryTrack track, PlaybackOptions options) {
         plays.add(new PlayCall(track, options));
         currentTrackId = track.id();
         looping = options.loop();
+        completedLoops = 0;
         if (listener != null) {
             listener.onPlaybackStarted(track.id());
         }
@@ -66,7 +68,8 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
 
     @Override
     public PlaybackSnapshot snapshot() {
-        return new PlaybackSnapshot(currentTrackId != null, paused, currentTrackId, 0L);
+        return new PlaybackSnapshot(
+                currentTrackId != null, paused, currentTrackId, 0L, completedLoops);
     }
 
     @Override
@@ -76,6 +79,15 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
 
     void finishCurrent() {
         endCurrent(PlaybackEndReason.FINISHED);
+    }
+
+    /**
+     * Records one internal loop wrap without ending the track.
+     */
+    void wrapOnce() {
+        if (currentTrackId != null && looping) {
+            completedLoops++;
+        }
     }
 
     void failCurrent() {
@@ -95,6 +107,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
         }
         String ended = currentTrackId;
         currentTrackId = null;
+        completedLoops = 0;
         if (listener != null) {
             listener.onPlaybackEnded(ended, reason);
         }

@@ -140,6 +140,80 @@ class MusicDirectorCombatLoopTest {
     }
 
     @Test
+    @DisplayName("Combat snapshot wraps stop looping at the cap and rotate to another saved track")
+    void combatSnapshotWrapsCapAndRotate() {
+        DirectorHarness harness = combatHarness(SEED + 8);
+        LibraryTrack first = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "combat-wrap-a");
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "combat-wrap-b");
+        harness.library.pinTrackWithAlternate(first, second);
+        harness.generation.availability = GenerationAvailability.AVAILABLE;
+        harness.director.updateSettings(DirectorSettings.defaults().withGenerationFrequency(100));
+        enterCombat(harness);
+        harness.completeEntryDelay();
+        assertEquals("combat-wrap-a", harness.audio.currentTrackId);
+        assertTrue(harness.director.looping());
+        int generationRequests = harness.generation.requests.size();
+
+        wrapAndHoldCombat(harness);
+        assertEquals(1, harness.audio.completedLoops);
+        assertTrue(harness.director.looping());
+        assertTrue(harness.audio.looping);
+        assertEquals("combat-wrap-a", harness.audio.currentTrackId);
+
+        wrapAndHoldCombat(harness);
+        assertEquals(2, harness.audio.completedLoops);
+        assertFalse(harness.director.looping());
+        assertFalse(harness.audio.looping);
+        assertEquals("combat-wrap-a", harness.audio.currentTrackId);
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+
+        harness.audio.finishCurrent();
+        holdCombat(harness, 1_000L);
+        holdCombat(harness, COMBAT_BREATHER_MILLIS);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals("combat-wrap-b", harness.audio.currentTrackId);
+        assertEquals(generationRequests, harness.generation.requests.size());
+        assertEquals(PlaybackPriority.COMBAT, lastPriority(harness));
+    }
+
+    @Test
+    @DisplayName("Boss snapshot wraps stop looping at the cap and rotate to another saved track")
+    void bossSnapshotWrapsCapAndRotate() {
+        DirectorHarness harness = combatHarness(SEED + 9);
+        LibraryTrack first = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "boss-wrap-a");
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "boss-wrap-b");
+        harness.library.pinTrackWithAlternate(first, second);
+        harness.generation.availability = GenerationAvailability.AVAILABLE;
+        enterBoss(harness);
+        harness.completeEntryDelay();
+        assertEquals("boss-wrap-a", harness.audio.currentTrackId);
+        assertTrue(harness.director.looping());
+        int generationRequests = harness.generation.requests.size();
+
+        wrapAndHoldBoss(harness);
+        assertEquals(1, harness.audio.completedLoops);
+        assertTrue(harness.director.looping());
+
+        wrapAndHoldBoss(harness);
+        assertEquals(2, harness.audio.completedLoops);
+        assertFalse(harness.director.looping());
+        assertFalse(harness.audio.looping);
+        assertEquals("boss-wrap-a", harness.audio.currentTrackId);
+
+        harness.audio.finishCurrent();
+        holdBoss(harness, 1_000L);
+        holdBoss(harness, BOSS_BREATHER_MILLIS);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals("boss-wrap-b", harness.audio.currentTrackId);
+        assertEquals(generationRequests, harness.generation.requests.size());
+        assertEquals(PlaybackPriority.BOSS, lastPriority(harness));
+    }
+
+    @Test
     @DisplayName("A single saved combat track replays after the breather when generation is unavailable")
     void singleSavedCombatTrackReplaysAfterBreather() {
         DirectorHarness harness = combatHarness(SEED + 2);
@@ -273,6 +347,16 @@ class MusicDirectorCombatLoopTest {
         harness.finishWarmupWithoutAmbient();
         harness.library.matchAvailable = true;
         return harness;
+    }
+
+    private static void wrapAndHoldCombat(DirectorHarness harness) {
+        harness.audio.wrapOnce();
+        holdCombat(harness, 1_000L);
+    }
+
+    private static void wrapAndHoldBoss(DirectorHarness harness) {
+        harness.audio.wrapOnce();
+        holdBoss(harness, 1_000L);
     }
 
     private static void finishLoop(DirectorHarness harness, boolean combat) {
