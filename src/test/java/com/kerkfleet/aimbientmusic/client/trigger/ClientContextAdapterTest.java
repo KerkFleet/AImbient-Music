@@ -186,10 +186,13 @@ class ClientContextAdapterTest {
                 state.isElytraFlying(),
                 state.isFlying(),
                 state.isSailing(),
-                state.isRiding(),
+                "",
                 state.isSwimming(),
                 state.isFishing(),
                 state.isSleeping(),
+                false,
+                false,
+                false,
                 state.isSprinting(),
                 state.getMovementSpeed());
         ContextSnapshot snapshot = snapshotFrom(state);

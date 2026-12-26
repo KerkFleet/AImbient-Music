@@ -56,6 +56,9 @@ class ClientEventsDirectorWiringTest {
         assertTrue(events.contains("systemManager.onTick"));
         assertTrue(events.contains("MinecraftClientContextSource"));
         assertTrue(events.contains("systemManager.clock()"));
+        assertTrue(events.contains("EntityPlaceEvent"));
+        assertTrue(events.contains("LeftClickBlock"));
+        assertTrue(events.contains("ACTIVITY_DETECTOR.reset()"));
         assertFalse(events.contains("onGameTick"));
         assertFalse(events.contains(".getTarget("));
         assertFalse(events.contains("getAllStarts("));

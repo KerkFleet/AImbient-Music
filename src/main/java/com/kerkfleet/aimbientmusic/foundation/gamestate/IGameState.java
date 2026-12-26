@@ -212,9 +212,9 @@ public interface IGameState {
     long getTimeSinceLastAttack();
 
     /**
-     * Checks if the player is sneaking.
-     * 
-     * @return true if sneaking
+     * Checks if the player is holding the sneak key.
+     *
+     * @return true if Shift is held
      */
     boolean isSneaking();
 
@@ -271,6 +271,15 @@ public interface IGameState {
      */
     default boolean isSailing() {
         return false;
+    }
+
+    /**
+     * Gets the ridden vehicle entity type id.
+     *
+     * @return vehicle type id, or empty when not mounted
+     */
+    default String getVehicleTypeId() {
+        return "";
     }
 
     /**

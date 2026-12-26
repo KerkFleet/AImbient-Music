@@ -231,6 +231,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final boolean isElytraFlying;
         private final boolean isRiding;
         private final boolean isSailing;
+        private final String vehicleTypeId;
         private final boolean isFishing;
         private final boolean isSleeping;
         private final boolean paused;
@@ -286,7 +287,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.health = player.getHealth();
             this.maxHealth = player.getMaxHealth();
             observePlayerCombat(memory, player, timestamp);
-            this.isSneaking = player.isCrouching();
+            this.isSneaking = player.isShiftKeyDown();
             this.isSprinting = player.isSprinting();
             this.isSwimming = player.isSwimming();
             this.isFlying = player.getAbilities().flying;
@@ -294,6 +295,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.isRiding = player.isPassenger();
             Entity vehicle = player.getVehicle();
             this.isSailing = player.isPassenger() && vehicle instanceof Boat;
+            this.vehicleTypeId = vehicle == null ? "" : entityTypeId(vehicle);
             this.isFishing = player.fishing != null;
             this.isSleeping = player.isSleeping();
             this.paused = minecraft.isPaused();
@@ -782,6 +784,11 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         @Override
         public boolean isSailing() {
             return isSailing;
+        }
+
+        @Override
+        public String getVehicleTypeId() {
+            return vehicleTypeId;
         }
 
         @Override

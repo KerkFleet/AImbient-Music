@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "labels": [
+    "gliding",
+    "flying",
+    "sailing",
+    "minecart",
+    "horse",
+    "strider",
+    "pig",
+    "riding",
+    "swimming",
+    "fishing",
+    "sleeping",
+    "sneaking",
+    "building",
+    "mining",
+    "exploring",
+    "idle"
+  ]
+}
