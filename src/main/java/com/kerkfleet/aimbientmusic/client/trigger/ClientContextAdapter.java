@@ -95,7 +95,8 @@ public final class ClientContextAdapter {
                 SnapshotLabels.weather(
                         observation.thundering(),
                         observation.raining(),
-                        observation.biomeTemperature()),
+                        observation.biomeTemperature(),
+                        observation.biomePrecipitation()),
                 observation.activity(),
                 observation.elytraFlying(),
                 observation.mounted(),
