@@ -87,21 +87,37 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
 
     /**
      * Records one internal loop wrap without ending the track.
+     *
+     * <p>Production playback keeps a cumulative frame count across wraps.
+     * Position is left unchanged so tests can report that non-resetting value,
+     * including the wrap tick that still sits near the previous loop end.
      */
     void wrapOnce() {
         if (currentTrackId != null && looping) {
             completedLoops++;
-            positionMillis = 0L;
         }
     }
 
     /**
-     * Reports absolute playback position the way production does after looping stops.
+     * Reports playback position. Production uses a cumulative frame count that
+     * does not reset on wrap; after the loop cap the snapshot is absolute from
+     * the start of playback.
      *
-     * @param millis absolute position from the start of playback
+     * @param millis playback position in milliseconds
      */
     void setAbsolutePositionMillis(long millis) {
         positionMillis = Math.max(0L, millis);
+    }
+
+    /**
+     * Advances cumulative playback position without wrapping back to zero.
+     *
+     * @param millis milliseconds to add
+     */
+    void advancePositionMillis(long millis) {
+        if (millis > 0L) {
+            positionMillis += millis;
+        }
     }
 
     void failCurrent() {
