@@ -9,6 +9,7 @@ import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSilencer;
 import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSuppressionPolicy;
 import com.kerkfleet.aimbientmusic.client.audio.openal.MinecraftVolumeSource;
 import com.kerkfleet.aimbientmusic.client.gather.ActivityDetector;
+import com.kerkfleet.aimbientmusic.client.gather.StructureSightingCollector;
 import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
 import com.kerkfleet.aimbientmusic.client.gui.FreePackConsentScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
@@ -356,6 +357,7 @@ public class ClientEvents {
             gatherer.resetCombatMemory();
         }
         ACTIVITY_DETECTOR.reset();
+        StructureSightingCollector.resetCachedScan();
         lastBreakPos = null;
         breakCounted = false;
         BYOK_PAUSE_NOTICE.reset();

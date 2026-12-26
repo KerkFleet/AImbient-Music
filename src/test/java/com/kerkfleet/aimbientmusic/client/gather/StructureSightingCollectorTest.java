@@ -6,12 +6,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import net.minecraft.core.BlockPos;
 
 class StructureSightingCollectorTest {
+
+    @BeforeEach
+    @AfterEach
+    void resetCachedScan() {
+        StructureSightingCollector.resetCachedScan();
+    }
 
     @Test
     @DisplayName("Vanilla multiplayer with no integrated server reports empty sightings")
@@ -50,8 +58,12 @@ class StructureSightingCollectorTest {
         assertTrue(source.contains("countsAsInside"));
         assertTrue(source.contains("insideAnyPiece"));
         assertTrue(source.contains("getPieces()"));
+        assertTrue(source.contains("server::execute"));
+        assertTrue(source.contains("isSameThread"));
         assertFalse(source.contains("NEARBY_BLOCKS"));
         assertFalse(source.contains("countsAsNearby"));
+        assertFalse(source.contains(".join("));
+        assertFalse(source.contains("submit("));
     }
 
     @Test
@@ -62,6 +74,7 @@ class StructureSightingCollectorTest {
 
         assertTrue(source.contains("getSingleplayerServer"));
         assertTrue(source.contains("structureDataAvailable(serverLevel != null)"));
+        assertTrue(source.contains("resetCachedScan"));
         assertFalse(NearbyStructureScan.structureDataAvailable(false));
         StructureSightingCollector.ScanResult result =
                 StructureSightingCollector.scan(null, null, new BlockPos(8, 70, 8));
