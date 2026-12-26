@@ -31,6 +31,7 @@ class MusicDirectorCombatExitFadeTest {
         int requests = harness.library.requests.size();
 
         harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        holdCombatFloor(harness);
 
         assertFadedToCooldown(harness, plays, requests);
         harness.hold(Snapshots.plains(), DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
@@ -72,6 +73,7 @@ class MusicDirectorCombatExitFadeTest {
         assertCombatLanePlaying(harness, PlaybackPriority.COMBAT);
 
         harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        holdCombatFloor(harness);
 
         assertEquals(1, harness.audio.fades.size());
         assertEquals(9_000L, harness.audio.fades.get(0).fadeMillis());
@@ -122,5 +124,16 @@ class MusicDirectorCombatExitFadeTest {
 
     private static TrackRequest lastRequest(DirectorHarness harness) {
         return harness.library.requests.get(harness.library.requests.size() - 1);
+    }
+
+    private static void holdCombatFloor(DirectorHarness harness) {
+        if (harness.director.state() != MusicDirectorState.PLAYING) {
+            return;
+        }
+        long remaining = DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS
+                - harness.director.combatPlayElapsedMillis();
+        if (remaining > 0L) {
+            harness.hold(Snapshots.plains(), remaining);
+        }
     }
 }

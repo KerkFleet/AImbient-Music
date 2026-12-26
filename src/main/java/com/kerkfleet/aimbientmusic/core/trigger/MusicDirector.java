@@ -68,6 +68,8 @@ public final class MusicDirector implements PlaybackListener {
     static final long BOSS_INTERRUPT_FADE_MAX_MILLIS = 1_500L;
     static final long AMBIENT_MIN_PLAY_MILLIS = 50_000L;
     static final long DEATH_FADE_MILLIS = 1_000L;
+    static final long COMBAT_LOOP_BREATHER_MILLIS = 4_000L;
+    static final long BOSS_LOOP_BREATHER_MILLIS = 2_500L;
 
     private static final Logger LOGGER = LogManager.getLogger(MusicDirector.class);
 
@@ -87,6 +89,11 @@ public final class MusicDirector implements PlaybackListener {
     private final PauseAwareTimer noMatchRetryTimer;
     private final PauseAwareTimer ambientFadeTimer;
     private final PauseAwareTimer ambientPlayTimer;
+    private final PauseAwareTimer combatPlayTimer;
+    private final PauseAwareTimer combatReentryTimer;
+    private final PauseAwareTimer marathonStretchTimer;
+    private final PauseAwareTimer marathonBreatherTimer;
+    private final PauseAwareTimer loopBreatherTimer;
     private final ConcurrentLinkedQueue<QueuedPlaybackEvent> playbackEvents = new ConcurrentLinkedQueue<>();
 
     private DirectorSettings settings;
@@ -123,6 +130,20 @@ public final class MusicDirector implements PlaybackListener {
     private LibraryTrack fallbackTrack;
     private boolean waitHard;
     private TransitionMode waitMode;
+    private boolean deferredCombatEndFade;
+    private boolean finishLoopForRotation;
+    private boolean finishLoopForMarathon;
+    private boolean loopBreatherActive;
+    private boolean marathonBreatherActive;
+    private boolean combatReentryActive;
+    private boolean marathonStretchActive;
+    private boolean combatPlayActive;
+    private int completedPlays;
+    private int observedWraps;
+    private long loopBreatherDurationMillis;
+    private String lastLaneTrackId;
+    private LibraryTrack lastLaneTrack;
+    private PlaybackPriority rotationLane;
 
     /**
      * Creates a director with injected collaborators.
@@ -158,6 +179,11 @@ public final class MusicDirector implements PlaybackListener {
         this.noMatchRetryTimer = new PauseAwareTimer(clock);
         this.ambientFadeTimer = new PauseAwareTimer(clock);
         this.ambientPlayTimer = new PauseAwareTimer(clock);
+        this.combatPlayTimer = new PauseAwareTimer(clock);
+        this.combatReentryTimer = new PauseAwareTimer(clock);
+        this.marathonStretchTimer = new PauseAwareTimer(clock);
+        this.marathonBreatherTimer = new PauseAwareTimer(clock);
+        this.loopBreatherTimer = new PauseAwareTimer(clock);
         this.audio.setListener(this);
     }
 
@@ -187,6 +213,12 @@ public final class MusicDirector implements PlaybackListener {
             applyQueuedCallbacks();
         }
         tickTimers(pausedNow);
+        noteCompletedLoopWraps();
+        maybeStopLoopingAtCap();
+        maybeFinishLoopForMarathon();
+        maybeCompleteDeferredCombatFade();
+        maybeCompleteLoopBreather();
+        maybeCompleteMarathonBreather();
         updateIdleClock(tick);
 
         if (isDead(snapshot)) {
@@ -359,6 +391,51 @@ public final class MusicDirector implements PlaybackListener {
         return ducked;
     }
 
+    /**
+     * Unpaused combat-track play time for the current combat lane track.
+     *
+     * @return play milliseconds
+     */
+    public long combatPlayElapsedMillis() {
+        return combatPlayTimer.elapsedMillis();
+    }
+
+    /**
+     * Unpaused post-combat re-entry cooldown time.
+     *
+     * @return cooldown milliseconds
+     */
+    public long combatReentryElapsedMillis() {
+        return combatReentryTimer.elapsedMillis();
+    }
+
+    /**
+     * Unpaused continuous combat-music stretch time.
+     *
+     * @return stretch milliseconds
+     */
+    public long marathonStretchElapsedMillis() {
+        return marathonStretchTimer.elapsedMillis();
+    }
+
+    /**
+     * Unpaused marathon combat-music breather time.
+     *
+     * @return breather milliseconds
+     */
+    public long marathonBreatherElapsedMillis() {
+        return marathonBreatherTimer.elapsedMillis();
+    }
+
+    /**
+     * Unpaused loop-rotation breather time.
+     *
+     * @return breather milliseconds
+     */
+    public long loopBreatherElapsedMillis() {
+        return loopBreatherTimer.elapsedMillis();
+    }
+
     @Override
     public void onPlaybackStarted(String trackId) {
         playbackEvents.add(QueuedPlaybackEvent.started(trackId));
@@ -417,6 +494,7 @@ public final class MusicDirector implements PlaybackListener {
         noMatchRetryTimer.reset();
         ambientFadeTimer.reset();
         ambientPlayTimer.reset();
+        resetCombatPacing();
         applyPendingSettings();
     }
 
@@ -449,6 +527,21 @@ public final class MusicDirector implements PlaybackListener {
                 && currentTrack != null
                 && pendingStart == null) {
             ambientPlayTimer.tick(pausedNow);
+        }
+        if (combatPlayActive) {
+            combatPlayTimer.tick(pausedNow);
+        }
+        if (combatReentryActive) {
+            combatReentryTimer.tick(pausedNow);
+        }
+        if (marathonStretchActive) {
+            marathonStretchTimer.tick(pausedNow);
+        }
+        if (marathonBreatherActive) {
+            marathonBreatherTimer.tick(pausedNow);
+        }
+        if (loopBreatherActive) {
+            loopBreatherTimer.tick(pausedNow);
         }
     }
 
@@ -494,6 +587,38 @@ public final class MusicDirector implements PlaybackListener {
             return;
         }
         currentTrack = null;
+        combatPlayActive = false;
+        if (hardCombatOrBoss(currentPriority)) {
+            handleCombatLaneNaturalEnd();
+            return;
+        }
+        enterCooldown(false);
+    }
+
+    private void handleCombatLaneNaturalEnd() {
+        completedPlays++;
+        if (finishLoopForMarathon) {
+            beginMarathonBreather();
+            return;
+        }
+        if (deferredCombatEndFade) {
+            fadeCombatMusicAndCooldown(true);
+            return;
+        }
+        if (completedPlays >= settings.combatLoopCap() || finishLoopForRotation) {
+            beginLoopRotationBreather();
+            return;
+        }
+        if (combatOrBossActive && lastLaneTrack != null) {
+            PlaybackPriority lane = stabilizer.nearBoss()
+                    ? PlaybackPriority.BOSS
+                    : PlaybackPriority.COMBAT;
+            TrackRequest request = buildRequest(lane, true);
+            pendingRequest = request;
+            currentPriority = lane;
+            schedulePlay(lastLaneTrack, request, true, TransitionMode.START);
+            return;
+        }
         if (combatOrBossActive) {
             PlaybackPriority lane = stabilizer.nearBoss()
                     ? PlaybackPriority.BOSS
@@ -501,7 +626,7 @@ public final class MusicDirector implements PlaybackListener {
             startTrack(lane, true, true, TransitionMode.START);
             return;
         }
-        enterCooldown(false);
+        fadeCombatMusicAndCooldown(currentPriority == PlaybackPriority.COMBAT);
     }
 
     private void handleFailedPlayback() {
@@ -527,12 +652,22 @@ public final class MusicDirector implements PlaybackListener {
         if (!combatOrBossActive || pendingStart != null || !warmupComplete()) {
             return;
         }
+        if (loopBreatherActive || deferredCombatEndFade) {
+            return;
+        }
         PlaybackPriority needed = hardCombatPriority(tick);
+        if (combatMusicBlocked(needed)) {
+            return;
+        }
         if (state == MusicDirectorState.PLAYING && currentPriority == needed) {
             return;
         }
         if (state == MusicDirectorState.PLAYING && !hardCombatOrBoss(currentPriority)) {
             startTrack(needed, true, true, TransitionMode.CROSSFADE);
+        }
+        if ((state == MusicDirectorState.IDLE || state == MusicDirectorState.COOLDOWN)
+                && currentTrack == null) {
+            tryStartFromIdleOrCooldown(needed, true);
         }
     }
 
@@ -547,7 +682,9 @@ public final class MusicDirector implements PlaybackListener {
                     && state != MusicDirectorState.PLAYING
                     && state != MusicDirectorState.LOADING_OR_GENERATING
                     && pendingStart == null
-                    && warmupComplete()) {
+                    && warmupComplete()
+                    && !loopBreatherActive
+                    && !deferredCombatEndFade) {
                 tryStartFromIdleOrCooldown(hardCombatPriority(tick), true);
             }
             return;
@@ -570,6 +707,9 @@ public final class MusicDirector implements PlaybackListener {
             maybePreempt(trigger, plan);
             return;
         }
+        if (combatMusicBlocked(plan.priority) || loopBreatherActive) {
+            return;
+        }
         if (state == MusicDirectorState.LOADING_OR_GENERATING && plan.hard) {
             cancelLoading();
         }
@@ -589,12 +729,29 @@ public final class MusicDirector implements PlaybackListener {
         // fight leaves the current ambient track playing.
         if ((state == MusicDirectorState.PLAYING || pendingStart != null)
                 && hardCombatOrBoss(currentPriority)) {
-            fadeOutToSilenceAndCooldown();
+            if (currentPriority == PlaybackPriority.COMBAT
+                    && combatPlayActive
+                    && !combatPlayTimer.hasReached(settings.combatMinPlayMillis())) {
+                deferredCombatEndFade = true;
+                LOGGER.debug("Combat end held until the minimum play floor");
+                return;
+            }
+            fadeCombatMusicAndCooldown(currentPriority == PlaybackPriority.COMBAT);
         }
     }
 
     private void maybePreempt(StabilizedTrigger trigger, TriggerPlan plan) {
         if (shouldCrossfade(plan)) {
+            if (combatMusicBlocked(plan.priority) || loopBreatherActive) {
+                return;
+            }
+            if (deferredCombatEndFade && plan.priority == PlaybackPriority.COMBAT) {
+                deferredCombatEndFade = false;
+                combatOrBossActive = true;
+                looping = true;
+                audio.setLooping(true);
+                return;
+            }
             startTrack(plan.priority, plan.loop, plan.hard, TransitionMode.CROSSFADE);
             return;
         }
@@ -713,6 +870,9 @@ public final class MusicDirector implements PlaybackListener {
         if (ambientFadeHoldActive() && priority == PlaybackPriority.AMBIENT) {
             return;
         }
+        if (combatMusicBlocked(priority) || loopBreatherActive) {
+            return;
+        }
         if (state == MusicDirectorState.COOLDOWN
                 && !hardCombatOrBoss(priority)
                 && !cooldownTimer.hasReached(cooldownDurationMillis)) {
@@ -796,6 +956,9 @@ public final class MusicDirector implements PlaybackListener {
         if (currentPriority == PlaybackPriority.AMBIENT) {
             ambientPlayTimer.reset();
             ambientPlayEnvironment = settled == null ? null : settled.environment();
+        }
+        if (hardCombatOrBoss(currentPriority)) {
+            beginCombatLanePlayback();
         }
     }
 
@@ -1026,7 +1189,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void rollAmbientMoment(boolean started) {
-        if (!started || ambientFadeHoldActive()) {
+        if (!started || ambientFadeHoldActive() || combatSilenceActive()) {
             return;
         }
         if (state != MusicDirectorState.IDLE || pendingStart != null) {
@@ -1042,7 +1205,8 @@ public final class MusicDirector implements PlaybackListener {
         if (!ambientArmed || skippedAmbientThisTick || ambientFadeHoldActive()) {
             return;
         }
-        if (state != MusicDirectorState.IDLE || pendingStart != null || combatOrBossActive) {
+        if (state != MusicDirectorState.IDLE || pendingStart != null || combatOrBossActive
+                || combatSilenceActive()) {
             return;
         }
         ambientArmed = false;
@@ -1053,7 +1217,7 @@ public final class MusicDirector implements PlaybackListener {
         if (state != MusicDirectorState.IDLE || pendingStart != null || skippedAmbientThisTick) {
             return;
         }
-        if (ambientFadeHoldActive()) {
+        if (ambientFadeHoldActive() || combatOrBossActive || combatSilenceActive()) {
             return;
         }
         if (noMatchRetryTimer.hasReached(NO_MATCH_RETRY_MILLIS) && currentTrack == null) {
@@ -1086,6 +1250,7 @@ public final class MusicDirector implements PlaybackListener {
         currentTrack = null;
         looping = false;
         audio.setLooping(false);
+        resetCombatPacing();
         state = MusicDirectorState.IDLE;
         ambientArmed = false;
     }
@@ -1260,6 +1425,248 @@ public final class MusicDirector implements PlaybackListener {
 
     private String nextRequestId() {
         return "gen-" + clock.millis() + "-" + random.nextInt(1_000_000);
+    }
+
+    private void resetCombatPacing() {
+        deferredCombatEndFade = false;
+        finishLoopForRotation = false;
+        finishLoopForMarathon = false;
+        loopBreatherActive = false;
+        marathonBreatherActive = false;
+        combatReentryActive = false;
+        marathonStretchActive = false;
+        combatPlayActive = false;
+        completedPlays = 0;
+        observedWraps = 0;
+        loopBreatherDurationMillis = 0L;
+        lastLaneTrackId = null;
+        lastLaneTrack = null;
+        rotationLane = null;
+        combatPlayTimer.reset();
+        combatReentryTimer.reset();
+        marathonStretchTimer.reset();
+        marathonBreatherTimer.reset();
+        loopBreatherTimer.reset();
+    }
+
+    private void beginCombatLanePlayback() {
+        boolean sameTrack = currentTrack != null
+                && lastLaneTrackId != null
+                && lastLaneTrackId.equals(currentTrack.id());
+        if (!sameTrack) {
+            completedPlays = 0;
+            observedWraps = 0;
+        }
+        finishLoopForRotation = false;
+        finishLoopForMarathon = false;
+        if (currentTrack != null) {
+            lastLaneTrackId = currentTrack.id();
+            lastLaneTrack = currentTrack;
+        }
+        if (currentPriority == PlaybackPriority.COMBAT) {
+            combatPlayActive = true;
+            combatPlayTimer.reset();
+            combatReentryActive = false;
+            if (!marathonStretchActive) {
+                marathonStretchActive = true;
+                marathonStretchTimer.reset();
+            }
+        } else {
+            combatPlayActive = false;
+        }
+        maybeStopLoopingAtCap();
+    }
+
+    private void noteCompletedLoopWraps() {
+        if (!hardCombatOrBoss(currentPriority) || currentTrack == null || pendingStart != null) {
+            return;
+        }
+        int wraps = audio.snapshot().completedLoops();
+        if (wraps > observedWraps) {
+            completedPlays += wraps - observedWraps;
+            observedWraps = wraps;
+        }
+    }
+
+    private void maybeStopLoopingAtCap() {
+        if (!looping || !hardCombatOrBoss(currentPriority) || currentTrack == null) {
+            return;
+        }
+        if (completedPlays + 1 >= settings.combatLoopCap()) {
+            finishLoopForRotation = true;
+            looping = false;
+            audio.setLooping(false);
+        }
+    }
+
+    private void maybeFinishLoopForMarathon() {
+        if (finishLoopForMarathon || !marathonStretchActive) {
+            return;
+        }
+        if (currentPriority != PlaybackPriority.COMBAT || currentTrack == null) {
+            return;
+        }
+        if (!marathonStretchTimer.hasReached(settings.combatMarathonMillis())) {
+            return;
+        }
+        finishLoopForMarathon = true;
+        looping = false;
+        audio.setLooping(false);
+        LOGGER.debug("Combat marathon stretch reached; finishing the active loop");
+    }
+
+    private void maybeCompleteDeferredCombatFade() {
+        if (!deferredCombatEndFade) {
+            return;
+        }
+        if (combatOrBossActive) {
+            deferredCombatEndFade = false;
+            return;
+        }
+        if (combatPlayTimer.hasReached(settings.combatMinPlayMillis())
+                && (state == MusicDirectorState.PLAYING || pendingStart != null)
+                && currentPriority == PlaybackPriority.COMBAT) {
+            fadeCombatMusicAndCooldown(true);
+        }
+    }
+
+    private void maybeCompleteLoopBreather() {
+        if (!loopBreatherActive || !loopBreatherTimer.hasReached(loopBreatherDurationMillis)) {
+            return;
+        }
+        loopBreatherActive = false;
+        if (!combatOrBossActive || rotationLane == null) {
+            rotationLane = null;
+            if (!combatOrBossActive && currentPriority == PlaybackPriority.COMBAT) {
+                combatReentryActive = true;
+                combatReentryTimer.reset();
+            }
+            return;
+        }
+        PlaybackPriority lane = stabilizer.nearBoss() ? PlaybackPriority.BOSS : rotationLane;
+        startRotatedLaneTrack(lane);
+        rotationLane = null;
+    }
+
+    private void maybeCompleteMarathonBreather() {
+        if (!marathonBreatherActive) {
+            return;
+        }
+        if (!marathonBreatherTimer.hasReached(settings.combatMarathonBreatherMillis())) {
+            return;
+        }
+        marathonBreatherActive = false;
+        marathonStretchActive = false;
+        marathonStretchTimer.reset();
+    }
+
+    private boolean combatSilenceActive() {
+        return loopBreatherActive || marathonBreatherActive;
+    }
+
+    private boolean combatMusicBlocked(PlaybackPriority priority) {
+        if (priority == PlaybackPriority.BOSS) {
+            return false;
+        }
+        if (priority != PlaybackPriority.COMBAT) {
+            return false;
+        }
+        if (marathonBreatherActive
+                && !marathonBreatherTimer.hasReached(settings.combatMarathonBreatherMillis())) {
+            return true;
+        }
+        return combatReentryActive
+                && !combatReentryTimer.hasReached(settings.combatReentryCooldownMillis());
+    }
+
+    private void fadeCombatMusicAndCooldown(boolean startReentry) {
+        deferredCombatEndFade = false;
+        finishLoopForRotation = false;
+        finishLoopForMarathon = false;
+        combatPlayActive = false;
+        marathonStretchActive = false;
+        fadeOutToSilenceAndCooldown();
+        if (startReentry) {
+            combatReentryActive = true;
+            combatReentryTimer.reset();
+        }
+    }
+
+    private void beginLoopRotationBreather() {
+        finishLoopForRotation = false;
+        combatPlayActive = false;
+        pendingStart = null;
+        looping = false;
+        audio.setLooping(false);
+        audio.fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END);
+        currentTrack = null;
+        rotationLane = currentPriority;
+        long breather = currentPriority == PlaybackPriority.BOSS
+                ? BOSS_LOOP_BREATHER_MILLIS
+                : COMBAT_LOOP_BREATHER_MILLIS;
+        loopBreatherDurationMillis = fadeOutMillis() + breather;
+        loopBreatherActive = true;
+        loopBreatherTimer.reset();
+        state = MusicDirectorState.IDLE;
+        LOGGER.debug("Combat lane loop cap reached; waiting the rotation breather");
+    }
+
+    private void beginMarathonBreather() {
+        finishLoopForMarathon = false;
+        combatPlayActive = false;
+        marathonStretchActive = false;
+        pendingStart = null;
+        looping = false;
+        audio.setLooping(false);
+        audio.fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END);
+        currentTrack = null;
+        marathonBreatherActive = true;
+        marathonBreatherTimer.reset();
+        state = MusicDirectorState.IDLE;
+        LOGGER.debug("Combat marathon loop finished; starting the combat-music breather");
+    }
+
+    private void startRotatedLaneTrack(PlaybackPriority lane) {
+        applyPendingSettings();
+        TrackRequest request = buildRequest(lane, true);
+        pendingRequest = request;
+        currentPriority = lane;
+        Optional<LibraryTrack> match = library.select(request);
+        boolean alternate = match.isPresent()
+                && (lastLaneTrackId == null || !lastLaneTrackId.equals(match.get().id()));
+        if (alternate) {
+            schedulePlay(match.get(), request, true, TransitionMode.START);
+            return;
+        }
+        if (canGenerate()) {
+            maybeRequestGeneration(request);
+            if (shouldWaitForGeneratedTrack()) {
+                LibraryTrack fallback = match.orElse(rotationFallbackTrack(lane));
+                if (fallback != null) {
+                    enterGenerationWait(fallback, request, true, TransitionMode.START);
+                    return;
+                }
+            }
+            if (match.isEmpty()) {
+                enterLoading(request);
+                return;
+            }
+        }
+        LibraryTrack replay = match.orElse(rotationFallbackTrack(lane));
+        if (replay != null) {
+            schedulePlay(replay, request, true, TransitionMode.START);
+            return;
+        }
+        if (state != MusicDirectorState.COOLDOWN) {
+            state = MusicDirectorState.IDLE;
+        }
+    }
+
+    private LibraryTrack rotationFallbackTrack(PlaybackPriority priority) {
+        if (!hardCombatOrBoss(priority) || lastLaneTrack == null) {
+            return null;
+        }
+        return lastLaneTrack;
     }
 
     private static final class TriggerPlan {

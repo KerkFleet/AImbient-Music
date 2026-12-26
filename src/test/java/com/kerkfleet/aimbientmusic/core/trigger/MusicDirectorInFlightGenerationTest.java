@@ -456,7 +456,12 @@ class MusicDirectorInFlightGenerationTest {
                 0.45,
                 0L,
                 DirectorSettings.DEFAULT_FADE_OUT_MILLIS,
-                DirectorSettings.DEFAULT_COMBAT_GENERATION_WAIT_MILLIS);
+                DirectorSettings.DEFAULT_COMBAT_GENERATION_WAIT_MILLIS,
+                DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS,
+                DirectorSettings.DEFAULT_COMBAT_LOOP_CAP,
+                DirectorSettings.DEFAULT_COMBAT_REENTRY_COOLDOWN_MILLIS,
+                DirectorSettings.DEFAULT_COMBAT_MARATHON_MILLIS,
+                DirectorSettings.DEFAULT_COMBAT_MARATHON_BREATHER_MILLIS);
     }
 
     private static ContextSnapshot nether() {

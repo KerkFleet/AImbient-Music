@@ -125,12 +125,22 @@ class MusicSystemManagerWiringTest {
         when(config.getConfig(MusicConfigDefaults.Player.TRACK_LENGTH)).thenReturn("long");
         when(config.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY)).thenReturn(25);
         when(config.getConfig(MusicConfigDefaults.CombatDetection.GENERATION_WAIT_SECONDS)).thenReturn(3.0d);
+        when(config.getConfig(MusicConfigDefaults.CombatDetection.MIN_PLAY_SECONDS)).thenReturn(30.0d);
+        when(config.getConfig(MusicConfigDefaults.CombatDetection.LOOP_CAP)).thenReturn(4);
+        when(config.getConfig(MusicConfigDefaults.CombatDetection.REENTRY_COOLDOWN_SECONDS)).thenReturn(50.0d);
+        when(config.getConfig(MusicConfigDefaults.CombatDetection.MARATHON_SECONDS)).thenReturn(400.0d);
+        when(config.getConfig(MusicConfigDefaults.CombatDetection.MARATHON_BREATHER_SECONDS)).thenReturn(130.0d);
 
         DirectorSettings mapped = MusicSystemManager.directorSettings(config);
         assertEquals(MusicFrequency.SPARSE, mapped.musicFrequency());
         assertEquals(TrackLengthPreference.LONG, mapped.trackLength());
         assertEquals(25, mapped.generationFrequency());
         assertEquals(3_000L, mapped.combatGenerationWaitMillis());
+        assertEquals(30_000L, mapped.combatMinPlayMillis());
+        assertEquals(4, mapped.combatLoopCap());
+        assertEquals(50_000L, mapped.combatReentryCooldownMillis());
+        assertEquals(400_000L, mapped.combatMarathonMillis());
+        assertEquals(130_000L, mapped.combatMarathonBreatherMillis());
 
         MutableClock clock = new MutableClock(0L);
         MusicSystemManager manager = new MusicSystemManager(
@@ -139,6 +149,8 @@ class MusicSystemManagerWiringTest {
         assertEquals(TrackLengthPreference.LONG, manager.getDirector().settings().trackLength());
         assertEquals(25, manager.getDirector().settings().generationFrequency());
         assertEquals(3_000L, manager.getDirector().settings().combatGenerationWaitMillis());
+        assertEquals(30_000L, manager.getDirector().settings().combatMinPlayMillis());
+        assertEquals(4, manager.getDirector().settings().combatLoopCap());
 
         when(config.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY)).thenReturn("continuous");
         manager.onTick(plains());

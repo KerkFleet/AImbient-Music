@@ -44,6 +44,7 @@ final class PlaybackSlot {
     private int loopPeriodFrames;
     private int wrapGuard;
     private int passFrames;
+    private int completedLoops;
 
     PlaybackSlot(OpenAlBinding al, int buffersPerSlot, int bufferMillis) {
         this.al = al;
@@ -81,6 +82,10 @@ final class PlaybackSlot {
 
     boolean looping() {
         return looping;
+    }
+
+    int completedLoops() {
+        return completedLoops;
     }
 
     void setLooping(boolean looping) {
@@ -123,6 +128,7 @@ final class PlaybackSlot {
         this.decodeFailed = false;
         this.started = false;
         this.framesPlayed = 0L;
+        this.completedLoops = 0;
         this.fadeGain = 0.0f;
         resetLoopState();
         setTrimGain(trim);
@@ -235,6 +241,7 @@ final class PlaybackSlot {
         decodeFailed = false;
         trackId = null;
         framesPlayed = 0L;
+        completedLoops = 0;
         fadeGain = 1.0f;
         trimGain = 1.0f;
         resetLoopState();
@@ -358,6 +365,7 @@ final class PlaybackSlot {
         trimPendingTrailingSilence();
         if (looping && wrapLoop()) {
             wrapGuard = 0;
+            completedLoops++;
             return true;
         }
         return false;

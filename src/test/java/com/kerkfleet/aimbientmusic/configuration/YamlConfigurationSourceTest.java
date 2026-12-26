@@ -734,7 +734,12 @@ class YamlConfigurationSourceTest {
         String prefix = "music_system.algorithm.combat_detection.";
         return path.startsWith(prefix)
                 && !path.equals(prefix + "boss_proximity_radius_blocks")
-                && !path.equals(prefix + "generation_wait_seconds");
+                && !path.equals(prefix + "generation_wait_seconds")
+                && !path.equals(prefix + "min_play_seconds")
+                && !path.equals(prefix + "loop_cap")
+                && !path.equals(prefix + "reentry_cooldown_seconds")
+                && !path.equals(prefix + "marathon_seconds")
+                && !path.equals(prefix + "marathon_breather_seconds");
     }
 
     private static void assertNoWarnOrError(LogCapture capture) {

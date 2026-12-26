@@ -650,7 +650,8 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
         boolean playing = focus != null && focus.occupied();
         String id = playing ? focus.trackId() : currentTrackId;
         long position = playing ? focus.positionMillis() : 0L;
-        snapshot.set(new PlaybackSnapshot(playing, paused, id, position));
+        int completedLoops = playing ? focus.completedLoops() : 0;
+        snapshot.set(new PlaybackSnapshot(playing, paused, id, position, completedLoops));
     }
 
     private long effectiveNow() {

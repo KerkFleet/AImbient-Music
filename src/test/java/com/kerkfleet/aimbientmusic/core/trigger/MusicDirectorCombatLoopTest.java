@@ -7,12 +7,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
+import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
+import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
+
 /**
- * Fake-port tests for combat and boss looping.
+ * Fake-clock tests for combat and boss looping, rotation, floor, and cooldowns.
  */
 class MusicDirectorCombatLoopTest {
 
     private static final long SEED = 8L;
+    private static final long COMBAT_BREATHER_MILLIS =
+            DirectorSettings.DEFAULT_FADE_OUT_MILLIS + MusicDirector.COMBAT_LOOP_BREATHER_MILLIS;
+    private static final long BOSS_BREATHER_MILLIS =
+            DirectorSettings.DEFAULT_FADE_OUT_MILLIS + MusicDirector.BOSS_LOOP_BREATHER_MILLIS;
 
     @Test
     @DisplayName("Combat requests use loop true and 0 s cooldown between tracks")
@@ -75,9 +84,229 @@ class MusicDirectorCombatLoopTest {
         assertTrue(harness.director.cooldownDurationMillis() > 0L);
     }
 
+    @Test
+    @DisplayName("Combat caps at 3 full loops, waits the breather, and prefers another saved track")
+    void combatCapsAtThreeLoopsAndPrefersSavedTrack() {
+        DirectorHarness harness = combatHarness(SEED);
+        LibraryTrack first = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "combat-a");
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "combat-b");
+        harness.library.pinTrackWithAlternate(first, second);
+        harness.generation.availability = GenerationAvailability.AVAILABLE;
+        harness.director.updateSettings(DirectorSettings.defaults().withGenerationFrequency(100));
+        enterCombat(harness);
+        harness.completeEntryDelay();
+        assertEquals("combat-a", harness.audio.currentTrackId);
+        int generationRequests = harness.generation.requests.size();
+
+        finishLoop(harness, true);
+        finishLoop(harness, true);
+        assertEquals("combat-a", harness.audio.currentTrackId);
+        harness.audio.finishCurrent();
+        holdCombat(harness, 1_000L);
+        assertTrue(harness.audio.currentTrackId == null || harness.audio.fades.size() >= 1);
+        holdCombat(harness, COMBAT_BREATHER_MILLIS);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals("combat-b", harness.audio.currentTrackId);
+        assertEquals(generationRequests, harness.generation.requests.size());
+        assertEquals(PlaybackPriority.COMBAT, lastPriority(harness));
+    }
+
+    @Test
+    @DisplayName("Boss caps at 3 full loops, waits the breather, and prefers another saved track")
+    void bossCapsAtThreeLoopsAndPrefersSavedTrack() {
+        DirectorHarness harness = combatHarness(SEED + 1);
+        LibraryTrack first = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "boss-a");
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "boss-b");
+        harness.library.pinTrackWithAlternate(first, second);
+        harness.generation.availability = GenerationAvailability.AVAILABLE;
+        enterBoss(harness);
+        harness.completeEntryDelay();
+        assertEquals("boss-a", harness.audio.currentTrackId);
+        int generationRequests = harness.generation.requests.size();
+
+        finishLoop(harness, false);
+        finishLoop(harness, false);
+        harness.audio.finishCurrent();
+        holdBoss(harness, 1_000L);
+        holdBoss(harness, BOSS_BREATHER_MILLIS);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals("boss-b", harness.audio.currentTrackId);
+        assertEquals(generationRequests, harness.generation.requests.size());
+        assertEquals(PlaybackPriority.BOSS, lastPriority(harness));
+    }
+
+    @Test
+    @DisplayName("A single saved combat track replays after the breather when generation is unavailable")
+    void singleSavedCombatTrackReplaysAfterBreather() {
+        DirectorHarness harness = combatHarness(SEED + 2);
+        harness.library.pinTrack(FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "only-combat"));
+        harness.generation.availability = GenerationAvailability.UNAVAILABLE;
+        enterCombat(harness);
+        harness.completeEntryDelay();
+
+        finishLoop(harness, true);
+        finishLoop(harness, true);
+        harness.audio.finishCurrent();
+        holdCombat(harness, 1_000L);
+        holdCombat(harness, COMBAT_BREATHER_MILLIS);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals("only-combat", harness.audio.currentTrackId);
+        assertTrue(harness.generation.requests.isEmpty());
+    }
+
+    @Test
+    @DisplayName("Combat keeps playing through the 25 s floor when a skirmish ends at 5 s")
+    void combatMinPlayFloorHoldsAfterShortSkirmish() {
+        DirectorHarness harness = combatHarness(SEED + 3);
+        enterCombat(harness);
+        harness.completeEntryDelay();
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+
+        holdCombat(harness, 5_000L);
+        harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(PlaybackPriority.COMBAT, harness.director.currentPriority());
+        assertTrue(harness.audio.fades.isEmpty());
+
+        long remaining = DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS
+                - harness.director.combatPlayElapsedMillis();
+        if (remaining > 0L) {
+            harness.hold(Snapshots.plains(), remaining);
+        }
+        assertEquals(MusicDirectorState.COOLDOWN, harness.director.state());
+        assertEquals(1, harness.audio.fades.size());
+        assertEquals(DirectorSettings.DEFAULT_FADE_OUT_MILLIS, harness.audio.fades.get(0).fadeMillis());
+    }
+
+    @Test
+    @DisplayName("Post-combat cooldown blocks a rapid non-boss combat re-trigger")
+    void postCombatCooldownBlocksRapidRetrigger() {
+        DirectorHarness harness = combatHarness(SEED + 4);
+        enterCombat(harness);
+        harness.completeEntryDelay();
+        holdCombat(harness, DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS);
+        harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        if (harness.director.state() == MusicDirectorState.PLAYING) {
+            harness.hold(Snapshots.plains(), DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS);
+        }
+        assertEquals(MusicDirectorState.COOLDOWN, harness.director.state());
+        int plays = harness.audio.plays.size();
+
+        enterCombat(harness);
+        holdCombat(harness, 5_000L);
+        assertEquals(plays, harness.audio.plays.size());
+        assertTrue(harness.audio.currentTrackId == null
+                || harness.director.currentPriority() != PlaybackPriority.COMBAT);
+
+        harness.hold(Snapshots.plains(), DirectorSettings.DEFAULT_COMBAT_REENTRY_COOLDOWN_MILLIS);
+        enterCombat(harness);
+        harness.completeEntryDelay();
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(PlaybackPriority.COMBAT, harness.director.currentPriority());
+    }
+
+    @Test
+    @DisplayName("Continuous combat past 7 min finishes the active loop and enters the 150 s breather")
+    void marathonStretchFinishesLoopThenBreather() {
+        DirectorHarness harness = combatHarness(SEED + 5);
+        enterCombat(harness);
+        harness.completeEntryDelay();
+        String playing = harness.audio.currentTrackId;
+        holdCombat(harness, DirectorSettings.DEFAULT_COMBAT_MARATHON_MILLIS);
+        assertEquals(playing, harness.audio.currentTrackId);
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+
+        harness.audio.finishCurrent();
+        holdCombat(harness, 1_000L);
+        assertTrue(harness.audio.fades.size() >= 1);
+        int plays = harness.audio.plays.size();
+        holdCombat(harness, DirectorSettings.DEFAULT_COMBAT_MARATHON_BREATHER_MILLIS - 1_000L);
+        assertEquals(plays, harness.audio.plays.size());
+
+        holdCombat(harness, 2_000L);
+        harness.completeEntryDelay();
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(PlaybackPriority.COMBAT, harness.director.currentPriority());
+    }
+
+    @Test
+    @DisplayName("Boss bypasses post-combat and marathon combat cooldowns")
+    void bossBypassesCombatCooldowns() {
+        DirectorHarness harness = combatHarness(SEED + 6);
+        enterCombat(harness);
+        harness.completeEntryDelay();
+        holdCombat(harness, DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS);
+        harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        if (harness.director.state() == MusicDirectorState.PLAYING) {
+            harness.hold(Snapshots.plains(), DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS);
+        }
+        int playsAfterCooldown = harness.audio.plays.size();
+        enterCombat(harness);
+        holdCombat(harness, 3_000L);
+        assertEquals(playsAfterCooldown, harness.audio.plays.size());
+
+        enterBoss(harness);
+        harness.completeEntryDelay();
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(PlaybackPriority.BOSS, harness.director.currentPriority());
+
+        DirectorHarness marathon = combatHarness(SEED + 7);
+        enterCombat(marathon);
+        marathon.completeEntryDelay();
+        holdCombat(marathon, DirectorSettings.DEFAULT_COMBAT_MARATHON_MILLIS);
+        marathon.audio.finishCurrent();
+        holdCombat(marathon, 1_000L);
+        enterBoss(marathon);
+        marathon.completeEntryDelay();
+        assertEquals(PlaybackPriority.BOSS, marathon.director.currentPriority());
+        assertEquals(MusicDirectorState.PLAYING, marathon.director.state());
+    }
+
+    private static DirectorHarness combatHarness(long seed) {
+        DirectorHarness harness = new DirectorHarness(seed);
+        harness.finishWarmupWithoutAmbient();
+        harness.library.matchAvailable = true;
+        return harness;
+    }
+
+    private static void finishLoop(DirectorHarness harness, boolean combat) {
+        harness.audio.finishCurrent();
+        if (combat) {
+            harness.observe(combatSnapshot(harness));
+        } else {
+            harness.observe(bossSnapshot());
+        }
+        harness.completeEntryDelay();
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+    }
+
     private static void enterCombat(DirectorHarness harness) {
-        ContextSnapshot fighting = combatSnapshot(harness);
-        harness.observe(fighting);
+        harness.observe(combatSnapshot(harness));
+    }
+
+    private static void enterBoss(DirectorHarness harness) {
+        ContextSnapshot boss = bossSnapshot();
+        harness.observe(boss);
+        harness.hold(boss, ContextStabilizer.BOSS_HOLD_MILLIS);
+    }
+
+    private static void holdCombat(DirectorHarness harness, long durationMillis) {
+        long remaining = durationMillis;
+        while (remaining > 0L) {
+            long step = Math.min(1_000L, remaining);
+            harness.hold(combatSnapshot(harness), step);
+            remaining -= step;
+        }
+    }
+
+    private static void holdBoss(DirectorHarness harness, long durationMillis) {
+        harness.hold(bossSnapshot(), durationMillis);
     }
 
     private static ContextSnapshot combatSnapshot(DirectorHarness harness) {
@@ -85,5 +314,13 @@ class MusicDirectorCombatLoopTest {
                 .lastDamageTakenMillis(harness.clock.millis())
                 .hostileNearby()
                 .build();
+    }
+
+    private static ContextSnapshot bossSnapshot() {
+        return Snapshots.builder().bossBarVisible(true).build();
+    }
+
+    private static PlaybackPriority lastPriority(DirectorHarness harness) {
+        return harness.library.requests.get(harness.library.requests.size() - 1).priority();
     }
 }

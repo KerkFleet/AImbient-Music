@@ -77,6 +77,11 @@ Settings that exist in the YAML file include:
 - **Volume** — `music_system.audio.volume.*`, including `relative_to_minecraft` so playback follows the in-game music slider
 - **Fade timing** — `music_system.audio.playback.fade_in_duration` (default `2.0`) and `fade_out_duration` (default `6.0`, range `1.0`-`15.0`)
 - **Combat generation wait** — `music_system.algorithm.combat_detection.generation_wait_seconds` (default `8.0`). Missing or unset uses 8 s. Ambient and boss generation waits stay 20 s.
+- **Combat play floor** — `music_system.algorithm.combat_detection.min_play_seconds` (default `25.0`, range `15.0`-`45.0`). Missing or unset uses 25 s.
+- **Combat and boss loop cap** — `music_system.algorithm.combat_detection.loop_cap` (default `3`, range `1`-`10`). Missing or unset uses 3.
+- **Post-combat re-entry cooldown** — `music_system.algorithm.combat_detection.reentry_cooldown_seconds` (default `60.0`, range `45.0`-`60.0`). Missing or unset uses 60 s. Boss starts ignore this cooldown.
+- **Continuous combat stretch** — `music_system.algorithm.combat_detection.marathon_seconds` (default `420.0`, range `360.0`-`480.0`). Missing or unset uses 7 min.
+- **Marathon combat breather** — `music_system.algorithm.combat_detection.marathon_breather_seconds` (default `150.0`, range `120.0`-`180.0`). Missing or unset uses 150 s. Boss starts ignore this cooldown.
 - **New generation probability** — `music_system.strategies.track_selection.generation.new_generation_probability` (default `0.3`)
 - **Playback frequency** — `music_system.strategies.cooldown.frequency_setting`: `rare`, `normal`, or `frequent`
 - **Debug logging** — `music_system.debug.enable_logging`
