@@ -69,10 +69,13 @@ class LiveClientCombatPathRegressionTest {
         assertTrue(gatherer.contains("getNearbyHostileMobCount")
                 || gatherer.contains("nearbyHostileMobCount"));
         assertTrue(gatherer.contains("distanceToNearestHostile"));
+        assertTrue(gatherer.contains("ClientHostileLos.hasLineOfSight"));
+        assertTrue(gatherer.contains("visibleHostileCountWithin12"));
         assertTrue(gatherer.contains("entitiesForRendering"));
         assertTrue(gatherer.contains("ClientNearbyMobScan.needsRenderingFallback"));
         assertTrue(source.contains("state.getNearbyHostileMobCount()"));
         assertTrue(source.contains("state.getDistanceToNearestHostile()"));
+        assertTrue(source.contains("state.getVisibleHostileCountWithin12()"));
         assertTrue(events.contains("adapter.capture()"));
         assertTrue(events.contains("systemManager.onTick"));
         assertTrue(shell.contains("clientTicks % CLIENT_TICKS_PER_SECOND == 0"));
@@ -83,15 +86,20 @@ class LiveClientCombatPathRegressionTest {
     @DisplayName("Two scanned zombies enter combat through the 1 Hz source and adapter")
     void twoScannedZombiesEnterCombatThroughLiveSource() {
         HostileProximity.Result scan = HostileProximity.measure(List.of(
-                new HostileProximity.Sample(true, 6.0),
-                new HostileProximity.Sample(true, 9.0)));
+                new HostileProximity.Sample(true, 6.0, true),
+                new HostileProximity.Sample(true, 9.0, true)));
         assertEquals(2, scan.count());
+        assertEquals(2, scan.visibleCountWithin12());
         assertEquals(6.0, ClientNearbyMobScan.reportedNearest(scan));
 
         MutableClock clock = new MutableClock(0L);
-        IGameState exploring = survivalState(20.0f, -1L, 0, -1.0);
+        IGameState exploring = survivalState(20.0f, -1L, 0, -1.0, 0);
         IGameState fighting = survivalState(
-                20.0f, -1L, scan.count(), ClientNearbyMobScan.reportedNearest(scan));
+                20.0f,
+                -1L,
+                scan.count(),
+                ClientNearbyMobScan.reportedNearest(scan),
+                scan.visibleCountWithin12());
         MinecraftGameStateGatherer gatherer = mock(MinecraftGameStateGatherer.class);
         when(gatherer.isStateAvailable()).thenReturn(true);
         when(gatherer.gatherState()).thenReturn(exploring);
@@ -107,10 +115,11 @@ class LiveClientCombatPathRegressionTest {
         ContextSnapshot firstHostile = adapter.capture().orElseThrow();
         assertEquals(2, firstHostile.nearbyHostileCount());
         assertEquals(6.0, firstHostile.nearestHostileDistance());
+        assertEquals(2, firstHostile.visibleHostileCountWithin12());
         assertTrue(firstHostile.hostileWithin(16.0));
         assertEquals(-1L, firstHostile.lastDamageTakenMillis());
         stabilizer.tick(firstHostile);
-        hold(stabilizer, clock, adapter, 4_000L);
+        hold(stabilizer, clock, adapter, 5_000L);
         assertFalse(stabilizer.inCombat());
 
         hold(stabilizer, clock, adapter, 1_000L);
@@ -118,10 +127,45 @@ class LiveClientCombatPathRegressionTest {
     }
 
     @Test
+    @DisplayName("Hostiles behind a wall do not enter combat on the live source path")
+    void hostilesBehindWallDoNotEnterCombatThroughLiveSource() {
+        HostileProximity.Result scan = HostileProximity.measure(List.of(
+                new HostileProximity.Sample(true, 10.0, false),
+                new HostileProximity.Sample(true, 14.0, false)));
+        assertEquals(2, scan.count());
+        assertEquals(0, scan.visibleCountWithin12());
+
+        MutableClock clock = new MutableClock(0L);
+        IGameState exploring = survivalState(20.0f, -1L, 0, -1.0, 0);
+        IGameState hidden = survivalState(
+                20.0f,
+                -1L,
+                scan.count(),
+                ClientNearbyMobScan.reportedNearest(scan),
+                scan.visibleCountWithin12());
+        MinecraftGameStateGatherer gatherer = mock(MinecraftGameStateGatherer.class);
+        when(gatherer.isStateAvailable()).thenReturn(true);
+        when(gatherer.gatherState()).thenReturn(exploring);
+        when(gatherer.getLastStructureSightings()).thenReturn(List.of());
+        ClientContextAdapter adapter = new ClientContextAdapter(
+                new MinecraftClientContextSource(gatherer, mock(IConfigurationManager.class)),
+                clock);
+        ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
+        stabilizer.tick(adapter.capture().orElseThrow());
+
+        when(gatherer.gatherState()).thenReturn(hidden);
+        hold(stabilizer, clock, adapter, 7_000L);
+
+        assertFalse(stabilizer.inCombat());
+        assertEquals(0, adapter.capture().orElseThrow().visibleHostileCountWithin12());
+        assertTrue(adapter.capture().orElseThrow().hostileWithin(16.0));
+    }
+
+    @Test
     @DisplayName("Zero gatherer hostiles keep combat off even after a health drop")
     void zeroGathererHostilesDoNotStartCombatFromHealthDrop() {
         MutableClock clock = new MutableClock(0L);
-        IGameState quiet = survivalState(20.0f, -1L, 0, -1.0);
+        IGameState quiet = survivalState(20.0f, -1L, 0, -1.0, 0);
         MinecraftGameStateGatherer gatherer = mock(MinecraftGameStateGatherer.class);
         when(gatherer.isStateAvailable()).thenReturn(true);
         when(gatherer.gatherState()).thenReturn(quiet);
@@ -132,7 +176,7 @@ class LiveClientCombatPathRegressionTest {
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
         stabilizer.tick(adapter.capture().orElseThrow());
 
-        IGameState hurt = survivalState(17.0f, 0L, 0, -1.0);
+        IGameState hurt = survivalState(17.0f, 0L, 0, -1.0, 0);
         when(gatherer.gatherState()).thenReturn(hurt);
         hold(stabilizer, clock, adapter, 5_000L);
 
@@ -154,7 +198,7 @@ class LiveClientCombatPathRegressionTest {
                 new NoGeneration(),
                 DirectorSettings.defaults().withMusicFrequency(MusicFrequency.CONTINUOUS));
 
-        IGameState exploring = survivalState(20.0f, -1L, 0, -1.0);
+        IGameState exploring = survivalState(20.0f, -1L, 0, -1.0, 0);
         MinecraftGameStateGatherer gatherer = mock(MinecraftGameStateGatherer.class);
         when(gatherer.isStateAvailable()).thenReturn(true);
         when(gatherer.gatherState()).thenReturn(exploring);
@@ -172,12 +216,16 @@ class LiveClientCombatPathRegressionTest {
         int plays = audio.plays.size();
 
         HostileProximity.Result scan = HostileProximity.measure(List.of(
-                new HostileProximity.Sample(true, 6.0),
-                new HostileProximity.Sample(true, 8.0)));
+                new HostileProximity.Sample(true, 6.0, true),
+                new HostileProximity.Sample(true, 8.0, true)));
         IGameState fighting = survivalState(
-                20.0f, -1L, scan.count(), ClientNearbyMobScan.reportedNearest(scan));
+                20.0f,
+                -1L,
+                scan.count(),
+                ClientNearbyMobScan.reportedNearest(scan),
+                scan.visibleCountWithin12());
         when(gatherer.gatherState()).thenReturn(fighting);
-        holdDirector(director, clock, adapter, 5_000L);
+        holdDirector(director, clock, adapter, 6_000L);
 
         assertEquals(MusicDirectorState.PLAYING, director.state());
         assertTrue(audio.plays.size() > plays);
@@ -215,7 +263,11 @@ class LiveClientCombatPathRegressionTest {
     }
 
     private static IGameState survivalState(
-            float health, long timeSinceLastDamage, int hostiles, double nearest) {
+            float health,
+            long timeSinceLastDamage,
+            int hostiles,
+            double nearest,
+            int visibleWithin12) {
         IGameState state = mock(IGameState.class);
         when(state.isValid()).thenReturn(true);
         when(state.getDimensionId()).thenReturn("minecraft:overworld");
@@ -246,6 +298,7 @@ class LiveClientCombatPathRegressionTest {
         when(state.getTimeSinceLastAttack()).thenReturn(-1L);
         when(state.getNearbyHostileMobCount()).thenReturn(hostiles);
         when(state.getDistanceToNearestHostile()).thenReturn(nearest);
+        when(state.getVisibleHostileCountWithin12()).thenReturn(visibleWithin12);
         when(state.isBossBarVisible()).thenReturn(false);
         when(state.getNearbyBossEntities()).thenReturn(List.of());
         when(state.isStructureDataAvailable()).thenReturn(true);

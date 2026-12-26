@@ -13,6 +13,7 @@ import org.apache.logging.log4j.Logger;
 import com.kerkfleet.aimbientmusic.client.gather.BossBarVisibility;
 import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
 import com.kerkfleet.aimbientmusic.client.gather.ClientCombatMemory;
+import com.kerkfleet.aimbientmusic.client.gather.ClientHostileLos;
 import com.kerkfleet.aimbientmusic.client.gather.ClientNearbyMobScan;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
@@ -250,6 +251,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final int nearbyVillagerCount;
         private final boolean raidActive;
         private final double distanceToNearestHostile;
+        private final int visibleHostileCountWithin12;
         private final List<String> nearbyStructures;
         private final List<NearbyStructureScan.Sighting> structureSightings;
         private final boolean structureDataAvailable;
@@ -325,6 +327,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.nearbyVillagerCount = mobData.villagerCount;
             this.raidActive = BossBarVisibility.raidActive(minecraft);
             this.distanceToNearestHostile = mobData.nearestHostileDistance;
+            this.visibleHostileCountWithin12 = mobData.visibleHostileCountWithin12;
             this.timeSinceLastDamage = memory.millisSinceDamageTaken(timestamp);
             this.timeSinceLastAttack = memory.millisSinceDamageDealt(timestamp);
 
@@ -504,7 +507,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     proximity.count(),
                     nearestBossIds(bossSamples),
                     nearestHostileDistance,
-                    villagerCount[0]);
+                    villagerCount[0],
+                    proximity.visibleCountWithin12());
         }
 
         private static double readBossRadius(IConfigurationManager configManager) {
@@ -576,7 +580,10 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     if (entity instanceof Mob mob) {
                         // Zombie extends Monster and implements Enemy on the client.
                         boolean hostile = mob instanceof Enemy;
-                        hostileSamples.add(new HostileProximity.Sample(hostile, distance));
+                        boolean lineOfSight = hostile
+                                && ClientHostileLos.hasLineOfSight(player, mob);
+                        hostileSamples.add(new HostileProximity.Sample(
+                                hostile, distance, lineOfSight));
                         if (hostile) {
                             memory.observeHostile(
                                     timestamp, mob.getId(), mob.getHealth(), seenHostileIds);
@@ -627,16 +634,19 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             final List<String> bossEntities;
             final double nearestHostileDistance;
             final int villagerCount;
+            final int visibleHostileCountWithin12;
 
             MobData(
                     int hostileCount,
                     List<String> bossEntities,
                     double nearestHostileDistance,
-                    int villagerCount) {
+                    int villagerCount,
+                    int visibleHostileCountWithin12) {
                 this.hostileCount = hostileCount;
                 this.bossEntities = List.copyOf(bossEntities);
                 this.nearestHostileDistance = nearestHostileDistance;
                 this.villagerCount = villagerCount;
+                this.visibleHostileCountWithin12 = visibleHostileCountWithin12;
             }
         }
 
@@ -892,6 +902,11 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         @Override
         public double getDistanceToNearestHostile() {
             return distanceToNearestHostile;
+        }
+
+        @Override
+        public int getVisibleHostileCountWithin12() {
+            return visibleHostileCountWithin12;
         }
 
         @Override

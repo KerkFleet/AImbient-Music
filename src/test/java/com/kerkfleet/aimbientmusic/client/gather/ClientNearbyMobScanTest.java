@@ -21,6 +21,7 @@ class ClientNearbyMobScanTest {
 
         assertEquals(2, proximity.count());
         assertEquals(6.0, proximity.nearestDistance());
+        assertEquals(2, proximity.visibleCountWithin12());
         assertEquals(6.0, ClientNearbyMobScan.reportedNearest(proximity));
         assertFalse(ClientNearbyMobScan.needsRenderingFallback(proximity));
     }

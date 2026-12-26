@@ -402,6 +402,15 @@ public interface IGameState {
      */
     double getDistanceToNearestHostile();
 
+    /**
+     * Gets the count of Enemy mobs within 12 blocks that have line of sight.
+     *
+     * @return visible close hostile count
+     */
+    default int getVisibleHostileCountWithin12() {
+        return 0;
+    }
+
     // === STRUCTURE DATA ===
 
     /**
