@@ -274,7 +274,13 @@ public final class ContractV1Codec {
                 ContractJson.asBoolean(object.get("boss_bar_active"), false),
                 ContractJson.asBoolean(object.get("high_altitude"), false),
                 ContractJson.asBoolean(object.get("sheltered"), false),
-                ContractJson.asBoolean(object.get("deep_underground"), false));
+                ContractJson.asBoolean(object.get("deep_underground"), false),
+                ContractJson.asBoolean(object.get("near_settlement"), false),
+                ContractJson.asBoolean(object.get("raid_active"), false),
+                ContractJson.asBoolean(object.get("in_danger"), false),
+                ContextFingerprint.normalizeDangerReason(
+                        ContractJson.asString(object.get("danger_reason"), "")),
+                readMoonPhase(object.get("moon_phase")));
     }
 
     static Map<String, Object> fingerprintMap(ContextFingerprintV1 fingerprint) {
@@ -322,6 +328,28 @@ public final class ContractV1Codec {
         if (fingerprint.deepUnderground()) {
             object.put("deep_underground", Boolean.TRUE);
         }
+        if (fingerprint.nearSettlement()) {
+            object.put("near_settlement", Boolean.TRUE);
+        }
+        if (fingerprint.raidActive()) {
+            object.put("raid_active", Boolean.TRUE);
+        }
+        if (fingerprint.inDanger()) {
+            object.put("in_danger", Boolean.TRUE);
+        }
+        if (!fingerprint.dangerReason().isEmpty()) {
+            object.put("danger_reason", fingerprint.dangerReason());
+        }
+        if (fingerprint.moonPhase() != null) {
+            object.put("moon_phase", fingerprint.moonPhase());
+        }
+    }
+
+    private static Integer readMoonPhase(Object value) {
+        if (value instanceof Number number) {
+            return ContextFingerprint.normalizeMoonPhase(Integer.valueOf(number.intValue()));
+        }
+        return null;
     }
 
     private static String readEnvironment(Object value, boolean underground, String activity) {

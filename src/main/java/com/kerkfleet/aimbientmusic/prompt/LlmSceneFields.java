@@ -56,6 +56,15 @@ public final class LlmSceneFields {
         fields.put("high_altitude", Boolean.valueOf(context.highAltitude()));
         fields.put("sheltered", Boolean.valueOf(context.sheltered()));
         fields.put("deep_underground", Boolean.valueOf(context.deepUnderground()));
+        fields.put("near_settlement", Boolean.valueOf(context.nearSettlement()));
+        fields.put("raid_active", Boolean.valueOf(context.raidActive()));
+        fields.put("in_danger", Boolean.valueOf(context.inDanger()));
+        if (!context.dangerReason().isEmpty()) {
+            fields.put("danger_reason", context.dangerReason());
+        }
+        if (context.moonPhase() != null) {
+            fields.put("moon_phase", context.moonPhase());
+        }
         TrackLengthBucket bucket = request.lengthBucket() == null
                 ? TrackLengthBucket.MEDIUM
                 : request.lengthBucket();

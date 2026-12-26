@@ -112,6 +112,11 @@ class ContractFixtureTest {
         assertTrue(properties.containsKey("high_altitude"));
         assertTrue(properties.containsKey("sheltered"));
         assertTrue(properties.containsKey("deep_underground"));
+        assertTrue(properties.containsKey("near_settlement"));
+        assertTrue(properties.containsKey("raid_active"));
+        assertTrue(properties.containsKey("in_danger"));
+        assertTrue(properties.containsKey("danger_reason"));
+        assertTrue(properties.containsKey("moon_phase"));
     }
 
     @Test

@@ -365,6 +365,10 @@ public final class TrackSelector {
         bonus += flagBonus(tags.sheltered(), context.sheltered());
         bonus += flagBonus(tags.deepUnderground(), context.deepUnderground());
         bonus += flagBonus(tags.bossBarActive(), context.bossBarActive());
+        bonus += flagBonus(tags.nearSettlement(), context.nearSettlement());
+        bonus += flagBonus(tags.raidActive(), context.raidActive());
+        bonus += flagBonus(tags.inDanger(), context.inDanger());
+        bonus += moonBonus(tags.moonPhase(), context.moonPhase());
         bonus += textBonus(tags.biomePrecipitation(), context.biomePrecipitation(), TIE_FLAG);
         bonus += temperatureBonus(tags.biomeTemperature(), context.biomeTemperature());
         return bonus;
@@ -618,6 +622,13 @@ public final class TrackSelector {
             return 0.0;
         }
         return Math.abs(tag - requested) <= TEMPERATURE_CLOSE ? TIE_TEMPERATURE : 0.0;
+    }
+
+    private static double moonBonus(Integer tag, Integer requested) {
+        if (tag == null || requested == null) {
+            return 0.0;
+        }
+        return tag.intValue() == requested.intValue() ? TIE_FLAG : 0.0;
     }
 
     private static boolean sameText(String left, String right) {

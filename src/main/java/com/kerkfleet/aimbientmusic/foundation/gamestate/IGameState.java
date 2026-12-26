@@ -104,6 +104,42 @@ public interface IGameState {
     }
 
     /**
+     * Gets remaining air supply in ticks.
+     *
+     * @return air supply ticks
+     */
+    default int getAirSupply() {
+        return 300;
+    }
+
+    /**
+     * Checks if the player is on fire.
+     *
+     * @return true when on fire
+     */
+    default boolean isOnFire() {
+        return false;
+    }
+
+    /**
+     * Checks if the player is freezing in powder snow.
+     *
+     * @return true when freeze ticks are accumulating
+     */
+    default boolean isFreezing() {
+        return false;
+    }
+
+    /**
+     * Gets the current moon phase from the level.
+     *
+     * @return moon phase from {@code level.getMoonPhase()}
+     */
+    default int getMoonPhase() {
+        return 0;
+    }
+
+    /**
      * Checks if the player position can see the sky.
      * 
      * @return true if sky is visible from current position
@@ -338,6 +374,24 @@ public interface IGameState {
      * @return true if a boss bar is visible
      */
     default boolean isBossBarVisible() {
+        return false;
+    }
+
+    /**
+     * Gets the count of nearby villagers, excluding wandering traders.
+     *
+     * @return villager count in the nearby-entity loop
+     */
+    default int getNearbyVillagerCount() {
+        return 0;
+    }
+
+    /**
+     * Checks if a visible boss bar is a pillager raid.
+     *
+     * @return true when a raid bar is visible
+     */
+    default boolean isRaidActive() {
         return false;
     }
 

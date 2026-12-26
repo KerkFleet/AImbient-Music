@@ -74,7 +74,13 @@ final class TagParser {
                 IndexJson.asBoolean(first(tags, "bossBarActive", "boss_bar_active"), false),
                 IndexJson.asBoolean(first(tags, "highAltitude", "high_altitude"), false),
                 IndexJson.asBoolean(tags.get("sheltered"), false),
-                IndexJson.asBoolean(first(tags, "deepUnderground", "deep_underground"), false));
+                IndexJson.asBoolean(first(tags, "deepUnderground", "deep_underground"), false),
+                IndexJson.asBoolean(first(tags, "nearSettlement", "near_settlement"), false),
+                IndexJson.asBoolean(first(tags, "raidActive", "raid_active"), false),
+                IndexJson.asBoolean(first(tags, "inDanger", "in_danger"), false),
+                ContextFingerprint.normalizeDangerReason(
+                        IndexJson.asString(first(tags, "dangerReason", "danger_reason"), "")),
+                moonPhase(first(tags, "moonPhase", "moon_phase")));
     }
 
     static ContextFingerprint fromProperties(Path propertiesFile) throws IOException {
@@ -108,7 +114,13 @@ final class TagParser {
                 Boolean.parseBoolean(firstProperty(meta, "bossBarActive", "boss_bar_active", "false")),
                 Boolean.parseBoolean(firstProperty(meta, "highAltitude", "high_altitude", "false")),
                 Boolean.parseBoolean(meta.getProperty("sheltered", "false")),
-                Boolean.parseBoolean(firstProperty(meta, "deepUnderground", "deep_underground", "false")));
+                Boolean.parseBoolean(firstProperty(meta, "deepUnderground", "deep_underground", "false")),
+                Boolean.parseBoolean(firstProperty(meta, "nearSettlement", "near_settlement", "false")),
+                Boolean.parseBoolean(firstProperty(meta, "raidActive", "raid_active", "false")),
+                Boolean.parseBoolean(firstProperty(meta, "inDanger", "in_danger", "false")),
+                ContextFingerprint.normalizeDangerReason(
+                        emptyIfNull(firstText(meta, "dangerReason", "danger_reason"))),
+                moonPhase(firstText(meta, "moonPhase", "moon_phase")));
     }
 
     static FilenameTags fromFileName(String fileName) {
@@ -206,6 +218,23 @@ final class TagParser {
         }
         value = meta.getProperty(secondary);
         return value == null ? fallback : value;
+    }
+
+    private static Integer moonPhase(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return ContextFingerprint.normalizeMoonPhase(Integer.valueOf(number.intValue()));
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            try {
+                return ContextFingerprint.normalizeMoonPhase(Integer.valueOf(text.trim()));
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static Double parseTemperature(String value) {

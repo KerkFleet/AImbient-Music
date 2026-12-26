@@ -39,6 +39,14 @@
     "boss_bar_active": { "type": "boolean" },
     "high_altitude": { "type": "boolean" },
     "sheltered": { "type": "boolean" },
-    "deep_underground": { "type": "boolean" }
+    "deep_underground": { "type": "boolean" },
+    "near_settlement": { "type": "boolean" },
+    "raid_active": { "type": "boolean" },
+    "in_danger": { "type": "boolean" },
+    "danger_reason": {
+      "type": "string",
+      "enum": ["low_health", "drowning", "on_fire", "freezing"]
+    },
+    "moon_phase": { "type": "integer", "minimum": 0, "maximum": 4 }
   }
 }

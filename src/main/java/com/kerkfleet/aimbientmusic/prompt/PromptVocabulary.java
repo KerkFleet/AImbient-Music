@@ -264,6 +264,21 @@ final class PromptVocabulary {
             Map.entry("bastion_remnant", "bastion remnant"),
             Map.entry("end_city", "end city"));
 
+    static final String NEAR_SETTLEMENT_CUE = "near a village";
+    static final String RAID_ACTIVE_CUE = "pillager raid";
+    static final String IN_DANGER_CUE = "tense, in danger";
+    static final Map<String, String> DANGER_REASON_CUES = Map.of(
+            "low_health", "low health",
+            "drowning", "drowning",
+            "on_fire", "on fire",
+            "freezing", "freezing");
+    static final Map<Integer, String> MOON_PHASE_CUES = Map.of(
+            0, "full moon",
+            1, "waning gibbous moon",
+            2, "last quarter moon",
+            3, "waning crescent moon",
+            4, "new moon");
+
     static final Map<BiomeCategory, String> CATEGORY_PHRASES = Map.ofEntries(
             Map.entry(BiomeCategory.FOREST, "forest"),
             Map.entry(BiomeCategory.JUNGLE, "jungle"),

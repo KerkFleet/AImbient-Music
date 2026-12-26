@@ -7,7 +7,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.kerkfleet.aimbientmusic.client.gather.DangerSignals;
 import com.kerkfleet.aimbientmusic.client.gather.EntityTickTimes;
+import com.kerkfleet.aimbientmusic.client.gather.MoonPhaseSignals;
+import com.kerkfleet.aimbientmusic.client.gather.SettlementProximity;
 import com.kerkfleet.aimbientmusic.client.gather.SnapshotLabels;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
@@ -82,6 +85,14 @@ public final class ClientContextAdapter {
         if (observation.nearbyHostileCount() <= 0) {
             nearest = Double.POSITIVE_INFINITY;
         }
+        String timeOfDay = SnapshotLabels.timeOfDay(observation.gameTime());
+        DangerSignals.Result danger = DangerSignals.classify(
+                observation.health(),
+                observation.maxHealth(),
+                observation.eyesInWater(),
+                observation.airSupply(),
+                observation.onFire(),
+                observation.freezing());
         return new ContextSnapshot(
                 sessionId,
                 observation.dimension(),
@@ -91,7 +102,7 @@ public final class ClientContextAdapter {
                 observation.skyLight(),
                 observation.canSeeSky(),
                 observation.underground(),
-                SnapshotLabels.timeOfDay(observation.gameTime()),
+                timeOfDay,
                 SnapshotLabels.weather(
                         observation.thundering(),
                         observation.raining(),
@@ -117,7 +128,12 @@ public final class ClientContextAdapter {
                 observation.biomePrecipitation(),
                 observation.highAltitude(),
                 observation.sheltered(),
-                observation.deepUnderground());
+                observation.deepUnderground(),
+                SettlementProximity.nearSettlement(observation.nearbyVillagerCount()),
+                observation.raidActive(),
+                danger.inDanger(),
+                danger.reason(),
+                MoonPhaseSignals.forTimeOfDay(timeOfDay, observation.moonPhase()));
     }
 
     private static List<StructureSighting> copyStructures(List<StructureSighting> structures) {

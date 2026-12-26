@@ -42,6 +42,13 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * @param highAltitude          high-altitude flag
  * @param sheltered             sheltered flag
  * @param deepUnderground       deep-underground flag
+ * @param nearbyVillagerCount   villagers in the nearby-entity loop
+ * @param raidActive            visible raid boss bar
+ * @param eyesInWater           eyes underwater
+ * @param airSupply             remaining air ticks
+ * @param onFire                on-fire flag
+ * @param freezing              freezing in powder snow
+ * @param moonPhase             {@code level.getMoonPhase()} value
  */
 public record RawClientObservation(
         boolean playerAndLevelPresent,
@@ -75,7 +82,14 @@ public record RawClientObservation(
         String biomePrecipitation,
         boolean highAltitude,
         boolean sheltered,
-        boolean deepUnderground) {
+        boolean deepUnderground,
+        int nearbyVillagerCount,
+        boolean raidActive,
+        boolean eyesInWater,
+        int airSupply,
+        boolean onFire,
+        boolean freezing,
+        int moonPhase) {
 
     /**
      * Copies collections and fills safe defaults for missing identity fields.
@@ -92,6 +106,9 @@ public record RawClientObservation(
         if (nearbyHostileCount < 0) {
             nearbyHostileCount = 0;
         }
+        if (nearbyVillagerCount < 0) {
+            nearbyVillagerCount = 0;
+        }
         if (Double.isNaN(nearestHostileDistance) || nearestHostileDistance < 0.0) {
             nearestHostileDistance = Double.POSITIVE_INFINITY;
         }
@@ -101,6 +118,9 @@ public record RawClientObservation(
         biomePrecipitation = ContextFingerprint.normalizePrecipitation(biomePrecipitation);
         if (ContextFingerprint.ENVIRONMENT_CAVE.equals(environment)) {
             sheltered = false;
+        }
+        if (airSupply < 0) {
+            airSupply = 0;
         }
     }
 
@@ -166,6 +186,85 @@ public record RawClientObservation(
                 false,
                 false,
                 false);
+    }
+
+    /**
+     * Builds an observation with settlement, raid, danger, and moon fields at
+     * their defaults.
+     */
+    public RawClientObservation(
+            boolean playerAndLevelPresent,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            long gameTime,
+            boolean raining,
+            boolean thundering,
+            float biomeTemperature,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            float maxHealth,
+            long timeSinceLastDamage,
+            long timeSinceLastAttack,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused,
+            String environment,
+            String bossEntityId,
+            String biomePrecipitation,
+            boolean highAltitude,
+            boolean sheltered,
+            boolean deepUnderground) {
+        this(
+                playerAndLevelPresent,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                gameTime,
+                raining,
+                thundering,
+                biomeTemperature,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                maxHealth,
+                timeSinceLastDamage,
+                timeSinceLastAttack,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                environment,
+                bossEntityId,
+                biomePrecipitation,
+                highAltitude,
+                sheltered,
+                deepUnderground,
+                0,
+                false,
+                false,
+                300,
+                false,
+                false,
+                0);
     }
 
     /**

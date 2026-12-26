@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "dimension": "minecraft:overworld",
+  "biome": "minecraft:plains",
+  "biome_tags": ["minecraft:is_overworld", "minecraft:is_plains"],
+  "underground": false,
+  "time_of_day": "night",
+  "weather": "clear",
+  "activity": "exploring",
+  "in_combat": false,
+  "boss": true,
+  "structure_id": null,
+  "near_settlement": true,
+  "raid_active": true,
+  "in_danger": true,
+  "danger_reason": "low_health",
+  "moon_phase": 0
+}

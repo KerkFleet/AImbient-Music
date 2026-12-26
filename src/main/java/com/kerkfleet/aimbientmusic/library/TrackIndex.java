@@ -208,6 +208,11 @@ public final class TrackIndex {
         json.put("highAltitude", tags.highAltitude());
         json.put("sheltered", tags.sheltered());
         json.put("deepUnderground", tags.deepUnderground());
+        json.put("nearSettlement", tags.nearSettlement());
+        json.put("raidActive", tags.raidActive());
+        json.put("inDanger", tags.inDanger());
+        json.put("dangerReason", tags.dangerReason());
+        json.put("moonPhase", tags.moonPhase());
         return json;
     }
 

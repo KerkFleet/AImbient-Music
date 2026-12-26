@@ -90,6 +90,11 @@ class ContextFingerprintTest {
         assertEquals(false, fingerprint.highAltitude());
         assertEquals(false, fingerprint.sheltered());
         assertEquals(false, fingerprint.deepUnderground());
+        assertEquals(false, fingerprint.nearSettlement());
+        assertEquals(false, fingerprint.raidActive());
+        assertEquals(false, fingerprint.inDanger());
+        assertEquals("", fingerprint.dangerReason());
+        assertEquals(null, fingerprint.moonPhase());
     }
 
     @Test
