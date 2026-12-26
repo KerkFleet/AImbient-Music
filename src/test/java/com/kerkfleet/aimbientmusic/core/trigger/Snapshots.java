@@ -36,6 +36,7 @@ final class Snapshots {
         private boolean elytraFlying = false;
         private boolean mounted = false;
         private float health = 20.0f;
+        private float maxHealth = 20.0f;
         private long lastDamageTakenMillis = -1L;
         private long lastDamageDealtMillis = -1L;
         private int nearbyHostileCount = 0;
@@ -93,6 +94,11 @@ final class Snapshots {
 
         Builder health(float health) {
             this.health = health;
+            return this;
+        }
+
+        Builder maxHealth(float maxHealth) {
+            this.maxHealth = maxHealth;
             return this;
         }
 
@@ -211,6 +217,7 @@ final class Snapshots {
                     elytraFlying,
                     mounted,
                     health,
+                    maxHealth,
                     lastDamageTakenMillis,
                     lastDamageDealtMillis,
                     nearbyHostileCount,

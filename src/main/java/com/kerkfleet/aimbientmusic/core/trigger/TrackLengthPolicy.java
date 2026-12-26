@@ -15,7 +15,6 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
  */
 public final class TrackLengthPolicy {
 
-    static final float MAX_HEALTH = 20.0f;
     static final float CRITICAL_HEALTH_FRACTION = 0.30f;
     static final long SETTLED_IDLE_MILLIS = 120_000L;
 
@@ -42,10 +41,10 @@ public final class TrackLengthPolicy {
     public TrackLengthBucket contextDefault(
             ContextSnapshot snapshot, boolean inCombat, boolean nearBoss, long settledIdleMillis) {
         Objects.requireNonNull(snapshot, "snapshot cannot be null");
-        if (inCombat || nearBoss || isCriticalHealth(snapshot) || isTransientActivity(snapshot)) {
+        if (inCombat || nearBoss || isCriticalHealth(snapshot)) {
             return TrackLengthBucket.SHORT;
         }
-        if (settledIdleMillis >= SETTLED_IDLE_MILLIS && isIdleActivity(snapshot)) {
+        if (settledIdleMillis >= SETTLED_IDLE_MILLIS && "idle".equals(snapshot.activity())) {
             return TrackLengthBucket.LONG;
         }
         return TrackLengthBucket.MEDIUM;
@@ -114,7 +113,10 @@ public final class TrackLengthPolicy {
     }
 
     static boolean isCriticalHealth(ContextSnapshot snapshot) {
-        return snapshot.health() > 0.0f && snapshot.health() <= MAX_HEALTH * CRITICAL_HEALTH_FRACTION;
+        float maxHealth = snapshot.maxHealth();
+        return snapshot.health() > 0.0f
+                && maxHealth > 0.0f
+                && snapshot.health() <= maxHealth * CRITICAL_HEALTH_FRACTION;
     }
 
     static TrackLengthBucket stepDown(TrackLengthBucket bucket) {
@@ -129,15 +131,5 @@ public final class TrackLengthPolicy {
             case SHORT -> TrackLengthBucket.MEDIUM;
             case MEDIUM, LONG -> TrackLengthBucket.LONG;
         };
-    }
-
-    private static boolean isTransientActivity(ContextSnapshot snapshot) {
-        String activity = snapshot.activity();
-        return "combat".equals(activity) || "dying".equals(activity);
-    }
-
-    private static boolean isIdleActivity(ContextSnapshot snapshot) {
-        String activity = snapshot.activity();
-        return "idle".equals(activity) || "standing".equals(activity);
     }
 }

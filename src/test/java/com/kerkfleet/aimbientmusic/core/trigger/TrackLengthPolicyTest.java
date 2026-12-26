@@ -26,6 +26,39 @@ class TrackLengthPolicyTest {
     }
 
     @Test
+    @DisplayName("Critical health uses real max health")
+    void criticalHealthUsesRealMaxHealth() {
+        assertEquals(
+                TrackLengthBucket.SHORT,
+                policy.contextDefault(
+                        Snapshots.builder().maxHealth(20.0f).health(6.0f).build(),
+                        false,
+                        false,
+                        0L));
+        assertEquals(
+                TrackLengthBucket.SHORT,
+                policy.contextDefault(
+                        Snapshots.builder().maxHealth(40.0f).health(12.0f).build(),
+                        false,
+                        false,
+                        0L));
+        assertEquals(
+                TrackLengthBucket.MEDIUM,
+                policy.contextDefault(
+                        Snapshots.builder().maxHealth(40.0f).health(13.0f).build(),
+                        false,
+                        false,
+                        0L));
+        assertEquals(
+                TrackLengthBucket.MEDIUM,
+                policy.contextDefault(
+                        Snapshots.builder().maxHealth(20.0f).health(7.0f).build(),
+                        false,
+                        false,
+                        0L));
+    }
+
+    @Test
     @DisplayName("Exploration defaults to MEDIUM and settled idle defaults to LONG")
     void explorationAndIdleBuckets() {
         assertEquals(

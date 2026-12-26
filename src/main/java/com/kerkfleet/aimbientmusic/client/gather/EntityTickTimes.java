@@ -9,9 +9,6 @@ public final class EntityTickTimes {
 
     public static final long MILLIS_PER_TICK = 50L;
 
-    /** Combat strategies treat a hit as recent for five seconds. */
-    public static final long COMBAT_WINDOW_MILLIS = 5_000L;
-
     private EntityTickTimes() {
     }
 
@@ -29,10 +26,6 @@ public final class EntityTickTimes {
             return -1L;
         }
         return elapsedTicks * MILLIS_PER_TICK;
-    }
-
-    public static boolean insideCombatWindow(long millisSinceHit) {
-        return millisSinceHit >= 0L && millisSinceHit < COMBAT_WINDOW_MILLIS;
     }
 
     /**

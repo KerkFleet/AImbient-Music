@@ -87,8 +87,7 @@ class TriggerBug6StructureBossClientRegressionTest {
                 true,
                 List.of(new StructureSighting("minecraft:village_plains", 6, 2)),
                 true,
-                false,
-                true));
+                false));
         ClientContextAdapter adapter = new ClientContextAdapter(
                 source, Clock.fixed(Instant.parse("2026-12-20T08:00:00Z"), ZoneOffset.UTC));
 
@@ -116,7 +115,7 @@ class TriggerBug6StructureBossClientRegressionTest {
         assertTrue(collector.contains("structureDataAvailable"));
         assertTrue(collector.contains("originChunk"));
         assertFalse(collector.contains("clientChunkExposedStart"));
-        assertTrue(gatherer.contains("LiveCombatTargeting.targetingCount"));
+        assertTrue(gatherer.contains("nearbyHostileMobCount"));
         assertTrue(gatherer.contains("ClientCombatMemory"));
         assertTrue(gatherer.contains("getLastDamageSource()"));
     }

@@ -61,6 +61,7 @@ class ClientContextAdapterTest {
         assertEquals(4, snapshot.structures().get(0).originChunkX());
         assertEquals(9, snapshot.structures().get(0).originChunkZ());
         assertEquals("minecraft:village_plains@4,9", snapshot.structures().get(0).locationKey());
+        assertEquals(20.0f, snapshot.maxHealth());
     }
 
     @Test
@@ -127,8 +128,7 @@ class ClientContextAdapterTest {
                 false,
                 List.of(),
                 true,
-                false,
-                true));
+                false));
         ClientContextAdapter adapter = new ClientContextAdapter(
                 source, Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -181,7 +181,6 @@ class ClientContextAdapterTest {
         when(state.isSailing()).thenReturn(true);
         when(state.isRiding()).thenReturn(true);
         when(state.getMainHandItem()).thenReturn("minecraft:iron_pickaxe");
-        when(state.getOffHandItem()).thenReturn("minecraft:oak_planks");
 
         String helper = SnapshotLabels.activity(
                 state.isElytraFlying(),
@@ -307,6 +306,7 @@ class ClientContextAdapterTest {
         when(state.isSprinting()).thenReturn(false);
         when(state.getMovementSpeed()).thenReturn(0.0);
         when(state.getHealth()).thenReturn(20.0f);
+        when(state.getMaxHealth()).thenReturn(20.0f);
         when(state.getTimeSinceLastDamage()).thenReturn(-1L);
         when(state.getTimeSinceLastAttack()).thenReturn(-1L);
         when(state.getNearbyHostileMobCount()).thenReturn(0);
@@ -315,9 +315,7 @@ class ClientContextAdapterTest {
         when(state.getNearbyBossEntities()).thenReturn(List.of());
         when(state.isStructureDataAvailable()).thenReturn(false);
         when(state.isPaused()).thenReturn(false);
-        when(state.isWindowFocused()).thenReturn(true);
         when(state.getMainHandItem()).thenReturn(null);
-        when(state.getOffHandItem()).thenReturn(null);
         return state;
     }
 
@@ -355,8 +353,7 @@ class ClientContextAdapterTest {
                 nearbyBoss,
                 structures,
                 structureDataAvailable,
-                paused,
-                !paused);
+                paused);
     }
 
     private static RawClientObservation stormObservation(
@@ -381,6 +378,7 @@ class ClientContextAdapterTest {
                 false,
                 false,
                 20.0f,
+                20.0f,
                 -1L,
                 -1L,
                 0,
@@ -390,7 +388,6 @@ class ClientContextAdapterTest {
                 List.of(),
                 false,
                 false,
-                true,
                 "SURFACE",
                 "",
                 biomePrecipitation,

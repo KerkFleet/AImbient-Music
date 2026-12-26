@@ -27,7 +27,7 @@ class TrackSelectorRecencyTest {
     @Test
     @DisplayName("With alternatives, none of the last N tracks is chosen")
     void lastNTracksAreExcludedWhenAlternativesExist() {
-        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5, 0.0);
+        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5);
         List<LibraryTrack> library = matchingLibrary(8);
         TrackRequest request = SelectorFixtures.ambient(
                 SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
@@ -47,7 +47,7 @@ class TrackSelectorRecencyTest {
     @Test
     @DisplayName("When no alternative remains, recency N relaxes and a recent track can play")
     void recencyRelaxesWhenNoAlternativeExists() {
-        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5, 0.0);
+        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5);
         LibraryTrack only = SelectorFixtures.track(
                 "only", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
         TrackRequest request = SelectorFixtures.ambient(
@@ -62,7 +62,7 @@ class TrackSelectorRecencyTest {
     @Test
     @DisplayName("A track played 6-20 ago stays eligible and is penalized versus a never-played match")
     void playFromSixToTwentyAgoStaysEligibleAndIsPenalized() {
-        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5, 0.0);
+        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5);
         LibraryTrack recent = SelectorFixtures.track(
                 "recent", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
         LibraryTrack fresh = SelectorFixtures.track(
@@ -87,7 +87,7 @@ class TrackSelectorRecencyTest {
     @Test
     @DisplayName("Relaxed last-N tracks get age-proportional penalties")
     void relaxedWindowAppliesAgeProportionalPenalty() {
-        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5, 0.0);
+        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5);
         assertEquals(0.55, selector.relaxedRecencyFactor(1), 1.0e-12);
         assertEquals(0.64, selector.relaxedRecencyFactor(2), 1.0e-12);
         assertEquals(0.73, selector.relaxedRecencyFactor(3), 1.0e-12);

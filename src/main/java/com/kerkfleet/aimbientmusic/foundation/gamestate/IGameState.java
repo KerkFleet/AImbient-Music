@@ -258,15 +258,6 @@ public interface IGameState {
     }
 
     /**
-     * Checks if the game window is focused.
-     *
-     * @return true if focused
-     */
-    default boolean isWindowFocused() {
-        return true;
-    }
-
-    /**
      * Checks if the player is riding a vehicle.
      * 
      * @return true if mounted
@@ -316,21 +307,6 @@ public interface IGameState {
      */
     String getMainHandItem();
 
-    /**
-     * Gets the off hand item identifier.
-     * 
-     * @return item resource location, or null if empty
-     */
-    String getOffHandItem();
-
-    /**
-     * Gets armor piece identifiers.
-     * 
-     * @return list of armor item resource locations (helmet, chestplate, leggings,
-     *         boots)
-     */
-    List<String> getArmorItems();
-
     // === MOB DATA ===
 
     /**
@@ -339,20 +315,6 @@ public interface IGameState {
      * @return number of hostile mobs within default detection range
      */
     int getNearbyHostileMobCount();
-
-    /**
-     * Gets the count of nearby passive mobs.
-     * 
-     * @return number of passive mobs within default detection range
-     */
-    int getNearbyPassiveMobCount();
-
-    /**
-     * Gets the count of mobs currently targeting the player.
-     * 
-     * @return number of mobs with player as target
-     */
-    int getMobsTargetingPlayer();
 
     /**
      * Gets identifiers of nearby boss entities.
@@ -403,14 +365,6 @@ public interface IGameState {
     double getDistanceToNearestStructure();
 
     // === UTILITY METHODS ===
-
-    /**
-     * Gets a hash code representing the current state.
-     * Used for efficient state comparison.
-     * 
-     * @return state hash
-     */
-    int getStateHash();
 
     /**
      * Checks if this state is considered valid and complete.

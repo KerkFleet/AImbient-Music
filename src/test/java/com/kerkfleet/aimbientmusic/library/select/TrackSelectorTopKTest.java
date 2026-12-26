@@ -29,8 +29,8 @@ class TrackSelectorTopKTest {
     @DisplayName("Default K is 6 and stays inside 5-8")
     void defaultTopKIsSixAndClamped() {
         assertEquals(6, new TrackSelector(new Random(SEED)).topK());
-        assertEquals(5, new TrackSelector(new Random(SEED), 3, 5, 0.0).topK());
-        assertEquals(8, new TrackSelector(new Random(SEED), 12, 5, 0.0).topK());
+        assertEquals(5, new TrackSelector(new Random(SEED), 3, 5).topK());
+        assertEquals(8, new TrackSelector(new Random(SEED), 12, 5).topK());
         assertEquals(5, TrackSelector.MIN_TOP_K);
         assertEquals(8, TrackSelector.MAX_TOP_K);
     }

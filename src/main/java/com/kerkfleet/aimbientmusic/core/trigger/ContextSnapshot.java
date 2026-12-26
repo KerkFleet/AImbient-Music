@@ -33,6 +33,7 @@ public record ContextSnapshot(
         boolean elytraFlying,
         boolean mounted,
         float health,
+        float maxHealth,
         long lastDamageTakenMillis,
         long lastDamageDealtMillis,
         int nearbyHostileCount,
@@ -62,6 +63,9 @@ public record ContextSnapshot(
         activity = requireText(activity, "activity");
         biomeTags = biomeTags == null ? Set.of() : Set.copyOf(biomeTags);
         structures = structures == null ? List.of() : List.copyOf(structures);
+        if (maxHealth <= 0.0f) {
+            maxHealth = 20.0f;
+        }
         if (nearbyHostileCount < 0) {
             nearbyHostileCount = 0;
         }
@@ -119,6 +123,7 @@ public record ContextSnapshot(
                 elytraFlying,
                 mounted,
                 health,
+                20.0f,
                 lastDamageTakenMillis,
                 lastDamageDealtMillis,
                 nearbyHostileCount,

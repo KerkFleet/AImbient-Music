@@ -241,6 +241,7 @@ class LiveClientCombatPathRegressionTest {
         when(state.isSprinting()).thenReturn(false);
         when(state.getMovementSpeed()).thenReturn(0.1);
         when(state.getHealth()).thenReturn(health);
+        when(state.getMaxHealth()).thenReturn(20.0f);
         when(state.getTimeSinceLastDamage()).thenReturn(timeSinceLastDamage);
         when(state.getTimeSinceLastAttack()).thenReturn(-1L);
         when(state.getNearbyHostileMobCount()).thenReturn(hostiles);
@@ -249,9 +250,7 @@ class LiveClientCombatPathRegressionTest {
         when(state.getNearbyBossEntities()).thenReturn(List.of());
         when(state.isStructureDataAvailable()).thenReturn(true);
         when(state.isPaused()).thenReturn(false);
-        when(state.isWindowFocused()).thenReturn(true);
         when(state.getMainHandItem()).thenReturn(null);
-        when(state.getOffHandItem()).thenReturn(null);
         when(state.isEyesInWater()).thenReturn(false);
         when(state.getBiomePrecipitation()).thenReturn("none");
         return state;
