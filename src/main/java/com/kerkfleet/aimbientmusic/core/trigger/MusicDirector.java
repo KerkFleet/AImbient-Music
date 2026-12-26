@@ -1723,20 +1723,38 @@ public final class MusicDirector implements PlaybackListener {
         if (position <= 0L) {
             return fromTimer;
         }
-        if (looping || position <= loopLength) {
-            // Looping snapshots, and the first cached snapshot after the cap,
-            // still report modulo position within the current loop.
-            return Math.max(0L, loopLength - position);
+        // Production reports modulo position while looping, then cumulative
+        // frames from the start after the cap. The wrap that begins loop 3 can
+        // still show the previous loop end, or a cumulative position that did
+        // not reset. Loop length is the observed wrap-to-wrap period, which is
+        // shorter than the file duration after crossfade overlap and silence trim.
+        long intoLastLoop = millisIntoLastLoop(
+                position, snapshot.completedLoops(), loopLength);
+        long fromPosition = Math.max(0L, loopLength - intoLastLoop);
+        if (fromPosition <= fadeOutMillis()
+                && fromTimer > fadeOutMillis()
+                && lastLoopPlayTimer.elapsedMillis() <= fadeOutMillis()) {
+            // Last loop just started; a near-end reading is the wrap tick.
+            return fromTimer;
         }
-        // After the loop cap, playback reports absolute frames from the start.
-        // Loop length is the observed wrap-to-wrap period, which is shorter than
-        // the file duration after crossfade overlap and silence trim.
+        return fromPosition;
+    }
+
+    private long millisIntoLastLoop(long position, int completedLoops, long loopLength) {
+        if (loopLength <= 0L) {
+            return 0L;
+        }
+        if (position <= loopLength) {
+            return position;
+        }
         long start = lastLoopStartPositionMillis;
         if (start <= loopLength || position < start) {
-            start = (long) Math.max(0, snapshot.completedLoops()) * loopLength;
+            start = (long) Math.max(0, completedLoops) * loopLength;
         }
-        long intoLastLoop = Math.max(0L, position - start);
-        return Math.max(0L, loopLength - intoLastLoop);
+        if (position < start) {
+            return 0L;
+        }
+        return position - start;
     }
 
     private void beginLoopRotationFade() {

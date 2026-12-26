@@ -373,6 +373,13 @@ class MusicDirectorCombatLoopTest {
     }
 
     @Test
+    @DisplayName("Combat and boss loop 3 play in full when wrap ticks keep cumulative playback position")
+    void combatAndBossLoopThreePlayInFullWhenWrapTickKeepsCumulativePosition() {
+        assertLoopThreePlaysInFullWhenWrapTickKeepsCumulativePosition(true, SEED + 14);
+        assertLoopThreePlaysInFullWhenWrapTickKeepsCumulativePosition(false, SEED + 15);
+    }
+
+    @Test
     @DisplayName("A single saved combat track replays after the breather when generation is unavailable")
     void singleSavedCombatTrackReplaysAfterBreather() {
         DirectorHarness harness = combatHarness(SEED + 2);
@@ -508,6 +515,80 @@ class MusicDirectorCombatLoopTest {
         return harness;
     }
 
+    private static void assertLoopThreePlaysInFullWhenWrapTickKeepsCumulativePosition(
+            boolean combat, long seed) {
+        DirectorHarness harness = combatHarness(seed);
+        String firstId = combat ? "combat-cumul-a" : "boss-cumul-a";
+        String secondId = combat ? "combat-cumul-b" : "boss-cumul-b";
+        LibraryTrack first = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, firstId);
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, secondId);
+        harness.library.pinTrackWithAlternate(first, second);
+        if (combat) {
+            enterCombat(harness);
+        } else {
+            enterBoss(harness);
+        }
+        harness.completeEntryDelay();
+
+        long duration = first.durationMillis();
+        playLoopLeavingCumulativeEnd(harness, duration, combat);
+        playLoopLeavingCumulativeEnd(harness, duration, combat);
+        assertEquals(2, harness.audio.completedLoops);
+        assertFalse(harness.director.looping());
+        assertEquals(firstId, harness.audio.currentTrackId);
+        assertEquals(duration, harness.audio.positionMillis,
+                "wrap must leave playback position at the previous loop end");
+
+        // Production wrap tick: completedLoops is already 2 while position can still
+        // sit at the previous loop end, then report cumulative frames from the start.
+        holdLane(harness, combat, 1_000L);
+        assertTrue(harness.audio.fades.isEmpty(),
+                "fade must not start on the completed=2 wrap tick when position is still near the loop end");
+        assertEquals(firstId, harness.audio.currentTrackId);
+
+        harness.audio.setAbsolutePositionMillis(2L * duration);
+        holdLane(harness, combat, 1_000L);
+        assertTrue(harness.audio.fades.isEmpty(),
+                "fade must not start at the beginning of loop 3 when position is cumulative");
+        assertEquals(firstId, harness.audio.currentTrackId);
+
+        holdLaneAdvancingAbsolutePosition(
+                harness, combat, duration - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 1_000L);
+        assertTrue(harness.audio.fades.isEmpty(), "fade must wait until the last fade window of loop 3");
+        assertEquals(firstId, harness.audio.currentTrackId);
+
+        holdLaneAdvancingAbsolutePosition(harness, combat, 1_000L);
+        assertEquals(1, harness.audio.fades.size());
+        assertTrue(harness.audio.lastFadeWhilePlaying,
+                "loop 3 must still be playing when the rotation fade starts");
+        assertEquals(DirectorSettings.DEFAULT_FADE_OUT_MILLIS, harness.audio.fades.get(0).fadeMillis());
+
+        holdLane(harness, combat, DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
+        int playsAfterFade = harness.audio.plays.size();
+        long breather = combat
+                ? MusicDirector.COMBAT_LOOP_BREATHER_MILLIS
+                : MusicDirector.BOSS_LOOP_BREATHER_MILLIS;
+        holdLane(harness, combat, breather - 1_000L);
+        assertEquals(playsAfterFade, harness.audio.plays.size());
+        holdLane(harness, combat, 2_000L);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(secondId, harness.audio.currentTrackId);
+    }
+
+    private static void playLoopLeavingCumulativeEnd(
+            DirectorHarness harness, long loopPeriodMillis, boolean combat) {
+        // While looping, production snapshots stay inside the current loop.
+        harness.audio.setAbsolutePositionMillis(0L);
+        holdLaneAdvancingAbsolutePosition(harness, combat, loopPeriodMillis);
+        harness.audio.wrapOnce();
+        // Production framesPlayed does not reset; the wrap tick can still sit
+        // at the previous loop end until a later cumulative snapshot.
+        harness.audio.setAbsolutePositionMillis(loopPeriodMillis);
+        holdLane(harness, combat, 1_000L);
+    }
+
     private static void wrapAndHoldCombat(DirectorHarness harness) {
         harness.audio.wrapOnce();
         holdCombat(harness, 1_000L);
@@ -517,7 +598,7 @@ class MusicDirectorCombatLoopTest {
         long remaining = loopPeriodMillis;
         while (remaining > 0L) {
             long step = Math.min(1_000L, remaining);
-            harness.audio.setAbsolutePositionMillis(harness.audio.positionMillis + step);
+            harness.audio.advancePositionMillis(step);
             holdCombat(harness, step);
             remaining -= step;
         }
@@ -564,11 +645,28 @@ class MusicDirectorCombatLoopTest {
     }
 
     private static void holdCombatAdvancingAbsolutePosition(DirectorHarness harness, long durationMillis) {
+        holdLaneAdvancingAbsolutePosition(harness, true, durationMillis);
+    }
+
+    private static void holdLane(DirectorHarness harness, boolean combat, long durationMillis) {
+        if (combat) {
+            holdCombat(harness, durationMillis);
+        } else {
+            holdBoss(harness, durationMillis);
+        }
+    }
+
+    private static void holdLaneAdvancingAbsolutePosition(
+            DirectorHarness harness, boolean combat, long durationMillis) {
         long remaining = durationMillis;
         while (remaining > 0L) {
             long step = Math.min(1_000L, remaining);
-            harness.audio.setAbsolutePositionMillis(harness.audio.positionMillis + step);
-            harness.hold(combatSnapshot(harness), step);
+            harness.audio.advancePositionMillis(step);
+            if (combat) {
+                harness.hold(combatSnapshot(harness), step);
+            } else {
+                harness.hold(bossSnapshot(), step);
+            }
             remaining -= step;
         }
     }
