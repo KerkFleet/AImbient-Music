@@ -202,6 +202,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         sessionActive = true;
         catalogOffline = connection.treatedAsOffline();
         catalogRefreshSucceeded = false;
+        logByokLlmDirectorStatus();
         ensureLibraryScanners();
         if (compositeLibrary != null) {
             compositeLibrary.startSession();
@@ -381,6 +382,22 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         if (budgetGate != null) {
             lastSelectLibrary.setTrackStartedListener(budgetGate::noteTrackStarted);
         }
+    }
+
+    /**
+     * One non-secret BYOK session line: enabled with the model name, or
+     * disabled when {@code llm_api_key} is blank. Never logs key material.
+     */
+    private void logByokLlmDirectorStatus() {
+        if (connection.mode() != ConnectionMode.BYOK_STABILITY) {
+            return;
+        }
+        if (credentials.llmApiKey().isBlank()) {
+            LOGGER.info(
+                    "BYOK LLM director: disabled (no llm_api_key in config/aimbient-music-credentials.yml)");
+            return;
+        }
+        LOGGER.info("BYOK LLM director: enabled (model={})", connection.llmModel());
     }
 
     private GenerationPort wireGeneration() {
