@@ -1,7 +1,10 @@
 package com.kerkfleet.aimbientmusic.client.audio.openal;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -14,7 +17,10 @@ import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
  * RMS dBFS stands in for vanilla Minecraft loudness (about -22 LUFS). The
  * gain is reduced when the sample peak would exceed full scale. Non-WAV
  * files keep unity gain. The scan reads PCM in chunks on the caller, which
- * is the OpenAL streaming thread.
+ * is the OpenAL streaming thread. Measured gain is cached by absolute path,
+ * byte size, and last-modified time so a later open of the same identity
+ * skips the full-file scan. Callers must keep the first measure off the
+ * Minecraft tick and render threads.
  *
  * OpenAL clamps {@code AL_GAIN} at {@code AL_MAX_GAIN} (1.0 by default), so a
  * boost above unity is applied to decoded PCM with a full-scale clipping guard.
@@ -30,12 +36,16 @@ final class WavLoudnessTrim {
     private static final Logger LOGGER = LogManager.getLogger(WavLoudnessTrim.class);
     private static final double FULL_SCALE = 32768.0d;
     private static final double PEAK_LIMIT = 1.0d;
+    private static final ConcurrentHashMap<Path, CachedGain> CACHE = new ConcurrentHashMap<>();
+    private static final AtomicLong FULL_FILE_DECODES = new AtomicLong();
 
     private WavLoudnessTrim() {
     }
 
     /**
      * Linear gain that brings a WAV near {@link #TARGET_DBFS} without clipping.
+     * A cache hit for the same path, size, and last-modified time returns the
+     * stored gain without decoding the file.
      *
      * @param file track path, or null
      * @return gain in {@code (0, +inf)}, or 1 when the file is not a WAV or cannot be measured
@@ -44,12 +54,52 @@ final class WavLoudnessTrim {
         if (!FormatSelectingDecoder.isWav(file)) {
             return 1.0f;
         }
+        FileStats stats = statsOf(file);
+        if (stats != null) {
+            CachedGain cached = CACHE.get(stats.path());
+            if (cached != null && cached.matches(stats)) {
+                return cached.gain();
+            }
+        }
         try (WavStreamDecoder decoder = new WavStreamDecoder()) {
             decoder.open(file);
-            return gainForOpenWav(decoder);
+            FULL_FILE_DECODES.incrementAndGet();
+            float gain = gainForOpenWav(decoder);
+            if (stats != null) {
+                CACHE.put(stats.path(), new CachedGain(stats.sizeBytes(), stats.modifiedMillis(), gain));
+            }
+            return gain;
         } catch (IOException | RuntimeException ex) {
             LOGGER.warn("WAV loudness trim skipped: {}", LogSanitizer.sanitize(String.valueOf(ex)));
             return 1.0f;
+        }
+    }
+
+    /**
+     * Full-file loudness scans performed since the last {@link #resetCache()}.
+     * Tests use this to prove cache hits skip decoding.
+     *
+     * @return scan count
+     */
+    static long fullFileDecodeCount() {
+        return FULL_FILE_DECODES.get();
+    }
+
+    /**
+     * Drops cached gains and the decode counter. Tests call this between cases.
+     */
+    static void resetCache() {
+        CACHE.clear();
+        FULL_FILE_DECODES.set(0L);
+    }
+
+    private static FileStats statsOf(Path file) {
+        try {
+            Path path = file.toAbsolutePath().normalize();
+            return new FileStats(path, Files.size(path), Files.getLastModifiedTime(path).toMillis());
+        } catch (IOException | RuntimeException ex) {
+            LOGGER.debug("WAV loudness cache identity skipped: {}", LogSanitizer.sanitize(String.valueOf(ex)));
+            return null;
         }
     }
 
@@ -131,6 +181,15 @@ final class WavLoudnessTrim {
                 scaled = Short.MIN_VALUE;
             }
             pcm[i] = (short) scaled;
+        }
+    }
+
+    private record FileStats(Path path, long sizeBytes, long modifiedMillis) {
+    }
+
+    private record CachedGain(long sizeBytes, long modifiedMillis, float gain) {
+        boolean matches(FileStats stats) {
+            return sizeBytes == stats.sizeBytes() && modifiedMillis == stats.modifiedMillis();
         }
     }
 }
