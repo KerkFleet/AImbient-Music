@@ -42,8 +42,8 @@ class ContextStabilizerStructureDedupTest {
     }
 
     @Test
-    @DisplayName("Empty structure data disables structure triggers without error")
-    void emptyStructureDataDisablesWithoutError() {
+    @DisplayName("Missing structure data pauses structure triggers without error")
+    void missingStructureDataPausesWithoutError() {
         StabilizerHarness harness = new StabilizerHarness(1L);
         ContextSnapshot missing = Snapshots.builder()
                 .structureDataAvailable(false)
@@ -58,6 +58,27 @@ class ContextStabilizerStructureDedupTest {
         assertFalse(later.structureTriggersEnabled());
         assertEquals(0, count(tick, StabilizedTrigger.STRUCTURE_DISCOVERY));
         assertEquals(0, count(later, StabilizedTrigger.STRUCTURE_DISCOVERY));
+    }
+
+    @Test
+    @DisplayName("Structure triggers resume after missing data becomes available")
+    void structureTriggersResumeWhenDataArrives() {
+        StabilizerHarness harness = new StabilizerHarness(1L);
+        StructureSighting village = new StructureSighting("minecraft:village", 3, 7);
+        ContextSnapshot missing = Snapshots.builder()
+                .structureDataAvailable(false)
+                .structures(village)
+                .build();
+        ContextSnapshot recovered = Snapshots.builder().structures(village).build();
+
+        harness.observe(Snapshots.plains());
+        harness.observe(missing);
+        StabilizerTick resumed = harness.observe(recovered);
+        StabilizerTick again = harness.observe(recovered);
+
+        assertTrue(resumed.structureTriggersEnabled());
+        assertEquals(1, count(resumed, StabilizedTrigger.STRUCTURE_DISCOVERY));
+        assertEquals(0, count(again, StabilizedTrigger.STRUCTURE_DISCOVERY));
     }
 
     private static int count(StabilizerTick tick, StabilizedTrigger trigger) {

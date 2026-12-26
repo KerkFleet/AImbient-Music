@@ -78,6 +78,8 @@ public final class ContextStabilizer {
     private boolean nearBoss;
     private boolean structureTriggersEnabled = true;
     private boolean structureDataMissingLogged;
+    private boolean structureDataRecoveredLogged;
+    private boolean structureDataWasMissing;
 
     /**
      * Creates a stabilizer with injected clock and random source.
@@ -175,6 +177,8 @@ public final class ContextStabilizer {
         nearBoss = false;
         structureTriggersEnabled = snapshot.structureDataAvailable();
         structureDataMissingLogged = false;
+        structureDataRecoveredLogged = false;
+        structureDataWasMissing = !snapshot.structureDataAvailable();
         structureKeys.clear();
         biomeLastSettledElapsed.clear();
         sessionClock.reset();
@@ -345,12 +349,15 @@ public final class ContextStabilizer {
     private void updateStructures(ContextSnapshot snapshot, List<StabilizedTrigger> triggers) {
         if (!snapshot.structureDataAvailable()) {
             structureTriggersEnabled = false;
+            structureDataWasMissing = true;
             logMissingStructureData();
             return;
         }
-        if (!structureTriggersEnabled) {
-            return;
+        if (structureDataWasMissing) {
+            structureDataWasMissing = false;
+            logRecoveredStructureData();
         }
+        structureTriggersEnabled = true;
         for (StructureSighting sighting : snapshot.structures()) {
             String key = sighting.locationKey();
             if (structureKeys.containsKey(key)) {
@@ -436,7 +443,15 @@ public final class ContextStabilizer {
             return;
         }
         structureDataMissingLogged = true;
-        LOGGER.debug("Structure data is unavailable; structure triggers are disabled for this session");
+        LOGGER.debug("Structure data is unavailable; structure triggers paused until data arrives");
+    }
+
+    private void logRecoveredStructureData() {
+        if (structureDataRecoveredLogged) {
+            return;
+        }
+        structureDataRecoveredLogged = true;
+        LOGGER.debug("Structure data recovered; structure triggers resumed");
     }
 
     private StabilizerTick result(List<StabilizedTrigger> triggers) {
