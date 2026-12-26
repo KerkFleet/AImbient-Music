@@ -141,6 +141,40 @@ class ClientContextAdapterTest {
     }
 
     @Test
+    @DisplayName("Dry biome precipitation reports clear weather during rain or thunder")
+    void dryBiomePrecipitationReportsClearDuringStorms() {
+        FakeClientContextSource rainSource = new FakeClientContextSource();
+        rainSource.setObservation(stormObservation(true, false, 0.8f, "none"));
+        ClientContextAdapter rainAdapter = new ClientContextAdapter(
+                rainSource, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        FakeClientContextSource thunderSource = new FakeClientContextSource();
+        thunderSource.setObservation(stormObservation(true, true, 0.8f, "none"));
+        ClientContextAdapter thunderAdapter = new ClientContextAdapter(
+                thunderSource, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertEquals("clear", rainAdapter.capture().orElseThrow().weather());
+        assertEquals("clear", thunderAdapter.capture().orElseThrow().weather());
+    }
+
+    @Test
+    @DisplayName("Cold snow biome keeps snow in rain and thunderstorm in thunder")
+    void coldSnowBiomeKeepsSnowAndThunderstorm() {
+        FakeClientContextSource rainSource = new FakeClientContextSource();
+        rainSource.setObservation(stormObservation(true, false, 0.0f, "snow"));
+        ClientContextAdapter rainAdapter = new ClientContextAdapter(
+                rainSource, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        FakeClientContextSource thunderSource = new FakeClientContextSource();
+        thunderSource.setObservation(stormObservation(true, true, 0.0f, "snow"));
+        ClientContextAdapter thunderAdapter = new ClientContextAdapter(
+                thunderSource, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertEquals("snow", rainAdapter.capture().orElseThrow().weather());
+        assertEquals("thunderstorm", thunderAdapter.capture().orElseThrow().weather());
+    }
+
+    @Test
     @DisplayName("Snapshot activity equals the ordered helper output")
     void snapshotActivityEqualsOrderedHelperOutput() {
         IGameState state = idleSurfaceState();
@@ -323,5 +357,45 @@ class ClientContextAdapterTest {
                 structureDataAvailable,
                 paused,
                 !paused);
+    }
+
+    private static RawClientObservation stormObservation(
+            boolean raining,
+            boolean thundering,
+            float biomeTemperature,
+            String biomePrecipitation) {
+        return new RawClientObservation(
+                true,
+                "minecraft:overworld",
+                "minecraft:desert",
+                Set.of("minecraft:is_overworld"),
+                64,
+                15,
+                true,
+                false,
+                6000L,
+                raining,
+                thundering,
+                biomeTemperature,
+                "idle",
+                false,
+                false,
+                20.0f,
+                -1L,
+                -1L,
+                0,
+                Double.POSITIVE_INFINITY,
+                false,
+                false,
+                List.of(),
+                false,
+                false,
+                true,
+                "SURFACE",
+                "",
+                biomePrecipitation,
+                false,
+                false,
+                false);
     }
 }

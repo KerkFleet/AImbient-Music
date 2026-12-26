@@ -31,12 +31,25 @@ public final class SnapshotLabels {
     /**
      * Maps weather flags onto snapshot weather labels.
      *
-     * @param thundering       true when thundering
-     * @param raining          true when raining
-     * @param biomeTemperature biome base temperature
+     * <p>Precipitation {@code none} is always {@code clear}, including during
+     * a global rain or thunder storm. Other precipitation keeps the previous
+     * mapping: thunder first, then snow below {@code 0.15} temperature, else
+     * rain.
+     *
+     * @param thundering         true when thundering
+     * @param raining            true when raining
+     * @param biomeTemperature   biome base temperature
+     * @param biomePrecipitation {@code none}, {@code rain}, {@code snow}, or empty
      * @return thunderstorm, snow, rain, or clear
      */
-    public static String weather(boolean thundering, boolean raining, float biomeTemperature) {
+    public static String weather(
+            boolean thundering,
+            boolean raining,
+            float biomeTemperature,
+            String biomePrecipitation) {
+        if ("none".equals(biomePrecipitation)) {
+            return "clear";
+        }
         if (thundering) {
             return "thunderstorm";
         }
