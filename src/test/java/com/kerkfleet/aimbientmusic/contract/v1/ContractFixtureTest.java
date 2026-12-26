@@ -34,6 +34,23 @@ class ContractFixtureTest {
             "error.schema.json");
 
     @Test
+    @DisplayName("contracts/v1 contains the shared biome category table")
+    void biomeCategoriesTableExistsAndParses() throws Exception {
+        Path path = CONTRACTS.resolve("biome-categories.json");
+        assertTrue(Files.isRegularFile(path), "missing biome-categories.json");
+        Map<String, Object> table = ContractJson.asObject(
+                ContractJson.parse(Files.readString(path, StandardCharsets.UTF_8)));
+        Map<String, Object> exactIds = ContractJson.asObject(table.get("exact_ids"));
+        assertEquals("FOREST", exactIds.get("taiga"));
+        assertEquals("FROZEN", exactIds.get("grove"));
+        assertEquals("FOREST", exactIds.get("cherry_grove"));
+        assertEquals("WATER", exactIds.get("beach"));
+        assertEquals("MOUNTAIN", exactIds.get("stony_shore"));
+        assertFalse(ContractJson.asArray(table.get("token_fallbacks")).isEmpty());
+        assertFalse(ContractJson.asArray(table.get("tag_fallbacks")).isEmpty());
+    }
+
+    @Test
     @DisplayName("contracts/v1 contains the six schemas")
     void sixSchemasExistAndParse() throws Exception {
         for (String name : SCHEMAS) {

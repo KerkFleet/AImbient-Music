@@ -149,6 +149,11 @@ tasks.named('processResources', ProcessResources).configure {
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
         expand replaceProperties + [project: project]
     }
+
+    from('contracts/v1') {
+        include 'biome-categories.json'
+        into 'contracts/v1'
+    }
 }
 
 tasks.named('jar', Jar).configure {

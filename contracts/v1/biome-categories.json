@@ -1,0 +1,253 @@
+{
+  "schema_version": 1,
+  "exact_ids": {
+    "badlands": "DESERT",
+    "bamboo_jungle": "JUNGLE",
+    "basalt_deltas": "NETHER",
+    "beach": "WATER",
+    "birch_forest": "FOREST",
+    "cherry_grove": "FOREST",
+    "cold_ocean": "WATER",
+    "crimson_forest": "NETHER",
+    "dark_forest": "FOREST",
+    "deep_cold_ocean": "WATER",
+    "deep_dark": "UNDERGROUND",
+    "deep_frozen_ocean": "WATER",
+    "deep_lukewarm_ocean": "WATER",
+    "deep_ocean": "WATER",
+    "desert": "DESERT",
+    "dripstone_caves": "UNDERGROUND",
+    "end_barrens": "END",
+    "end_highlands": "END",
+    "end_midlands": "END",
+    "eroded_badlands": "DESERT",
+    "flower_forest": "FOREST",
+    "forest": "FOREST",
+    "frozen_ocean": "FROZEN",
+    "frozen_peaks": "MOUNTAIN",
+    "frozen_river": "FROZEN",
+    "grove": "FROZEN",
+    "ice_spikes": "FROZEN",
+    "jagged_peaks": "MOUNTAIN",
+    "jungle": "JUNGLE",
+    "lukewarm_ocean": "WATER",
+    "lush_caves": "UNDERGROUND",
+    "mangrove_swamp": "SWAMP",
+    "meadow": "PLAINS",
+    "mountains": "MOUNTAIN",
+    "mushroom_fields": "PLAINS",
+    "nether_wastes": "NETHER",
+    "ocean": "WATER",
+    "old_growth_birch_forest": "FOREST",
+    "old_growth_pine_taiga": "FOREST",
+    "old_growth_spruce_taiga": "FOREST",
+    "plains": "PLAINS",
+    "river": "WATER",
+    "savanna": "SAVANNA",
+    "savanna_plateau": "SAVANNA",
+    "small_end_islands": "END",
+    "snowy_beach": "FROZEN",
+    "snowy_plains": "FROZEN",
+    "snowy_slopes": "MOUNTAIN",
+    "snowy_taiga": "FROZEN",
+    "soul_sand_valley": "NETHER",
+    "sparse_jungle": "JUNGLE",
+    "stony_peaks": "MOUNTAIN",
+    "stony_shore": "MOUNTAIN",
+    "sunflower_plains": "PLAINS",
+    "swamp": "SWAMP",
+    "taiga": "FOREST",
+    "the_end": "END",
+    "the_void": "END",
+    "warm_ocean": "WATER",
+    "warped_forest": "NETHER",
+    "windswept_forest": "FOREST",
+    "windswept_gravelly_hills": "MOUNTAIN",
+    "windswept_hills": "MOUNTAIN",
+    "windswept_savanna": "SAVANNA",
+    "wooded_badlands": "DESERT"
+  },
+  "token_fallbacks": [
+    {
+      "id": "nether",
+      "match": "token",
+      "tokens": ["basalt", "crimson", "nether", "soul_sand", "warped"],
+      "category": "NETHER"
+    },
+    {
+      "id": "end",
+      "match": "token",
+      "tokens": ["end", "end_barrens", "end_highlands", "end_midlands", "small_end_islands", "the_end"],
+      "category": "END"
+    },
+    {
+      "id": "underground",
+      "match": "token",
+      "tokens": ["cave", "deep_dark", "dripstone", "underground"],
+      "category": "UNDERGROUND"
+    },
+    {
+      "id": "jungle",
+      "match": "token",
+      "tokens": ["bamboo", "jungle"],
+      "category": "JUNGLE"
+    },
+    {
+      "id": "swamp",
+      "match": "token",
+      "tokens": ["mangrove", "swamp"],
+      "category": "SWAMP"
+    },
+    {
+      "id": "savanna",
+      "match": "token",
+      "tokens": ["savanna"],
+      "category": "SAVANNA"
+    },
+    {
+      "id": "desert",
+      "match": "token",
+      "tokens": ["badlands", "desert"],
+      "category": "DESERT"
+    },
+    {
+      "id": "taiga",
+      "match": "token",
+      "tokens": ["taiga"],
+      "category": "FOREST"
+    },
+    {
+      "id": "grove_exact",
+      "match": "exact",
+      "tokens": ["grove"],
+      "category": "FROZEN"
+    },
+    {
+      "id": "grove",
+      "match": "contains",
+      "tokens": ["grove"],
+      "category": "FOREST"
+    },
+    {
+      "id": "beach",
+      "match": "token",
+      "tokens": ["beach"],
+      "category": "WATER"
+    },
+    {
+      "id": "stony",
+      "match": "token",
+      "tokens": ["stony", "stony_shore"],
+      "category": "MOUNTAIN"
+    },
+    {
+      "id": "mountain",
+      "match": "token",
+      "tokens": ["hill", "mountain", "peak", "slope", "windswept"],
+      "category": "MOUNTAIN"
+    },
+    {
+      "id": "water",
+      "match": "token",
+      "tokens": ["aquatic", "ocean", "river"],
+      "category": "WATER"
+    },
+    {
+      "id": "forest",
+      "match": "token",
+      "tokens": ["birch", "dark_oak", "forest", "wooded"],
+      "category": "FOREST"
+    },
+    {
+      "id": "plains",
+      "match": "token",
+      "tokens": ["meadow", "plains", "sunflower"],
+      "category": "PLAINS"
+    },
+    {
+      "id": "frozen",
+      "match": "token",
+      "tokens": ["frozen", "ice", "snow"],
+      "category": "FROZEN"
+    }
+  ],
+  "tag_fallbacks": [
+    {
+      "id": "is_cave",
+      "tags": ["is_cave", "is_underground"],
+      "category": "UNDERGROUND"
+    },
+    {
+      "id": "is_jungle",
+      "tags": ["is_jungle", "jungle"],
+      "category": "JUNGLE"
+    },
+    {
+      "id": "is_savanna",
+      "tags": ["is_savanna", "savanna"],
+      "category": "SAVANNA"
+    },
+    {
+      "id": "is_swamp",
+      "tags": ["is_swamp", "swamp"],
+      "category": "SWAMP"
+    },
+    {
+      "id": "is_taiga",
+      "tags": ["forest", "is_birch", "is_coniferous", "is_forest", "is_taiga", "taiga"],
+      "category": "FOREST"
+    },
+    {
+      "id": "is_mountain",
+      "tags": [
+        "is_hill",
+        "is_mountain",
+        "is_mountain_peak",
+        "is_mountain_slope",
+        "is_peak",
+        "is_windswept",
+        "mountain"
+      ],
+      "category": "MOUNTAIN"
+    },
+    {
+      "id": "is_beach",
+      "tags": [
+        "beach",
+        "is_beach",
+        "is_deep_ocean",
+        "is_ocean",
+        "is_river",
+        "is_water",
+        "ocean",
+        "river"
+      ],
+      "category": "WATER"
+    },
+    {
+      "id": "is_desert",
+      "tags": ["desert", "is_badlands", "is_desert", "is_sandy"],
+      "category": "DESERT"
+    },
+    {
+      "id": "is_plains",
+      "tags": ["is_floral", "is_meadow", "is_plains"],
+      "category": "PLAINS"
+    },
+    {
+      "id": "is_frozen",
+      "tags": ["is_cold", "is_cold_overworld", "is_frozen", "is_snowy", "snowy"],
+      "category": "FROZEN"
+    },
+    {
+      "id": "is_nether",
+      "tags": ["is_nether", "nether"],
+      "category": "NETHER"
+    },
+    {
+      "id": "is_end",
+      "tags": ["end", "is_end"],
+      "category": "END"
+    }
+  ]
+}

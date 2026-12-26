@@ -17,7 +17,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.kerkfleet.aimbientmusic.contract.v1.BiomeCategoryTable;
 import com.kerkfleet.aimbientmusic.domain.AsciiText;
+import com.kerkfleet.aimbientmusic.domain.models.BiomeCategory;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
@@ -376,6 +378,25 @@ class ContextPromptBuilderTest {
         String phrase = PromptVocabulary.exactBiome(biomeId);
         assertFalse(phrase.isEmpty(), biomeId);
         assertTrue(prompt.contains(phrase), biomeId + " -> " + prompt);
+    }
+
+    @Test
+    @DisplayName("Reconciled biome ids use the shared category table")
+    void reconciledBiomeIdsUseSharedCategoryTable() {
+        BiomeCategoryTable.reset();
+        assertEquals(BiomeCategory.FOREST, PromptVocabulary.categoryOf("minecraft:taiga", Set.of()));
+        assertEquals(BiomeCategory.FROZEN, PromptVocabulary.categoryOf("minecraft:grove", Set.of()));
+        assertEquals(
+                BiomeCategory.FOREST, PromptVocabulary.categoryOf("minecraft:cherry_grove", Set.of()));
+        assertEquals(BiomeCategory.WATER, PromptVocabulary.categoryOf("minecraft:beach", Set.of()));
+        assertEquals(
+                BiomeCategory.MOUNTAIN, PromptVocabulary.categoryOf("minecraft:stony_shore", Set.of()));
+        assertEquals(
+                "water",
+                PromptVocabulary.categoryPhrase("examplemod:pebble_beach", Set.of()));
+        assertEquals(
+                "mountain",
+                PromptVocabulary.categoryPhrase("examplemod:stony_ridge", Set.of()));
     }
 
     @Test
