@@ -12,7 +12,7 @@ import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
  * @author KerkFleet
  * @since 1.0.0
  */
-final class PlaybackLifecycleLog {
+public final class PlaybackLifecycleLog {
 
     static final String SOURCE_SAVED = "saved";
     static final String SOURCE_GENERATED = "generated";

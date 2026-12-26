@@ -55,6 +55,7 @@ class PlaybackLifecycleLogTest {
             String captured = logs.joined();
             assertTrue(captured.contains("INFO:Playback fade-out reason=ambient_shift duration_ms="
                     + DirectorSettings.DEFAULT_FADE_OUT_MILLIS), captured);
+            assertEquals(1, count(logs, "Playback fade-out"), captured);
             assertTrue(captured.contains("INFO:Playback stop track=" + trackId), captured);
         }
     }
@@ -68,6 +69,7 @@ class PlaybackLifecycleLogTest {
             harness.completeEntryDelay();
             String captured = logs.joined();
             assertTrue(captured.contains("INFO:Playback crossfade track="), captured);
+            assertEquals(1, count(logs, "Playback crossfade"), captured);
             assertTrue(captured.contains("lane=COMBAT source=saved"), captured);
         }
     }
@@ -93,6 +95,7 @@ class PlaybackLifecycleLogTest {
                     captured);
             assertTrue(captured.contains("INFO:Playback loop wrap track=" + trackId + " completed=2"),
                     captured);
+            assertEquals(2, count(logs, "Playback loop wrap"), captured);
             assertTrue(captured.contains("INFO:Playback loop-cap rotation lane=COMBAT"), captured);
             assertTrue(captured.contains("INFO:Combat cooldown kind=loop_rotation"), captured);
             assertTrue(captured.contains("INFO:Playback fade-out reason=loop_rotation duration_ms="
@@ -180,6 +183,10 @@ class PlaybackLifecycleLogTest {
                     "INFO:Playback start track=fresh-ambient lane=AMBIENT source=generated"), captured);
             assertFalse(captured.contains("timeout fallback"), captured);
         }
+    }
+
+    private static long count(LogCapture logs, String needle) {
+        return logs.messages().stream().filter(line -> line.contains(needle)).count();
     }
 
     private static DirectorHarness playingAmbient() {

@@ -9,11 +9,6 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-
-import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
-
 /**
  * One A/B OpenAL streaming slot: a source, a small buffer pool, and a decoder.
  *
@@ -21,8 +16,6 @@ import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
  * @since 1.0.0
  */
 final class PlaybackSlot {
-
-    private static final Logger LOGGER = LogManager.getLogger(PlaybackSlot.class);
 
     private final OpenAlBinding al;
     private final int buffersPerSlot;
@@ -373,10 +366,6 @@ final class PlaybackSlot {
         if (looping && wrapLoop()) {
             wrapGuard = 0;
             completedLoops++;
-            LOGGER.info(
-                    "Playback loop wrap track={} completed={}",
-                    LogSanitizer.sanitize(trackId),
-                    completedLoops);
             return true;
         }
         return false;
