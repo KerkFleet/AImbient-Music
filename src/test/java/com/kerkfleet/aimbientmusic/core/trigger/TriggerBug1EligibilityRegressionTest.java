@@ -21,7 +21,7 @@ class TriggerBug1EligibilityRegressionTest {
 
         harness.observe(Snapshots.plains());
         harness.observe(cave);
-        harness.holdUntil(cave, 8_000L, current -> current.stabilizer.settled().underground());
+        harness.holdUntil(cave, 12_000L, current -> current.stabilizer.settled().underground());
 
         assertTrue(harness.stabilizer.settled().underground());
         assertTrue(harness.lastTick.triggers().contains(StabilizedTrigger.UNDERGROUND_CHANGE));

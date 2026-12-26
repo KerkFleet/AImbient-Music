@@ -22,7 +22,7 @@ import org.apache.logging.log4j.Logger;
  * never a mix of old and new fields.
  *
  * Environment changes, including surface and underwater, reuse the underground
- * candidate: one jittered 4-7 s pause-aware dwell. Returning to the settled
+ * candidate: one fixed 10 s pause-aware dwell. Returning to the settled
  * environment before that dwell ends cancels the candidate and emits nothing.
  *
  * @author KerkFleet
@@ -34,8 +34,9 @@ public final class ContextStabilizer {
     static final long BIOME_DWELL_MAX_MILLIS = 18_000L;
     static final long BIOME_RECENT_DWELL_MIN_MILLIS = 16_000L;
     static final long BIOME_RECENT_DWELL_MAX_MILLIS = 28_000L;
-    static final long UNDERGROUND_DWELL_MIN_MILLIS = 4_000L;
-    static final long UNDERGROUND_DWELL_MAX_MILLIS = 7_000L;
+    static final long UNDERGROUND_DWELL_MILLIS = 10_000L;
+    static final long UNDERGROUND_DWELL_MIN_MILLIS = UNDERGROUND_DWELL_MILLIS;
+    static final long UNDERGROUND_DWELL_MAX_MILLIS = UNDERGROUND_DWELL_MILLIS;
     static final long ACTIVITY_DWELL_MIN_MILLIS = 4_000L;
     static final long ACTIVITY_DWELL_MAX_MILLIS = 7_000L;
     static final long RECENT_BIOME_WINDOW_MILLIS = 180_000L;
@@ -243,7 +244,7 @@ public final class ContextStabilizer {
         if (undergroundCandidate == null || !observed.equals(undergroundCandidate.value)) {
             undergroundCandidate = new DwellCandidate(
                     observed,
-                    drawInclusive(UNDERGROUND_DWELL_MIN_MILLIS, UNDERGROUND_DWELL_MAX_MILLIS),
+                    UNDERGROUND_DWELL_MILLIS,
                     clock);
         }
         undergroundCandidate.timer.tick(paused);

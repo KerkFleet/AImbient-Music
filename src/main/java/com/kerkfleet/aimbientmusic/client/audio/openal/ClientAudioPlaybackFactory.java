@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.client.audio.openal;
 
+import com.kerkfleet.aimbientmusic.configuration.FadeOutDuration;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
@@ -59,6 +60,8 @@ public final class ClientAudioPlaybackFactory {
             float configuredMaster = volumeMaster == null
                     ? defaults.volumeMaster()
                     : volumeMaster.floatValue();
+            Double fadeOutSeconds = configManager.getConfig(
+                    MusicConfigDefaults.Audio.PLAYBACK_FADE_OUT_DURATION);
             return new StreamingSettings(
                     new CrossfadeCurve(CrossfadeCurve.parse(curveName)),
                     duck,
@@ -66,7 +69,8 @@ public final class ClientAudioPlaybackFactory {
                     defaults.buffersPerSlot(),
                     defaults.bufferMillis(),
                     defaults.sliderRefreshMillis(),
-                    configuredMaster);
+                    configuredMaster,
+                    FadeOutDuration.toMillis(fadeOutSeconds));
         } catch (RuntimeException ex) {
             return defaults;
         }

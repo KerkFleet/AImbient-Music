@@ -55,7 +55,7 @@ class MusicDirectorAmbientFadeOnShiftTest {
 
         assertStarkFade(harness, 0, plays, requests);
         assertEquals("the_nether", harness.director.settled().dimension());
-        assertTrue(harness.director.cooldownDurationMillis() > MusicDirector.CROSSFADE_MILLIS);
+        assertTrue(harness.director.cooldownDurationMillis() > fadeOutMillis(harness));
         assertQuietThroughFade(harness, nether, plays, requests);
 
         TrackRequest next = startAfterCooldown(harness, nether);
@@ -232,14 +232,14 @@ class MusicDirectorAmbientFadeOnShiftTest {
 
         long gap = harness.director.cooldownDurationMillis();
         assertEquals(expectedSilenceGap(SHORT_GAP_SEED, MusicFrequency.CONTINUOUS), gap);
-        assertTrue(gap > 0L && gap < MusicDirector.CROSSFADE_MILLIS, "gap " + gap);
+        assertTrue(gap > 0L && gap < fadeOutMillis(harness), "gap " + gap);
         assertEquals(requests, harness.library.requests.size());
         assertEquals(plays, harness.audio.plays.size());
         assertEquals(1, harness.audio.fades.size());
-        assertEquals(MusicDirector.CROSSFADE_MILLIS, harness.audio.fades.get(0).fadeMillis());
+        assertEquals(fadeOutMillis(harness), harness.audio.fades.get(0).fadeMillis());
         assertEquals(FadeReason.TRACK_END, harness.audio.fades.get(0).reason());
 
-        harness.hold(nether, MusicDirector.CROSSFADE_MILLIS - 1_000L);
+        harness.hold(nether, fadeOutMillis(harness) - 1_000L);
         assertEquals(requests, harness.library.requests.size());
         assertEquals(plays, harness.audio.plays.size());
         assertEquals(gap, harness.director.cooldownDurationMillis());
@@ -307,6 +307,153 @@ class MusicDirectorAmbientFadeOnShiftTest {
     }
 
     @Test
+    @DisplayName("Configured fade-out duration controls dimension and underground fades")
+    void configuredFadeOutDurationControlsStarkAndUndergroundFades() {
+        DirectorHarness dimension = new DirectorHarness(
+                DIMENSION_SEED, libraryOnly(MusicFrequency.BALANCED).withFadeOutMillis(4_000L));
+        dimension.finishWarmup();
+        dimension.completeEntryDelay();
+        dimension.observe(nether());
+        assertEquals(4_000L, dimension.audio.fades.get(0).fadeMillis());
+
+        DirectorHarness underground = playingSurface(CAVE_SEED);
+        underground.director.updateSettings(libraryOnly(MusicFrequency.BALANCED).withFadeOutMillis(8_000L));
+        holdPlayFloor(underground);
+        underground.observe(nether());
+        startAfterCooldown(underground, nether());
+        underground.completeEntryDelay();
+        holdPlayFloor(underground);
+        ContextSnapshot cave = environment(ContextFingerprint.ENVIRONMENT_CAVE);
+        ContextSnapshot netherCave = Snapshots.builder()
+                .dimension("the_nether")
+                .biomeId("minecraft:nether_wastes")
+                .environment(ContextFingerprint.ENVIRONMENT_CAVE)
+                .build();
+        underground.observe(netherCave);
+        underground.hold(netherCave, ContextStabilizer.UNDERGROUND_DWELL_MILLIS);
+        assertEquals(8_000L, underground.audio.fades.get(underground.audio.fades.size() - 1).fadeMillis());
+        assertEquals(cave.environment(), underground.director.settled().environment());
+    }
+
+    @Test
+    @DisplayName("UNDERGROUND_CHANGE does not preempt before 10 s dwell or 50 s elapsed play")
+    void undergroundChangeDoesNotPreemptBeforeDwellOrPlayFloor() {
+        DirectorHarness harness = playingSurface(CAVE_SEED);
+        ContextSnapshot cave = environment(ContextFingerprint.ENVIRONMENT_CAVE);
+        String trackId = harness.audio.currentTrackId;
+        int plays = harness.audio.plays.size();
+
+        harness.observe(cave);
+        harness.hold(cave, 9_000L);
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(trackId, harness.audio.currentTrackId);
+        assertTrue(harness.audio.fades.isEmpty());
+        assertEquals(ContextFingerprint.ENVIRONMENT_SURFACE, harness.director.settled().environment());
+
+        harness.hold(cave, 1_000L);
+        assertEquals(ContextFingerprint.ENVIRONMENT_CAVE, harness.director.settled().environment());
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(trackId, harness.audio.currentTrackId);
+        assertEquals(plays, harness.audio.plays.size());
+        assertTrue(harness.audio.fades.isEmpty());
+
+        harness.hold(cave, MusicDirector.AMBIENT_MIN_PLAY_MILLIS - 10_000L - 1_000L);
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertTrue(harness.audio.fades.isEmpty());
+
+        harness.hold(cave, 1_000L);
+        assertStarkFade(harness, 0, plays, harness.library.requests.size());
+    }
+
+    @Test
+    @DisplayName("Entering a cave at 30 s and staying defers the fade until 50 s")
+    void caveAtThirtySecondsDefersFadeUntilFiftySeconds() {
+        DirectorHarness harness = playingSurface(CAVE_SEED);
+        ContextSnapshot cave = environment(ContextFingerprint.ENVIRONMENT_CAVE);
+        String trackId = harness.audio.currentTrackId;
+        int plays = harness.audio.plays.size();
+        int requests = harness.library.requests.size();
+
+        harness.hold(Snapshots.plains(), 30_000L);
+        harness.observe(cave);
+        harness.hold(cave, ContextStabilizer.UNDERGROUND_DWELL_MILLIS);
+        assertEquals(ContextFingerprint.ENVIRONMENT_CAVE, harness.director.settled().environment());
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(trackId, harness.audio.currentTrackId);
+        assertTrue(harness.audio.fades.isEmpty());
+
+        harness.hold(cave, 9_000L);
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertTrue(harness.audio.fades.isEmpty());
+
+        harness.hold(cave, 1_000L);
+        assertStarkFade(harness, 0, plays, requests);
+        assertEquals(0, harness.generation.requests.size());
+    }
+
+    @Test
+    @DisplayName("Returning to surface before 50 s cancels the deferred underground fade")
+    void returningToSurfaceBeforeFiftySecondsCancelsDeferredFade() {
+        DirectorHarness harness = playingSurface(SURFACE_SEED);
+        ContextSnapshot cave = environment(ContextFingerprint.ENVIRONMENT_CAVE);
+        String trackId = harness.audio.currentTrackId;
+        int plays = harness.audio.plays.size();
+
+        harness.hold(Snapshots.plains(), 30_000L);
+        harness.observe(cave);
+        harness.hold(cave, ContextStabilizer.UNDERGROUND_DWELL_MILLIS);
+        assertEquals(ContextFingerprint.ENVIRONMENT_CAVE, harness.director.settled().environment());
+        assertTrue(harness.audio.fades.isEmpty());
+
+        harness.observe(Snapshots.plains());
+        harness.hold(Snapshots.plains(), 5_000L);
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(trackId, harness.audio.currentTrackId);
+        assertEquals(plays, harness.audio.plays.size());
+        assertTrue(harness.audio.fades.isEmpty());
+
+        harness.hold(Snapshots.plains(), 20_000L);
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(trackId, harness.audio.currentTrackId);
+        assertTrue(harness.audio.fades.isEmpty());
+        assertEquals(ContextFingerprint.ENVIRONMENT_SURFACE, harness.director.settled().environment());
+    }
+
+    @Test
+    @DisplayName("Pause freezes the ambient play floor and underground dwell")
+    void pauseFreezesPlayFloorAndUndergroundDwell() {
+        DirectorHarness harness = playingSurface(CAVE_SEED);
+        ContextSnapshot cave = environment(ContextFingerprint.ENVIRONMENT_CAVE);
+        ContextSnapshot pausedCave = Snapshots.builder()
+                .environment(ContextFingerprint.ENVIRONMENT_CAVE)
+                .paused(true)
+                .build();
+        String trackId = harness.audio.currentTrackId;
+
+        harness.hold(Snapshots.plains(), 30_000L);
+        harness.observe(cave);
+        harness.hold(cave, 4_000L);
+        harness.hold(pausedCave, 20_000L);
+        assertEquals(ContextFingerprint.ENVIRONMENT_SURFACE, harness.director.settled().environment());
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertTrue(harness.audio.fades.isEmpty());
+
+        harness.hold(cave, 6_000L);
+        assertEquals(ContextFingerprint.ENVIRONMENT_CAVE, harness.director.settled().environment());
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(trackId, harness.audio.currentTrackId);
+        assertTrue(harness.audio.fades.isEmpty());
+
+        harness.hold(pausedCave, 15_000L);
+        assertTrue(harness.audio.fades.isEmpty());
+
+        harness.hold(cave, 10_000L);
+        assertEquals(MusicDirectorState.COOLDOWN, harness.director.state());
+        assertEquals(1, harness.audio.fades.size());
+        assertEquals(DirectorSettings.DEFAULT_FADE_OUT_MILLIS, harness.audio.fades.get(0).fadeMillis());
+    }
+
+    @Test
     @DisplayName("A stark shift during entry delay cancels the pending start and fades out")
     void starkShiftDuringEntryDelayCancelsPendingStart() {
         DirectorHarness harness = new DirectorHarness(ENTRY_DELAY_SEED, libraryOnly(MusicFrequency.BALANCED));
@@ -320,30 +467,25 @@ class MusicDirectorAmbientFadeOnShiftTest {
         assertFalse(harness.director.waitingForEntryDelay());
         assertStarkFade(harness, 0, 0, requests);
         assertEquals(0, harness.audio.plays.size());
-        assertTrue(harness.director.cooldownDurationMillis() > MusicDirector.CROSSFADE_MILLIS);
+        assertTrue(harness.director.cooldownDurationMillis() > fadeOutMillis(harness));
     }
 
     private static void assertEnvironmentFade(
             DirectorHarness harness, ContextSnapshot next, String settledEnvironment) {
+        holdPlayFloor(harness);
         int plays = harness.audio.plays.size();
         int requests = harness.library.requests.size();
         int fades = harness.audio.fades.size();
         String before = harness.director.settled().environment();
 
         harness.observe(next);
-        harness.hold(next, 3_000L);
+        harness.hold(next, 9_000L);
         assertEquals(fades, harness.audio.fades.size());
         assertEquals(plays, harness.audio.plays.size());
         assertEquals(MusicDirectorState.PLAYING, harness.director.state());
         assertEquals(before, harness.director.settled().environment());
 
-        long elapsed = 3_000L;
-        while (harness.audio.fades.size() == fades && elapsed < 8_000L) {
-            harness.hold(next, 1_000L);
-            elapsed += 1_000L;
-        }
-
-        assertTrue(elapsed >= 4_000L && elapsed <= 7_000L, "dwell " + elapsed);
+        harness.hold(next, 1_000L);
         assertStarkFade(harness, fades, plays, requests);
         assertEquals(settledEnvironment, harness.director.settled().environment());
         assertQuietThroughFade(harness, next, plays, requests);
@@ -407,7 +549,7 @@ class MusicDirectorAmbientFadeOnShiftTest {
         long gap = harness.director.cooldownDurationMillis();
         assertEquals(expectedSilenceGap(seed, frequency), gap);
         assertEquals(1, harness.audio.fades.size());
-        assertEquals(MusicDirector.CROSSFADE_MILLIS, harness.audio.fades.get(0).fadeMillis());
+        assertEquals(fadeOutMillis(harness), harness.audio.fades.get(0).fadeMillis());
         assertEquals(FadeReason.TRACK_END, harness.audio.fades.get(0).reason());
         if (frequency == MusicFrequency.CONTINUOUS) {
             assertTrue(gap >= 0L && gap <= PacingPolicy.CONTINUOUS_MAX_MILLIS);
@@ -421,8 +563,8 @@ class MusicDirectorAmbientFadeOnShiftTest {
         assertFalse(harness.director.waitingForEntryDelay());
         assertEquals(fadesBefore + 1, harness.audio.fades.size());
         FakeAudioPlayback.FadeCall fade = harness.audio.fades.get(harness.audio.fades.size() - 1);
-        assertEquals(MusicDirector.CROSSFADE_MILLIS, fade.fadeMillis());
-        assertEquals(3_000L, fade.fadeMillis());
+        assertEquals(fadeOutMillis(harness), fade.fadeMillis());
+        assertEquals(DirectorSettings.DEFAULT_FADE_OUT_MILLIS, fade.fadeMillis());
         assertEquals(FadeReason.TRACK_END, fade.reason());
         assertEquals(plays, harness.audio.plays.size());
         assertEquals(requests, harness.library.requests.size());
@@ -431,7 +573,7 @@ class MusicDirectorAmbientFadeOnShiftTest {
 
     private static void assertQuietThroughFade(
             DirectorHarness harness, ContextSnapshot settled, int plays, int requests) {
-        harness.hold(settled, MusicDirector.CROSSFADE_MILLIS);
+        harness.hold(settled, fadeOutMillis(harness));
         assertEquals(MusicDirectorState.COOLDOWN, harness.director.state());
         assertEquals(plays, harness.audio.plays.size());
         assertEquals(requests, harness.library.requests.size());
@@ -449,15 +591,10 @@ class MusicDirectorAmbientFadeOnShiftTest {
 
     private static DirectorHarness playingInEnvironment(long seed, String startingEnvironment) {
         DirectorHarness harness = playingSurface(seed);
+        holdPlayFloor(harness);
         ContextSnapshot starting = environment(startingEnvironment);
-        int fades = harness.audio.fades.size();
         harness.observe(starting);
-        harness.hold(starting, 3_000L);
-        long elapsed = 3_000L;
-        while (harness.audio.fades.size() == fades && elapsed < 8_000L) {
-            harness.hold(starting, 1_000L);
-            elapsed += 1_000L;
-        }
+        harness.hold(starting, ContextStabilizer.UNDERGROUND_DWELL_MILLIS);
         assertEquals(MusicDirectorState.COOLDOWN, harness.director.state());
         startAfterCooldown(harness, starting);
         harness.completeEntryDelay();
@@ -483,9 +620,6 @@ class MusicDirectorAmbientFadeOnShiftTest {
     private static boolean expectIdleEnvironmentStart(long seed) {
         Random random = SeededRandom.of(seed);
         random.nextInt(100);
-        int dwellSpan = (int) (ContextStabilizer.UNDERGROUND_DWELL_MAX_MILLIS
-                - ContextStabilizer.UNDERGROUND_DWELL_MIN_MILLIS);
-        random.nextInt(dwellSpan + 1);
         return random.nextDouble() < DirectorSettings.DEFAULT_SOFT_TRIGGER_ROLL;
     }
 
@@ -497,6 +631,14 @@ class MusicDirectorAmbientFadeOnShiftTest {
         random.nextInt(fadeSpan + 1);
         random.nextInt(delaySpan + 1);
         return new PacingPolicy(random).drawSilenceGapMillis(frequency);
+    }
+
+    private static void holdPlayFloor(DirectorHarness harness) {
+        harness.hold(harness.current, MusicDirector.AMBIENT_MIN_PLAY_MILLIS);
+    }
+
+    private static long fadeOutMillis(DirectorHarness harness) {
+        return harness.director.settings().fadeOutMillis();
     }
 
     private static DirectorHarness playingSurface(long seed) {

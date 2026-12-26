@@ -856,8 +856,8 @@ public final class MusicConfigDefaults {
                 public static final ConfigPath<Double> PLAYBACK_FADE_OUT_DURATION = ConfigPath.of(
                                 "music_system.audio.playback.fade_out_duration",
                                 Double.class,
-                                1.5,
-                                "Fade out duration in seconds");
+                                6.0,
+                                "Fade out duration in seconds (1.0-15.0)");
 
                 public static final ConfigPath<String> PLAYBACK_CROSSFADE_CURVE = ConfigPath.of(
                                 "music_system.audio.playback.crossfade_curve",

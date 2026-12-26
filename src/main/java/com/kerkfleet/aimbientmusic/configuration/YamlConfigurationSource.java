@@ -478,6 +478,8 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 "track_length",
                 "generation_frequency",
                 "master",
+                "fade_in_duration",
+                "fade_out_duration",
                 "crossfade_curve",
                 "duck_level",
                 "duck_duration_ms",

@@ -32,8 +32,9 @@ import com.kerkfleet.aimbientmusic.generation.GenerationBudgetGate;
  * Four-state pacing director. It is the only caller of the library, audio, and
  * generation ports. Every tick evaluates settled context, including while a
  * track is playing, so combat and boss can preempt. A settled dimension or
- * environment change fades ambient playback out over {@link #CROSSFADE_MILLIS},
- * then uses the normal cooldown. Combat and boss playback are left alone.
+ * environment change fades ambient playback out over the configured fade-out
+ * duration, then uses the normal cooldown. Environment cuts also wait for a
+ * 50 s ambient play floor. Combat and boss playback are left alone.
  * While a generation remains in flight, loading waits for that request through
  * the existing HTTP or poll timeout.
  *
@@ -48,13 +49,17 @@ public final class MusicDirector implements PlaybackListener {
 
     static final long LOADING_TIMEOUT_MILLIS = 30_000L;
     static final long NO_MATCH_RETRY_MILLIS = 30_000L;
-    static final long CROSSFADE_MILLIS = 3_000L;
     static final long AMBIENT_FADE_MIN_MILLIS = 2_000L;
     static final long AMBIENT_FADE_MAX_MILLIS = 6_000L;
     static final long AMBIENT_DELAY_MIN_MILLIS = 0L;
     static final long AMBIENT_DELAY_MAX_MILLIS = 2_000L;
     static final long HARD_FADE_MIN_MILLIS = 500L;
     static final long HARD_FADE_MAX_MILLIS = 1_000L;
+    static final long COMBAT_INTERRUPT_FADE_MIN_MILLIS = 1_500L;
+    static final long COMBAT_INTERRUPT_FADE_MAX_MILLIS = 2_000L;
+    static final long BOSS_INTERRUPT_FADE_MIN_MILLIS = 1_000L;
+    static final long BOSS_INTERRUPT_FADE_MAX_MILLIS = 1_500L;
+    static final long AMBIENT_MIN_PLAY_MILLIS = 50_000L;
     static final long DEATH_FADE_MILLIS = 1_000L;
 
     private static final Logger LOGGER = LogManager.getLogger(MusicDirector.class);
@@ -74,6 +79,7 @@ public final class MusicDirector implements PlaybackListener {
     private final PauseAwareTimer idleTimer;
     private final PauseAwareTimer noMatchRetryTimer;
     private final PauseAwareTimer ambientFadeTimer;
+    private final PauseAwareTimer ambientPlayTimer;
     private final ConcurrentLinkedQueue<QueuedPlaybackEvent> playbackEvents = new ConcurrentLinkedQueue<>();
 
     private DirectorSettings settings;
@@ -95,6 +101,8 @@ public final class MusicDirector implements PlaybackListener {
     private boolean thunderstormActive;
     private boolean skippedAmbientThisTick;
     private boolean ambientFadeHold;
+    private boolean deferredUndergroundFade;
+    private String ambientPlayEnvironment;
     private long cooldownDurationMillis;
     private long entryDelayDurationMillis;
     private long settledIdleMillis;
@@ -138,6 +146,7 @@ public final class MusicDirector implements PlaybackListener {
         this.idleTimer = new PauseAwareTimer(clock);
         this.noMatchRetryTimer = new PauseAwareTimer(clock);
         this.ambientFadeTimer = new PauseAwareTimer(clock);
+        this.ambientPlayTimer = new PauseAwareTimer(clock);
         this.audio.setListener(this);
     }
 
@@ -193,6 +202,7 @@ public final class MusicDirector implements PlaybackListener {
         }
 
         evaluateTriggers(tick);
+        maybeCompleteDeferredUndergroundFade(snapshot);
         recoverActiveCombatPlayback(tick);
         maybeAmbientNudge();
         maybeAmbientIdleStart();
@@ -376,6 +386,8 @@ public final class MusicDirector implements PlaybackListener {
         warmupAmbientArmed = false;
         skippedAmbientThisTick = false;
         ambientFadeHold = false;
+        deferredUndergroundFade = false;
+        ambientPlayEnvironment = null;
         cooldownDurationMillis = 0L;
         entryDelayDurationMillis = 0L;
         settledIdleMillis = 0L;
@@ -392,6 +404,7 @@ public final class MusicDirector implements PlaybackListener {
         idleTimer.reset();
         noMatchRetryTimer.reset();
         ambientFadeTimer.reset();
+        ambientPlayTimer.reset();
         applyPendingSettings();
     }
 
@@ -415,9 +428,15 @@ public final class MusicDirector implements PlaybackListener {
         }
         if (ambientFadeHold) {
             ambientFadeTimer.tick(pausedNow);
-            if (ambientFadeTimer.hasReached(CROSSFADE_MILLIS)) {
+            if (ambientFadeTimer.hasReached(fadeOutMillis())) {
                 ambientFadeHold = false;
             }
+        }
+        if (state == MusicDirectorState.PLAYING
+                && currentPriority == PlaybackPriority.AMBIENT
+                && currentTrack != null
+                && pendingStart == null) {
+            ambientPlayTimer.tick(pausedNow);
         }
     }
 
@@ -567,7 +586,56 @@ public final class MusicDirector implements PlaybackListener {
             return;
         }
         if (isStarkShift(trigger) && !combatOrBossActive) {
+            if (trigger == StabilizedTrigger.UNDERGROUND_CHANGE && returnedToAmbientEnvironment()) {
+                deferredUndergroundFade = false;
+                LOGGER.debug("Underground change returned to the playing ambient environment");
+                return;
+            }
+            if (trigger == StabilizedTrigger.UNDERGROUND_CHANGE && shouldDeferUndergroundFade()) {
+                deferredUndergroundFade = true;
+                LOGGER.debug("Underground fade deferred until the ambient play floor");
+                return;
+            }
             LOGGER.debug("Stark-transition preemption fired: {}", trigger);
+            fadeOutToSilenceAndCooldown();
+            beginAmbientFadeHold();
+        }
+    }
+
+    private boolean shouldDeferUndergroundFade() {
+        return currentPriority == PlaybackPriority.AMBIENT
+                && (state == MusicDirectorState.PLAYING || pendingStart != null)
+                && !ambientPlayTimer.hasReached(AMBIENT_MIN_PLAY_MILLIS);
+    }
+
+    private boolean returnedToAmbientEnvironment() {
+        return currentPriority == PlaybackPriority.AMBIENT
+                && ambientPlayEnvironment != null
+                && settled != null
+                && ambientPlayEnvironment.equals(settled.environment());
+    }
+
+    private void maybeCompleteDeferredUndergroundFade(ContextSnapshot snapshot) {
+        if (!deferredUndergroundFade) {
+            return;
+        }
+        if (combatOrBossActive) {
+            deferredUndergroundFade = false;
+            return;
+        }
+        String original = ambientPlayEnvironment;
+        if (original != null
+                && (original.equals(snapshot.environment())
+                        || (settled != null && original.equals(settled.environment())))) {
+            deferredUndergroundFade = false;
+            LOGGER.debug("Deferred underground fade cancelled after returning to {}", original);
+            return;
+        }
+        if (ambientPlayTimer.hasReached(AMBIENT_MIN_PLAY_MILLIS)
+                && (state == MusicDirectorState.PLAYING || pendingStart != null)
+                && currentPriority == PlaybackPriority.AMBIENT) {
+            deferredUndergroundFade = false;
+            LOGGER.debug("Deferred underground fade reached the ambient play floor");
             fadeOutToSilenceAndCooldown();
             beginAmbientFadeHold();
         }
@@ -579,7 +647,8 @@ public final class MusicDirector implements PlaybackListener {
      */
     private void fadeOutToSilenceAndCooldown() {
         pendingStart = null;
-        audio.fadeOutAndStop(CROSSFADE_MILLIS, FadeReason.TRACK_END);
+        deferredUndergroundFade = false;
+        audio.fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END);
         currentTrack = null;
         enterCooldown(false);
     }
@@ -591,7 +660,7 @@ public final class MusicDirector implements PlaybackListener {
 
     /**
      * Keeps the drawn silence gap unchanged and blocks only the next ambient
-     * start until the 3 s fade that just began has elapsed.
+     * start until the fade that just began has elapsed.
      */
     private void beginAmbientFadeHold() {
         ambientFadeHold = true;
@@ -599,7 +668,11 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private boolean ambientFadeHoldActive() {
-        return ambientFadeHold && !ambientFadeTimer.hasReached(CROSSFADE_MILLIS);
+        return ambientFadeHold && !ambientFadeTimer.hasReached(fadeOutMillis());
+    }
+
+    private long fadeOutMillis() {
+        return settings.fadeOutMillis();
     }
 
     /**
@@ -677,7 +750,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void schedulePlay(LibraryTrack track, TrackRequest request, boolean hard, TransitionMode mode) {
-        PlaybackOptions options = drawPlaybackOptions(hard, request.loop(), mode);
+        PlaybackOptions options = drawPlaybackOptions(request.priority(), hard, request.loop(), mode);
         entryDelayDurationMillis = options.entryDelayMillis();
         entryDelayTimer.reset();
         pendingStart = new PendingStart(track, options);
@@ -703,12 +776,16 @@ public final class MusicDirector implements PlaybackListener {
         currentTrack = start.track;
         state = MusicDirectorState.PLAYING;
         failedAlternateAttempted = false;
+        if (currentPriority == PlaybackPriority.AMBIENT) {
+            ambientPlayTimer.reset();
+            ambientPlayEnvironment = settled == null ? null : settled.environment();
+        }
     }
 
-    private PlaybackOptions drawPlaybackOptions(boolean hard, boolean loop, TransitionMode mode) {
+    private PlaybackOptions drawPlaybackOptions(
+            PlaybackPriority priority, boolean hard, boolean loop, TransitionMode mode) {
         if (mode == TransitionMode.CROSSFADE) {
-            long fade = hard ? drawInclusive(HARD_FADE_MIN_MILLIS, HARD_FADE_MAX_MILLIS) : CROSSFADE_MILLIS;
-            return new PlaybackOptions(TransitionMode.CROSSFADE, fade, 0L, loop);
+            return new PlaybackOptions(TransitionMode.CROSSFADE, interruptFadeMillis(priority), 0L, loop);
         }
         if (hard) {
             return new PlaybackOptions(
@@ -1043,6 +1120,16 @@ public final class MusicDirector implements PlaybackListener {
         List<StructureSighting> ordered = new ArrayList<>(snapshot.structures());
         ordered.sort(StructureSighting.NEAREST_FIRST);
         return ordered.get(0);
+    }
+
+    private long interruptFadeMillis(PlaybackPriority priority) {
+        if (priority == PlaybackPriority.BOSS) {
+            return drawInclusive(BOSS_INTERRUPT_FADE_MIN_MILLIS, BOSS_INTERRUPT_FADE_MAX_MILLIS);
+        }
+        if (priority == PlaybackPriority.COMBAT) {
+            return drawInclusive(COMBAT_INTERRUPT_FADE_MIN_MILLIS, COMBAT_INTERRUPT_FADE_MAX_MILLIS);
+        }
+        return fadeOutMillis();
     }
 
     private long drawInclusive(long minMillis, long maxMillis) {

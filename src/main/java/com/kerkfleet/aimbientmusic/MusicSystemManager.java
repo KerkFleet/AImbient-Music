@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.configuration.FadeOutDuration;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.configuration.PlayerSettings;
@@ -443,6 +444,9 @@ public final class MusicSystemManager {
     static DirectorSettings directorSettings(IConfigurationManager configManager) {
         PlayerSettings player = PlayerSettings.load(configManager);
         DirectorSettings defaults = DirectorSettings.defaults();
+        Double fadeOutSeconds = configManager == null
+                ? null
+                : configManager.getConfig(MusicConfigDefaults.Audio.PLAYBACK_FADE_OUT_DURATION);
         return new DirectorSettings(
                 player.musicFrequency(),
                 player.trackLength(),
@@ -450,7 +454,8 @@ public final class MusicSystemManager {
                 defaults.softTriggerRoll(),
                 defaults.vignetteChance(),
                 defaults.ambientNudgeChance(),
-                defaults.warmupMillis());
+                defaults.warmupMillis(),
+                FadeOutDuration.toMillis(fadeOutSeconds));
     }
 
     private void logSystemStatus() {

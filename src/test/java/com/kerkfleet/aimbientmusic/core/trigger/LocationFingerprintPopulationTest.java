@@ -35,7 +35,8 @@ class LocationFingerprintPopulationTest {
                 .highAltitude(false)
                 .sheltered(false)
                 .build();
-        harness.hold(cave, 8_000L);
+        harness.observe(cave);
+        harness.hold(cave, ContextStabilizer.UNDERGROUND_DWELL_MILLIS);
         harness.completeEntryDelay();
 
         TrackRequest request = harness.library.requests.get(harness.library.requests.size() - 1);
