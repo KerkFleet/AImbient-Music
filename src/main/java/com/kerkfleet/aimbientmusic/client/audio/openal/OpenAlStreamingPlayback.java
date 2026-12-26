@@ -375,6 +375,7 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
         VorbisDecoder decoder = decoderFactory.create();
         try {
             decoder.open(request.track.file());
+            // Streaming thread only: reuse cached WAV gain, or measure once off the tick thread.
             float trim = WavLoudnessTrim.gainFor(request.track.file());
             slot.prepare(request.track.id(), decoder, loop, trim);
         } catch (IOException | RuntimeException ex) {
