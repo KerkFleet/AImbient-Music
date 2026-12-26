@@ -74,12 +74,53 @@ class TrackSelectorRecencyTest {
         assertEquals(selector.score(request, recent), selector.score(request, fresh));
         assertEquals(1.0, selector.recencyFactor(0));
         assertEquals(1.0, selector.recencyFactor(5));
+        assertEquals(0.55, selector.recencyFactor(6), 1.0e-12);
+        assertEquals(0.97, selector.recencyFactor(20), 1.0e-12);
         assertEquals(1.0, selector.recencyFactor(21));
 
         assertPenalizedButEligible(selector, library, request, 6);
         assertPenalizedButEligible(selector, library, request, 20);
         assertTrue(selector.recencyFactor(6) < selector.recencyFactor(20),
                 "penalty must decay between age 6 and age 20");
+    }
+
+    @Test
+    @DisplayName("Relaxed last-N tracks get age-proportional penalties")
+    void relaxedWindowAppliesAgeProportionalPenalty() {
+        TrackSelector selector = new TrackSelector(new Random(SEED), 6, 5, 0.0);
+        assertEquals(0.55, selector.relaxedRecencyFactor(1), 1.0e-12);
+        assertEquals(0.64, selector.relaxedRecencyFactor(2), 1.0e-12);
+        assertEquals(0.73, selector.relaxedRecencyFactor(3), 1.0e-12);
+        assertEquals(0.82, selector.relaxedRecencyFactor(4), 1.0e-12);
+        assertEquals(0.91, selector.relaxedRecencyFactor(5), 1.0e-12);
+        assertEquals(1.0, selector.relaxedRecencyFactor(0));
+        assertTrue(selector.relaxedRecencyFactor(2) > selector.relaxedRecencyFactor(1),
+                "an older play must outrank a newer play with the same score");
+
+        LibraryTrack newer = SelectorFixtures.track(
+                "newer", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
+        LibraryTrack older = SelectorFixtures.track(
+                "older", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
+        TrackRequest request = SelectorFixtures.ambient(
+                SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
+        RecencyHistory recency = new RecencyHistory();
+        recency.record("older");
+        recency.record("newer");
+
+        assertEquals(2, recency.playsAgo("older"));
+        assertEquals(1, recency.playsAgo("newer"));
+        assertTrue(recency.isWithinLast("older", 5));
+        assertTrue(recency.isWithinLast("newer", 5));
+
+        LibraryTrack picked = selector.select(request, List.of(newer, older), recency).orElseThrow();
+        assertEquals("older", picked.id(),
+                "window relaxes only far enough to admit the older play");
+
+        LibraryTrack only = SelectorFixtures.track(
+                "only", SelectorFixtures.forestDay(), TrackLengthBucket.MEDIUM);
+        RecencyHistory onlyHistory = new RecencyHistory();
+        onlyHistory.record("only");
+        assertEquals("only", selector.select(request, List.of(only), onlyHistory).orElseThrow().id());
     }
 
     @Test
