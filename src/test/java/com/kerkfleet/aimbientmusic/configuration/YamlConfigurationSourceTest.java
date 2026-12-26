@@ -733,7 +733,8 @@ class YamlConfigurationSourceTest {
     private static boolean isUnusedCombatDetectionPath(String path) {
         String prefix = "music_system.algorithm.combat_detection.";
         return path.startsWith(prefix)
-                && !path.equals(prefix + "boss_proximity_radius_blocks");
+                && !path.equals(prefix + "boss_proximity_radius_blocks")
+                && !path.equals(prefix + "generation_wait_seconds");
     }
 
     private static void assertNoWarnOrError(LogCapture capture) {

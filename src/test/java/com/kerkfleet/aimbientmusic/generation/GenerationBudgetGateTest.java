@@ -363,7 +363,8 @@ class GenerationBudgetGateTest {
                 0.17,
                 0.45,
                 0L,
-                6_000L);
+                6_000L,
+                8_000L);
         MusicDirector director = new MusicDirector(
                 clock,
                 seeded(DIRECTOR_SEED),

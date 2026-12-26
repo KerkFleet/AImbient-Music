@@ -17,8 +17,9 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
  * @param softTriggerRoll      IDLE soft-trigger play chance, default 0.70
  * @param vignetteChance       retained ambient setting, default 0.17; length policy ignores it
  * @param ambientNudgeChance   dawn/dusk/thunderstorm IDLE nudge, default 0.45
- * @param warmupMillis         unpaused world-join warm-up, default 12 s
- * @param fadeOutMillis        interrupt, combat-end, and stark-change fade-out, default 6 s
+ * @param warmupMillis                 unpaused world-join warm-up, default 12 s
+ * @param fadeOutMillis                interrupt, combat-end, and stark-change fade-out, default 6 s
+ * @param combatGenerationWaitMillis   combat generation wait before saved-track fallback, default 8 s
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -31,7 +32,8 @@ public record DirectorSettings(
         double vignetteChance,
         double ambientNudgeChance,
         long warmupMillis,
-        long fadeOutMillis) {
+        long fadeOutMillis,
+        long combatGenerationWaitMillis) {
 
     static final double DEFAULT_SOFT_TRIGGER_ROLL = 0.70;
     static final double DEFAULT_VIGNETTE_CHANCE = 0.17;
@@ -41,6 +43,7 @@ public record DirectorSettings(
     static final long DEFAULT_FADE_OUT_MILLIS = 6_000L;
     static final long MIN_FADE_OUT_MILLIS = 1_000L;
     static final long MAX_FADE_OUT_MILLIS = 15_000L;
+    static final long DEFAULT_COMBAT_GENERATION_WAIT_MILLIS = 8_000L;
 
     /**
      * Rejects missing enums and clamps numeric ranges.
@@ -56,6 +59,9 @@ public record DirectorSettings(
             warmupMillis = 0L;
         }
         fadeOutMillis = clamp(fadeOutMillis, MIN_FADE_OUT_MILLIS, MAX_FADE_OUT_MILLIS);
+        if (combatGenerationWaitMillis < 0L) {
+            combatGenerationWaitMillis = DEFAULT_COMBAT_GENERATION_WAIT_MILLIS;
+        }
     }
 
     /**
@@ -72,7 +78,8 @@ public record DirectorSettings(
                 DEFAULT_VIGNETTE_CHANCE,
                 DEFAULT_AMBIENT_NUDGE_CHANCE,
                 DEFAULT_WARMUP_MILLIS,
-                DEFAULT_FADE_OUT_MILLIS);
+                DEFAULT_FADE_OUT_MILLIS,
+                DEFAULT_COMBAT_GENERATION_WAIT_MILLIS);
     }
 
     /**
@@ -90,7 +97,8 @@ public record DirectorSettings(
                 vignetteChance,
                 ambientNudgeChance,
                 warmupMillis,
-                fadeOutMillis);
+                fadeOutMillis,
+                combatGenerationWaitMillis);
     }
 
     /**
@@ -108,7 +116,8 @@ public record DirectorSettings(
                 vignetteChance,
                 ambientNudgeChance,
                 warmupMillis,
-                fadeOutMillis);
+                fadeOutMillis,
+                combatGenerationWaitMillis);
     }
 
     /**
@@ -126,7 +135,8 @@ public record DirectorSettings(
                 vignetteChance,
                 ambientNudgeChance,
                 warmupMillis,
-                fadeOutMillis);
+                fadeOutMillis,
+                combatGenerationWaitMillis);
     }
 
     /**
@@ -144,6 +154,26 @@ public record DirectorSettings(
                 vignetteChance,
                 ambientNudgeChance,
                 warmupMillis,
+                millis,
+                combatGenerationWaitMillis);
+    }
+
+    /**
+     * Returns a copy with a different combat generation wait.
+     *
+     * @param millis wait milliseconds; negative values use the 8 s default
+     * @return updated settings
+     */
+    public DirectorSettings withCombatGenerationWaitMillis(long millis) {
+        return new DirectorSettings(
+                musicFrequency,
+                trackLength,
+                generationFrequency,
+                softTriggerRoll,
+                vignetteChance,
+                ambientNudgeChance,
+                warmupMillis,
+                fadeOutMillis,
                 millis);
     }
 

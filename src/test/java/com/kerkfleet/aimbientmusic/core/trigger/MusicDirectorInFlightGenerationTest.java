@@ -270,6 +270,32 @@ class MusicDirectorInFlightGenerationTest {
     }
 
     @Test
+    @DisplayName("A non-default combat generation wait changes when combat falls back")
+    void configuredCombatWaitChangesFallbackTime() {
+        Harness harness = Harness.playingWithBackgroundGeneration(3_000L);
+        harness.library.setNextTrack(FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "saved-ambient"));
+        harness.finishWarmupWithMatch();
+        harness.library.setNextTrack(FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "fresh-ambient"));
+        harness.finishAndSave();
+        harness.observe();
+        harness.completeEntryDelay();
+
+        harness.library.setNextTrack(FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "saved-combat"));
+        harness.enterCombat();
+        assertEquals(MusicDirectorState.LOADING_OR_GENERATING, harness.director.state());
+
+        harness.hold(2_000L);
+        assertEquals(MusicDirectorState.LOADING_OR_GENERATING, harness.director.state());
+        assertEquals("fresh-ambient", harness.audio.currentTrackId);
+
+        harness.hold(1_000L);
+        harness.completeEntryDelay();
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals("saved-combat", harness.audio.currentTrackId);
+        assertTrue(harness.gate.inFlight());
+    }
+
+    @Test
     @DisplayName("Combat plays the generated track when it finishes inside the wait cap")
     void combatPlaysGeneratedTrackWhenReadyInsideCap() {
         Harness harness = Harness.playingWithBackgroundGeneration();
@@ -429,7 +455,8 @@ class MusicDirectorInFlightGenerationTest {
                 0.17,
                 0.45,
                 0L,
-                DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
+                DirectorSettings.DEFAULT_FADE_OUT_MILLIS,
+                DirectorSettings.DEFAULT_COMBAT_GENERATION_WAIT_MILLIS);
     }
 
     private static ContextSnapshot nether() {
@@ -458,10 +485,14 @@ class MusicDirectorInFlightGenerationTest {
         ContextSnapshot current = nether();
 
         private Harness(boolean matchAvailable) {
-            this(matchAvailable, 100, innerPort -> innerPort);
+            this(matchAvailable, 100, innerPort -> innerPort, DirectorSettings.DEFAULT_COMBAT_GENERATION_WAIT_MILLIS);
         }
 
         private Harness(boolean matchAvailable, int frequency, PortWrap wrap) {
+            this(matchAvailable, frequency, wrap, DirectorSettings.DEFAULT_COMBAT_GENERATION_WAIT_MILLIS);
+        }
+
+        private Harness(boolean matchAvailable, int frequency, PortWrap wrap, long combatWaitMillis) {
             library.matchAvailable = matchAvailable;
             inner.availability = GenerationAvailability.AVAILABLE;
             match.playable = matchAvailable;
@@ -477,7 +508,9 @@ class MusicDirectorInFlightGenerationTest {
                     library,
                     audio,
                     gate,
-                    continuousGeneration().withGenerationFrequency(frequency));
+                    continuousGeneration()
+                            .withGenerationFrequency(frequency)
+                            .withCombatGenerationWaitMillis(combatWaitMillis));
         }
 
         static Harness loading() {
@@ -486,6 +519,10 @@ class MusicDirectorInFlightGenerationTest {
 
         static Harness playingWithBackgroundGeneration() {
             return new Harness(true);
+        }
+
+        static Harness playingWithBackgroundGeneration(long combatWaitMillis) {
+            return new Harness(true, 100, innerPort -> innerPort, combatWaitMillis);
         }
 
         static Harness withFrequency(int frequency) {

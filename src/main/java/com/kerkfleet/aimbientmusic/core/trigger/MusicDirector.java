@@ -38,7 +38,8 @@ import com.kerkfleet.aimbientmusic.generation.GenerationBudgetGate;
  * When a Generation Frequency roll passes and generation is eligible, a saved
  * match waits in {@code LOADING_OR_GENERATING} for the new track. Ambient and
  * boss wait up to {@link #AMBIENT_BOSS_GENERATION_WAIT_MILLIS}; combat waits up
- * to {@link #COMBAT_GENERATION_WAIT_MILLIS}, then falls back to the saved match
+ * to the configured combat generation wait (default
+ * {@link #COMBAT_GENERATION_WAIT_MILLIS}), then falls back to the saved match
  * and lets background generation finish. A no-match load still waits through
  * the existing HTTP or poll timeout while that request stays in flight.
  *
@@ -936,7 +937,7 @@ public final class MusicDirector implements PlaybackListener {
 
     private long generationWaitTimeoutMillis() {
         if (pendingRequest != null && pendingRequest.priority() == PlaybackPriority.COMBAT) {
-            return COMBAT_GENERATION_WAIT_MILLIS;
+            return settings.combatGenerationWaitMillis();
         }
         return AMBIENT_BOSS_GENERATION_WAIT_MILLIS;
     }

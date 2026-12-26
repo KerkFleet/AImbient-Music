@@ -1134,6 +1134,16 @@ public final class MusicConfigDefaults {
                                 32.0,
                                 "Radius for boss proximity detection (blocks)");
 
+                /**
+                 * Seconds to wait for a combat generation before falling back
+                 * to a saved combat track. Missing or unset uses 8.0 s.
+                 */
+                public static final ConfigPath<Double> GENERATION_WAIT_SECONDS = ConfigPath.of(
+                                "music_system.algorithm.combat_detection.generation_wait_seconds",
+                                Double.class,
+                                8.0,
+                                "Combat generation wait in seconds (default 8.0)");
+
                 // Combat detection control
                 public static final ConfigPath<Boolean> ENABLED = ConfigPath.of(
                                 "music_system.algorithm.combat_detection.enabled",
