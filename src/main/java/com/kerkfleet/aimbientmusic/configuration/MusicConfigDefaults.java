@@ -1144,6 +1144,54 @@ public final class MusicConfigDefaults {
                                 8.0,
                                 "Combat generation wait in seconds (default 8.0)");
 
+                /**
+                 * Combat minimum play floor in seconds. Missing or unset uses 25.0.
+                 */
+                public static final ConfigPath<Double> MIN_PLAY_SECONDS = ConfigPath.of(
+                                "music_system.algorithm.combat_detection.min_play_seconds",
+                                Double.class,
+                                25.0,
+                                "Combat minimum play floor in seconds (15.0-45.0)");
+
+                /**
+                 * Full plays allowed for one looping combat or boss track.
+                 * Missing or unset uses 3.
+                 */
+                public static final ConfigPath<Integer> LOOP_CAP = ConfigPath.of(
+                                "music_system.algorithm.combat_detection.loop_cap",
+                                Integer.class,
+                                3,
+                                "Combat and boss loop cap (1-10)");
+
+                /**
+                 * Seconds to wait after combat music ends before another
+                 * non-boss combat trigger can start music. Missing uses 60.0.
+                 */
+                public static final ConfigPath<Double> REENTRY_COOLDOWN_SECONDS = ConfigPath.of(
+                                "music_system.algorithm.combat_detection.reentry_cooldown_seconds",
+                                Double.class,
+                                60.0,
+                                "Post-combat re-entry cooldown in seconds (45.0-60.0)");
+
+                /**
+                 * Continuous combat-music stretch in seconds. Missing uses 420.0.
+                 */
+                public static final ConfigPath<Double> MARATHON_SECONDS = ConfigPath.of(
+                                "music_system.algorithm.combat_detection.marathon_seconds",
+                                Double.class,
+                                420.0,
+                                "Continuous combat stretch in seconds (360.0-480.0)");
+
+                /**
+                 * Combat-music cooldown after a marathon stretch, in seconds.
+                 * Missing uses 150.0.
+                 */
+                public static final ConfigPath<Double> MARATHON_BREATHER_SECONDS = ConfigPath.of(
+                                "music_system.algorithm.combat_detection.marathon_breather_seconds",
+                                Double.class,
+                                150.0,
+                                "Marathon combat-music breather in seconds (120.0-180.0)");
+
                 // Combat detection control
                 public static final ConfigPath<Boolean> ENABLED = ConfigPath.of(
                                 "music_system.algorithm.combat_detection.enabled",

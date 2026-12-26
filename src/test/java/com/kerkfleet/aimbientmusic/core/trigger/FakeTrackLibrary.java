@@ -22,6 +22,8 @@ final class FakeTrackLibrary implements TrackLibraryPort {
     final List<TrackRequest> requests = new ArrayList<>();
     private int nextId = 1;
     private LibraryTrack nextTrack;
+    private LibraryTrack pinnedTrack;
+    private LibraryTrack alternateTrack;
 
     void setNextTrack(LibraryTrack track) {
         this.nextTrack = track;
@@ -29,6 +31,17 @@ final class FakeTrackLibrary implements TrackLibraryPort {
 
     void offerMatch() {
         matchAvailable = true;
+    }
+
+    void pinTrack(LibraryTrack track) {
+        this.pinnedTrack = track;
+        this.matchAvailable = true;
+    }
+
+    void pinTrackWithAlternate(LibraryTrack primary, LibraryTrack alternate) {
+        this.pinnedTrack = primary;
+        this.alternateTrack = alternate;
+        this.matchAvailable = true;
     }
 
     @Override
@@ -42,6 +55,12 @@ final class FakeTrackLibrary implements TrackLibraryPort {
             LibraryTrack track = nextTrack;
             nextTrack = null;
             return Optional.of(track);
+        }
+        if (pinnedTrack != null) {
+            if (alternateTrack != null && played.contains(pinnedTrack.id())) {
+                return Optional.of(alternateTrack);
+            }
+            return Optional.of(pinnedTrack);
         }
         return Optional.of(trackFor(request.lengthBucket(), "track-" + nextId++));
     }

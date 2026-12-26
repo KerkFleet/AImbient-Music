@@ -18,6 +18,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.configuration.CombatGenerationWait;
+import com.kerkfleet.aimbientmusic.configuration.CombatLoopLimits;
 import com.kerkfleet.aimbientmusic.configuration.FadeOutDuration;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
@@ -451,6 +452,21 @@ public final class MusicSystemManager {
         Double combatWaitSeconds = configManager == null
                 ? null
                 : configManager.getConfig(MusicConfigDefaults.CombatDetection.GENERATION_WAIT_SECONDS);
+        Double minPlaySeconds = configManager == null
+                ? null
+                : configManager.getConfig(MusicConfigDefaults.CombatDetection.MIN_PLAY_SECONDS);
+        Integer loopCap = configManager == null
+                ? null
+                : configManager.getConfig(MusicConfigDefaults.CombatDetection.LOOP_CAP);
+        Double reentrySeconds = configManager == null
+                ? null
+                : configManager.getConfig(MusicConfigDefaults.CombatDetection.REENTRY_COOLDOWN_SECONDS);
+        Double marathonSeconds = configManager == null
+                ? null
+                : configManager.getConfig(MusicConfigDefaults.CombatDetection.MARATHON_SECONDS);
+        Double marathonBreatherSeconds = configManager == null
+                ? null
+                : configManager.getConfig(MusicConfigDefaults.CombatDetection.MARATHON_BREATHER_SECONDS);
         return new DirectorSettings(
                 player.musicFrequency(),
                 player.trackLength(),
@@ -460,7 +476,12 @@ public final class MusicSystemManager {
                 defaults.ambientNudgeChance(),
                 defaults.warmupMillis(),
                 FadeOutDuration.toMillis(fadeOutSeconds),
-                CombatGenerationWait.toMillis(combatWaitSeconds));
+                CombatGenerationWait.toMillis(combatWaitSeconds),
+                CombatLoopLimits.minPlayMillis(minPlaySeconds),
+                CombatLoopLimits.loopCap(loopCap),
+                CombatLoopLimits.reentryCooldownMillis(reentrySeconds),
+                CombatLoopLimits.marathonMillis(marathonSeconds),
+                CombatLoopLimits.marathonBreatherMillis(marathonBreatherSeconds));
     }
 
     private void logSystemStatus() {

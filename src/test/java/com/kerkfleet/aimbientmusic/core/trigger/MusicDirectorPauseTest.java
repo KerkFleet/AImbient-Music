@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
+import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 
 /**
  * Fake-clock tests for pause freeze and ducking.
@@ -117,5 +118,100 @@ class MusicDirectorPauseTest {
         long cooldown = harness.director.cooldownElapsedMillis();
         harness.hold(Snapshots.builder().paused(true).build(), 9_000L);
         assertEquals(cooldown, harness.director.cooldownElapsedMillis());
+    }
+
+    @Test
+    @DisplayName("Combat floor, re-entry, marathon, and loop breathers freeze while paused")
+    void combatTimersFreezeWhilePaused() {
+        DirectorHarness harness = new DirectorHarness(SEED);
+        harness.finishWarmupWithoutAmbient();
+        harness.library.matchAvailable = true;
+        harness.library.pinTrack(FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "pause-combat"));
+        ContextSnapshot fighting = Snapshots.builder()
+                .lastDamageTakenMillis(harness.clock.millis())
+                .hostileNearby()
+                .build();
+        harness.observe(fighting);
+        harness.completeEntryDelay();
+        harness.hold(fightingSnapshot(harness), 3_000L);
+        long play = harness.director.combatPlayElapsedMillis();
+        long stretch = harness.director.marathonStretchElapsedMillis();
+        harness.hold(Snapshots.builder()
+                .lastDamageTakenMillis(harness.clock.millis())
+                .hostileNearby()
+                .paused(true)
+                .build(), 8_000L);
+        assertEquals(play, harness.director.combatPlayElapsedMillis());
+        assertEquals(stretch, harness.director.marathonStretchElapsedMillis());
+
+        harness.hold(fightingSnapshot(harness), DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS);
+        harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        if (harness.director.state() == MusicDirectorState.PLAYING) {
+            harness.hold(Snapshots.plains(), DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS);
+        }
+        harness.hold(Snapshots.plains(), 2_000L);
+        long reentry = harness.director.combatReentryElapsedMillis();
+        harness.hold(Snapshots.builder().paused(true).build(), 9_000L);
+        assertEquals(reentry, harness.director.combatReentryElapsedMillis());
+
+        DirectorHarness marathon = new DirectorHarness(SEED + 1);
+        marathon.finishWarmupWithoutAmbient();
+        marathon.library.matchAvailable = true;
+        marathon.observe(fightingSnapshot(marathon));
+        marathon.completeEntryDelay();
+        long held = 0L;
+        while (held < DirectorSettings.DEFAULT_COMBAT_MARATHON_MILLIS) {
+            marathon.hold(fightingSnapshot(marathon), 1_000L);
+            held += 1_000L;
+        }
+        marathon.audio.finishCurrent();
+        marathon.observe(fightingSnapshot(marathon));
+        marathon.hold(fightingSnapshot(marathon), 2_000L);
+        long breather = marathon.director.marathonBreatherElapsedMillis();
+        marathon.hold(Snapshots.builder()
+                .lastDamageTakenMillis(marathon.clock.millis())
+                .hostileNearby()
+                .paused(true)
+                .build(), 8_000L);
+        assertEquals(breather, marathon.director.marathonBreatherElapsedMillis());
+    }
+
+    @Test
+    @DisplayName("Loop rotation breather freezes while paused")
+    void loopBreatherFreezesWhilePaused() {
+        DirectorHarness harness = new DirectorHarness(SEED);
+        harness.finishWarmupWithoutAmbient();
+        harness.library.pinTrack(FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "pause-loop"));
+        harness.observe(Snapshots.builder()
+                .lastDamageTakenMillis(harness.clock.millis())
+                .hostileNearby()
+                .build());
+        harness.completeEntryDelay();
+        finishCombatLoop(harness);
+        finishCombatLoop(harness);
+        harness.audio.finishCurrent();
+        harness.observe(fightingSnapshot(harness));
+        harness.hold(fightingSnapshot(harness), 1_000L);
+        long breather = harness.director.loopBreatherElapsedMillis();
+        harness.hold(Snapshots.builder()
+                .lastDamageTakenMillis(harness.clock.millis())
+                .hostileNearby()
+                .paused(true)
+                .build(), 8_000L);
+        assertEquals(breather, harness.director.loopBreatherElapsedMillis());
+        assertTrue(harness.audio.plays.size() < 4);
+    }
+
+    private static void finishCombatLoop(DirectorHarness harness) {
+        harness.audio.finishCurrent();
+        harness.observe(fightingSnapshot(harness));
+        harness.completeEntryDelay();
+    }
+
+    private static ContextSnapshot fightingSnapshot(DirectorHarness harness) {
+        return Snapshots.builder()
+                .lastDamageTakenMillis(harness.clock.millis())
+                .hostileNearby()
+                .build();
     }
 }

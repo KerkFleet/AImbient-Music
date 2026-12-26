@@ -41,6 +41,16 @@ music_system:
       boss_proximity_radius_blocks: 32.0
       # Seconds to wait for a combat generation before falling back to a saved track
       generation_wait_seconds: 8.0
+      # Combat minimum play floor in seconds, 15.0-45.0
+      min_play_seconds: 25.0
+      # Full plays of one looping combat or boss track before rotation, 1-10
+      loop_cap: 3
+      # Seconds after combat music ends before another non-boss combat start, 45.0-60.0
+      reentry_cooldown_seconds: 60.0
+      # Continuous combat-music stretch in seconds, 360.0-480.0
+      marathon_seconds: 420.0
+      # Combat-music cooldown after a marathon stretch, in seconds, 120.0-180.0
+      marathon_breather_seconds: 150.0
 
     # Maps Minecraft biome tags to biome categories.
     biome_categorization:

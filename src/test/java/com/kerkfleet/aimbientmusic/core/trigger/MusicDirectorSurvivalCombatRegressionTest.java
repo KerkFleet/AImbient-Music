@@ -47,6 +47,13 @@ class MusicDirectorSurvivalCombatRegressionTest {
         int plays = harness.audio.plays.size();
 
         harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        if (harness.director.state() == MusicDirectorState.PLAYING) {
+            long remaining = DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS
+                    - harness.director.combatPlayElapsedMillis();
+            if (remaining > 0L) {
+                harness.hold(Snapshots.plains(), remaining);
+            }
+        }
 
         assertEquals(MusicDirectorState.COOLDOWN, harness.director.state());
         assertEquals(plays, harness.audio.plays.size());
