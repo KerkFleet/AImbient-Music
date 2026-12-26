@@ -96,6 +96,7 @@ public final class MusicDirector implements PlaybackListener {
     private final PauseAwareTimer marathonBreatherTimer;
     private final PauseAwareTimer loopBreatherTimer;
     private final PauseAwareTimer lastLoopPlayTimer;
+    private final PauseAwareTimer loopPeriodTimer;
     private final PauseAwareTimer loopRotationFadeTimer;
     private final ConcurrentLinkedQueue<QueuedPlaybackEvent> playbackEvents = new ConcurrentLinkedQueue<>();
 
@@ -144,6 +145,9 @@ public final class MusicDirector implements PlaybackListener {
     private boolean combatPlayActive;
     private int completedPlays;
     private int observedWraps;
+    private long observedLoopMillis;
+    private long maxLoopPositionMillis;
+    private long lastLoopStartPositionMillis;
     private long loopBreatherDurationMillis;
     private String lastLaneTrackId;
     private LibraryTrack lastLaneTrack;
@@ -190,6 +194,7 @@ public final class MusicDirector implements PlaybackListener {
         this.marathonBreatherTimer = new PauseAwareTimer(clock);
         this.loopBreatherTimer = new PauseAwareTimer(clock);
         this.lastLoopPlayTimer = new PauseAwareTimer(clock);
+        this.loopPeriodTimer = new PauseAwareTimer(clock);
         this.loopRotationFadeTimer = new PauseAwareTimer(clock);
         this.audio.setListener(this);
     }
@@ -220,6 +225,7 @@ public final class MusicDirector implements PlaybackListener {
             applyQueuedCallbacks();
         }
         tickTimers(pausedNow);
+        noteLoopProgress();
         noteCompletedLoopWraps();
         maybeStopLoopingAtCap();
         maybeFadeLastLoopForRotation();
@@ -552,6 +558,9 @@ public final class MusicDirector implements PlaybackListener {
         }
         if (loopBreatherActive) {
             loopBreatherTimer.tick(pausedNow);
+        }
+        if (looping && hardCombatOrBoss(currentPriority) && currentTrack != null) {
+            loopPeriodTimer.tick(pausedNow);
         }
         if (finishLoopForRotation) {
             lastLoopPlayTimer.tick(pausedNow);
@@ -1489,6 +1498,9 @@ public final class MusicDirector implements PlaybackListener {
         combatPlayActive = false;
         completedPlays = 0;
         observedWraps = 0;
+        observedLoopMillis = 0L;
+        maxLoopPositionMillis = 0L;
+        lastLoopStartPositionMillis = 0L;
         loopBreatherDurationMillis = 0L;
         lastLaneTrackId = null;
         lastLaneTrack = null;
@@ -1499,6 +1511,7 @@ public final class MusicDirector implements PlaybackListener {
         marathonBreatherTimer.reset();
         loopBreatherTimer.reset();
         lastLoopPlayTimer.reset();
+        loopPeriodTimer.reset();
         loopRotationFadeTimer.reset();
     }
 
@@ -1509,6 +1522,10 @@ public final class MusicDirector implements PlaybackListener {
         if (!sameTrack) {
             completedPlays = 0;
             observedWraps = 0;
+            observedLoopMillis = 0L;
+            maxLoopPositionMillis = 0L;
+            lastLoopStartPositionMillis = 0L;
+            loopPeriodTimer.reset();
         }
         finishLoopForRotation = false;
         finishLoopForMarathon = false;
@@ -1530,6 +1547,17 @@ public final class MusicDirector implements PlaybackListener {
         maybeStopLoopingAtCap();
     }
 
+    private void noteLoopProgress() {
+        if (!looping || !hardCombatOrBoss(currentPriority) || currentTrack == null) {
+            return;
+        }
+        long position = audio.snapshot().positionMillis();
+        long duration = currentTrack.durationMillis();
+        if (position > maxLoopPositionMillis && (duration <= 0L || position <= duration)) {
+            maxLoopPositionMillis = position;
+        }
+    }
+
     private void noteCompletedLoopWraps() {
         if (!hardCombatOrBoss(currentPriority) || currentTrack == null || pendingStart != null) {
             return;
@@ -1541,7 +1569,20 @@ public final class MusicDirector implements PlaybackListener {
             }
             completedPlays += wraps - observedWraps;
             observedWraps = wraps;
+            rememberObservedLoopLength();
         }
+    }
+
+    private void rememberObservedLoopLength() {
+        long observed = maxLoopPositionMillis;
+        if (observed <= 0L && loopPeriodTimer.elapsedMillis() >= fadeOutMillis()) {
+            observed = loopPeriodTimer.elapsedMillis();
+        }
+        if (observed > 0L) {
+            observedLoopMillis = observed;
+        }
+        maxLoopPositionMillis = 0L;
+        loopPeriodTimer.reset();
     }
 
     private void maybeStopLoopingAtCap() {
@@ -1551,6 +1592,7 @@ public final class MusicDirector implements PlaybackListener {
         if (completedPlays + 1 >= settings.combatLoopCap()) {
             if (!finishLoopForRotation) {
                 lastLoopPlayTimer.reset();
+                lastLoopStartPositionMillis = audio.snapshot().positionMillis();
             }
             finishLoopForRotation = true;
             looping = false;
@@ -1674,23 +1716,27 @@ public final class MusicDirector implements PlaybackListener {
         if (duration <= 0L) {
             return 0L;
         }
-        long fromTimer = Math.max(0L, duration - lastLoopPlayTimer.elapsedMillis());
+        long loopLength = observedLoopMillis > 0L ? observedLoopMillis : duration;
+        long fromTimer = Math.max(0L, loopLength - lastLoopPlayTimer.elapsedMillis());
         PlaybackSnapshot snapshot = audio.snapshot();
         long position = snapshot.positionMillis();
         if (position <= 0L) {
             return fromTimer;
         }
-        if (looping) {
-            return Math.max(0L, duration - position);
+        if (looping || position <= loopLength) {
+            // Looping snapshots, and the first cached snapshot after the cap,
+            // still report modulo position within the current loop.
+            return Math.max(0L, loopLength - position);
         }
-        // After the loop cap, playback reports absolute frames from the start,
-        // so loop 3 begins near completedLoops * duration rather than at 0.
-        int completed = Math.max(0, snapshot.completedLoops());
-        long intoLastLoop = position - ((long) completed * duration);
-        if (intoLastLoop < 0L) {
-            intoLastLoop = 0L;
+        // After the loop cap, playback reports absolute frames from the start.
+        // Loop length is the observed wrap-to-wrap period, which is shorter than
+        // the file duration after crossfade overlap and silence trim.
+        long start = lastLoopStartPositionMillis;
+        if (start <= loopLength || position < start) {
+            start = (long) Math.max(0, snapshot.completedLoops()) * loopLength;
         }
-        return Math.max(0L, duration - intoLastLoop);
+        long intoLastLoop = Math.max(0L, position - start);
+        return Math.max(0L, loopLength - intoLastLoop);
     }
 
     private void beginLoopRotationFade() {
