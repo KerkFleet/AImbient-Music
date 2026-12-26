@@ -8,7 +8,9 @@ import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
 /**
  * How far the client looks for structure starts.
  * A 128-block radius is 17×17 chunks (289) and hitches the client thread.
- * Two chunks each way is 5×5 and still sees a structure the player is in or beside.
+ * Two chunks each way is 5×5 and still sees a structure the player is inside.
+ * A start counts only when the player is inside the start box and at least one
+ * piece box.
  */
 public final class NearbyStructureScan {
 
@@ -16,8 +18,6 @@ public final class NearbyStructureScan {
 
     /** Previous scan: {@code ceil(128 / 16)} chunks each way. */
     public static final int LEGACY_CHUNK_RADIUS = 8;
-
-    public static final double NEARBY_BLOCKS = 48.0;
 
     private NearbyStructureScan() {
     }
@@ -30,11 +30,45 @@ public final class NearbyStructureScan {
         return side * side;
     }
 
-    public static boolean countsAsNearby(boolean playerInside, double distanceToCenter) {
-        if (playerInside) {
-            return true;
-        }
-        return distanceToCenter >= 0.0 && distanceToCenter <= NEARBY_BLOCKS;
+    /**
+     * Inclusive axis-aligned box test used by piece-box counting.
+     *
+     * @param minX box minimum X
+     * @param minY box minimum Y
+     * @param minZ box minimum Z
+     * @param maxX box maximum X
+     * @param maxY box maximum Y
+     * @param maxZ box maximum Z
+     * @param x    player X
+     * @param y    player Y
+     * @param z    player Z
+     * @return true when the point is inside the box
+     */
+    public static boolean boxContains(
+            int minX,
+            int minY,
+            int minZ,
+            int maxX,
+            int maxY,
+            int maxZ,
+            int x,
+            int y,
+            int z) {
+        return x >= minX && x <= maxX
+                && y >= minY && y <= maxY
+                && z >= minZ && z <= maxZ;
+    }
+
+    /**
+     * A start counts only when the player is inside the start box and at least
+     * one piece box.
+     *
+     * @param insideStartBox     true when the player is inside the start box
+     * @param insideAnyPieceBox  true when the player is inside at least one piece
+     * @return true when the start should be reported
+     */
+    public static boolean countsAsInside(boolean insideStartBox, boolean insideAnyPieceBox) {
+        return insideStartBox && insideAnyPieceBox;
     }
 
     /**

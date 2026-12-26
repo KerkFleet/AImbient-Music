@@ -46,5 +46,26 @@ class StructureSightingCollectorTest {
         assertFalse(source.contains("clientExposed"));
         assertTrue(source.contains("getSingleplayerServer"));
         assertTrue(source.contains("return unavailable()"));
+        assertTrue(source.contains("CHUNK_RADIUS"));
+        assertTrue(source.contains("countsAsInside"));
+        assertTrue(source.contains("insideAnyPiece"));
+        assertTrue(source.contains("getPieces()"));
+        assertFalse(source.contains("NEARBY_BLOCKS"));
+        assertFalse(source.contains("countsAsNearby"));
+    }
+
+    @Test
+    @DisplayName("No integrated server keeps structure data unavailable")
+    void noIntegratedServerKeepsStructureDataUnavailable() throws Exception {
+        String source = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/gather/StructureSightingCollector.java"));
+
+        assertTrue(source.contains("getSingleplayerServer"));
+        assertTrue(source.contains("structureDataAvailable(serverLevel != null)"));
+        assertFalse(NearbyStructureScan.structureDataAvailable(false));
+        StructureSightingCollector.ScanResult result =
+                StructureSightingCollector.scan(null, null, new BlockPos(8, 70, 8));
+        assertFalse(result.structureDataAvailable());
+        assertTrue(result.sightings().isEmpty());
     }
 }
