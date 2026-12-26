@@ -22,6 +22,7 @@ import com.kerkfleet.aimbientmusic.domain.models.PlaybackEndReason;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackListener;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackOptions;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
+import com.kerkfleet.aimbientmusic.domain.models.PlaybackSnapshot;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
@@ -94,6 +95,9 @@ public final class MusicDirector implements PlaybackListener {
     private final PauseAwareTimer marathonStretchTimer;
     private final PauseAwareTimer marathonBreatherTimer;
     private final PauseAwareTimer loopBreatherTimer;
+    private final PauseAwareTimer lastLoopPlayTimer;
+    private final PauseAwareTimer loopPeriodTimer;
+    private final PauseAwareTimer loopRotationFadeTimer;
     private final ConcurrentLinkedQueue<QueuedPlaybackEvent> playbackEvents = new ConcurrentLinkedQueue<>();
 
     private DirectorSettings settings;
@@ -133,6 +137,7 @@ public final class MusicDirector implements PlaybackListener {
     private boolean deferredCombatEndFade;
     private boolean finishLoopForRotation;
     private boolean finishLoopForMarathon;
+    private boolean loopRotationFadeActive;
     private boolean loopBreatherActive;
     private boolean marathonBreatherActive;
     private boolean combatReentryActive;
@@ -140,6 +145,9 @@ public final class MusicDirector implements PlaybackListener {
     private boolean combatPlayActive;
     private int completedPlays;
     private int observedWraps;
+    private long observedLoopMillis;
+    private long maxLoopPositionMillis;
+    private long lastLoopStartPositionMillis;
     private long loopBreatherDurationMillis;
     private String lastLaneTrackId;
     private LibraryTrack lastLaneTrack;
@@ -185,6 +193,9 @@ public final class MusicDirector implements PlaybackListener {
         this.marathonStretchTimer = new PauseAwareTimer(clock);
         this.marathonBreatherTimer = new PauseAwareTimer(clock);
         this.loopBreatherTimer = new PauseAwareTimer(clock);
+        this.lastLoopPlayTimer = new PauseAwareTimer(clock);
+        this.loopPeriodTimer = new PauseAwareTimer(clock);
+        this.loopRotationFadeTimer = new PauseAwareTimer(clock);
         this.audio.setListener(this);
     }
 
@@ -214,10 +225,13 @@ public final class MusicDirector implements PlaybackListener {
             applyQueuedCallbacks();
         }
         tickTimers(pausedNow);
+        noteLoopProgress();
         noteCompletedLoopWraps();
         maybeStopLoopingAtCap();
+        maybeFadeLastLoopForRotation();
         maybeFinishLoopForMarathon();
         maybeCompleteDeferredCombatFade();
+        maybeCompleteLoopRotationFade();
         maybeCompleteLoopBreather();
         maybeCompleteMarathonBreather();
         updateIdleClock(tick);
@@ -545,6 +559,15 @@ public final class MusicDirector implements PlaybackListener {
         if (loopBreatherActive) {
             loopBreatherTimer.tick(pausedNow);
         }
+        if (looping && hardCombatOrBoss(currentPriority) && currentTrack != null) {
+            loopPeriodTimer.tick(pausedNow);
+        }
+        if (finishLoopForRotation) {
+            lastLoopPlayTimer.tick(pausedNow);
+        }
+        if (loopRotationFadeActive) {
+            loopRotationFadeTimer.tick(pausedNow);
+        }
     }
 
     private void applyPauseAudio(boolean pausedNow) {
@@ -661,7 +684,7 @@ public final class MusicDirector implements PlaybackListener {
         if (!combatOrBossActive || pendingStart != null || !warmupComplete()) {
             return;
         }
-        if (loopBreatherActive || deferredCombatEndFade) {
+        if (loopBreatherActive || loopRotationFadeActive || deferredCombatEndFade) {
             return;
         }
         PlaybackPriority needed = hardCombatPriority(tick);
@@ -693,6 +716,7 @@ public final class MusicDirector implements PlaybackListener {
                     && pendingStart == null
                     && warmupComplete()
                     && !loopBreatherActive
+                    && !loopRotationFadeActive
                     && !deferredCombatEndFade) {
                 tryStartFromIdleOrCooldown(hardCombatPriority(tick), true);
             }
@@ -716,7 +740,7 @@ public final class MusicDirector implements PlaybackListener {
             maybePreempt(trigger, plan);
             return;
         }
-        if (combatMusicBlocked(plan.priority) || loopBreatherActive) {
+        if (combatMusicBlocked(plan.priority) || loopBreatherActive || loopRotationFadeActive) {
             return;
         }
         if (state == MusicDirectorState.LOADING_OR_GENERATING && plan.hard) {
@@ -751,7 +775,7 @@ public final class MusicDirector implements PlaybackListener {
 
     private void maybePreempt(StabilizedTrigger trigger, TriggerPlan plan) {
         if (shouldCrossfade(plan)) {
-            if (combatMusicBlocked(plan.priority) || loopBreatherActive) {
+            if (combatMusicBlocked(plan.priority) || loopBreatherActive || loopRotationFadeActive) {
                 return;
             }
             if (deferredCombatEndFade && plan.priority == PlaybackPriority.COMBAT) {
@@ -884,7 +908,7 @@ public final class MusicDirector implements PlaybackListener {
         if (ambientFadeHoldActive() && priority == PlaybackPriority.AMBIENT) {
             return;
         }
-        if (combatMusicBlocked(priority) || loopBreatherActive) {
+        if (combatMusicBlocked(priority) || loopBreatherActive || loopRotationFadeActive) {
             return;
         }
         if (state == MusicDirectorState.COOLDOWN
@@ -1466,6 +1490,7 @@ public final class MusicDirector implements PlaybackListener {
         deferredCombatEndFade = false;
         finishLoopForRotation = false;
         finishLoopForMarathon = false;
+        loopRotationFadeActive = false;
         loopBreatherActive = false;
         marathonBreatherActive = false;
         combatReentryActive = false;
@@ -1473,6 +1498,9 @@ public final class MusicDirector implements PlaybackListener {
         combatPlayActive = false;
         completedPlays = 0;
         observedWraps = 0;
+        observedLoopMillis = 0L;
+        maxLoopPositionMillis = 0L;
+        lastLoopStartPositionMillis = 0L;
         loopBreatherDurationMillis = 0L;
         lastLaneTrackId = null;
         lastLaneTrack = null;
@@ -1482,6 +1510,9 @@ public final class MusicDirector implements PlaybackListener {
         marathonStretchTimer.reset();
         marathonBreatherTimer.reset();
         loopBreatherTimer.reset();
+        lastLoopPlayTimer.reset();
+        loopPeriodTimer.reset();
+        loopRotationFadeTimer.reset();
     }
 
     private void beginCombatLanePlayback() {
@@ -1491,6 +1522,10 @@ public final class MusicDirector implements PlaybackListener {
         if (!sameTrack) {
             completedPlays = 0;
             observedWraps = 0;
+            observedLoopMillis = 0L;
+            maxLoopPositionMillis = 0L;
+            lastLoopStartPositionMillis = 0L;
+            loopPeriodTimer.reset();
         }
         finishLoopForRotation = false;
         finishLoopForMarathon = false;
@@ -1512,6 +1547,17 @@ public final class MusicDirector implements PlaybackListener {
         maybeStopLoopingAtCap();
     }
 
+    private void noteLoopProgress() {
+        if (!looping || !hardCombatOrBoss(currentPriority) || currentTrack == null) {
+            return;
+        }
+        long position = audio.snapshot().positionMillis();
+        long duration = currentTrack.durationMillis();
+        if (position > maxLoopPositionMillis && (duration <= 0L || position <= duration)) {
+            maxLoopPositionMillis = position;
+        }
+    }
+
     private void noteCompletedLoopWraps() {
         if (!hardCombatOrBoss(currentPriority) || currentTrack == null || pendingStart != null) {
             return;
@@ -1523,7 +1569,20 @@ public final class MusicDirector implements PlaybackListener {
             }
             completedPlays += wraps - observedWraps;
             observedWraps = wraps;
+            rememberObservedLoopLength();
         }
+    }
+
+    private void rememberObservedLoopLength() {
+        long observed = maxLoopPositionMillis;
+        if (observed <= 0L && loopPeriodTimer.elapsedMillis() >= fadeOutMillis()) {
+            observed = loopPeriodTimer.elapsedMillis();
+        }
+        if (observed > 0L) {
+            observedLoopMillis = observed;
+        }
+        maxLoopPositionMillis = 0L;
+        loopPeriodTimer.reset();
     }
 
     private void maybeStopLoopingAtCap() {
@@ -1531,6 +1590,10 @@ public final class MusicDirector implements PlaybackListener {
             return;
         }
         if (completedPlays + 1 >= settings.combatLoopCap()) {
+            if (!finishLoopForRotation) {
+                lastLoopPlayTimer.reset();
+                lastLoopStartPositionMillis = audio.snapshot().positionMillis();
+            }
             finishLoopForRotation = true;
             looping = false;
             audio.setLooping(false);
@@ -1601,7 +1664,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private boolean combatSilenceActive() {
-        return loopBreatherActive || marathonBreatherActive;
+        return loopBreatherActive || loopRotationFadeActive || marathonBreatherActive;
     }
 
     private boolean combatMusicBlocked(PlaybackPriority priority) {
@@ -1623,6 +1686,7 @@ public final class MusicDirector implements PlaybackListener {
         deferredCombatEndFade = false;
         finishLoopForRotation = false;
         finishLoopForMarathon = false;
+        loopRotationFadeActive = false;
         combatPlayActive = false;
         marathonStretchActive = false;
         fadeOutToSilenceAndCooldown("combat_end");
@@ -1634,7 +1698,48 @@ public final class MusicDirector implements PlaybackListener {
         }
     }
 
-    private void beginLoopRotationBreather() {
+    private void maybeFadeLastLoopForRotation() {
+        if (!finishLoopForRotation || loopRotationFadeActive || currentTrack == null) {
+            return;
+        }
+        if (state != MusicDirectorState.PLAYING || !audio.snapshot().playing()) {
+            return;
+        }
+        if (remainingLastLoopMillis() > fadeOutMillis()) {
+            return;
+        }
+        beginLoopRotationFade();
+    }
+
+    private long remainingLastLoopMillis() {
+        long duration = currentTrack == null ? 0L : currentTrack.durationMillis();
+        if (duration <= 0L) {
+            return 0L;
+        }
+        long loopLength = observedLoopMillis > 0L ? observedLoopMillis : duration;
+        long fromTimer = Math.max(0L, loopLength - lastLoopPlayTimer.elapsedMillis());
+        PlaybackSnapshot snapshot = audio.snapshot();
+        long position = snapshot.positionMillis();
+        if (position <= 0L) {
+            return fromTimer;
+        }
+        if (looping || position <= loopLength) {
+            // Looping snapshots, and the first cached snapshot after the cap,
+            // still report modulo position within the current loop.
+            return Math.max(0L, loopLength - position);
+        }
+        // After the loop cap, playback reports absolute frames from the start.
+        // Loop length is the observed wrap-to-wrap period, which is shorter than
+        // the file duration after crossfade overlap and silence trim.
+        long start = lastLoopStartPositionMillis;
+        if (start <= loopLength || position < start) {
+            start = (long) Math.max(0, snapshot.completedLoops()) * loopLength;
+        }
+        long intoLastLoop = Math.max(0L, position - start);
+        return Math.max(0L, loopLength - intoLastLoop);
+    }
+
+    private void beginLoopRotationFade() {
         finishLoopForRotation = false;
         combatPlayActive = false;
         pendingStart = null;
@@ -1643,15 +1748,53 @@ public final class MusicDirector implements PlaybackListener {
         fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END, "loop_rotation");
         currentTrack = null;
         rotationLane = currentPriority;
-        long breather = currentPriority == PlaybackPriority.BOSS
-                ? BOSS_LOOP_BREATHER_MILLIS
-                : COMBAT_LOOP_BREATHER_MILLIS;
-        loopBreatherDurationMillis = fadeOutMillis() + breather;
+        loopRotationFadeActive = true;
+        loopRotationFadeTimer.reset();
+        state = MusicDirectorState.IDLE;
+        long breather = loopRotationBreatherMillis();
+        PlaybackLifecycleLog.loopCapRotation(currentPriority, breather);
+        PlaybackLifecycleLog.combatCooldown("loop_rotation", breather);
+    }
+
+    private void maybeCompleteLoopRotationFade() {
+        if (!loopRotationFadeActive || !loopRotationFadeTimer.hasReached(fadeOutMillis())) {
+            return;
+        }
+        loopRotationFadeActive = false;
+        startLoopRotationBreather();
+    }
+
+    private void beginLoopRotationBreather() {
+        finishLoopForRotation = false;
+        combatPlayActive = false;
+        pendingStart = null;
+        looping = false;
+        audio.setLooping(false);
+        if (audio.snapshot().playing()) {
+            beginLoopRotationFade();
+            return;
+        }
+        fadeOutAndStop(fadeOutMillis(), FadeReason.TRACK_END, "loop_rotation");
+        currentTrack = null;
+        rotationLane = currentPriority;
+        state = MusicDirectorState.IDLE;
+        long breather = loopRotationBreatherMillis();
+        PlaybackLifecycleLog.loopCapRotation(currentPriority, breather);
+        PlaybackLifecycleLog.combatCooldown("loop_rotation", breather);
+        startLoopRotationBreather();
+    }
+
+    private void startLoopRotationBreather() {
+        loopBreatherDurationMillis = loopRotationBreatherMillis();
         loopBreatherActive = true;
         loopBreatherTimer.reset();
         state = MusicDirectorState.IDLE;
-        PlaybackLifecycleLog.loopCapRotation(currentPriority, loopBreatherDurationMillis);
-        PlaybackLifecycleLog.combatCooldown("loop_rotation", loopBreatherDurationMillis);
+    }
+
+    private long loopRotationBreatherMillis() {
+        return currentPriority == PlaybackPriority.BOSS
+                ? BOSS_LOOP_BREATHER_MILLIS
+                : COMBAT_LOOP_BREATHER_MILLIS;
     }
 
     private void beginMarathonBreather() {

@@ -26,6 +26,8 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
     PlaybackListener listener;
     String currentTrackId;
     int completedLoops;
+    boolean lastFadeWhilePlaying;
+    long positionMillis;
 
     @Override
     public void play(LibraryTrack track, PlaybackOptions options) {
@@ -33,6 +35,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
         currentTrackId = track.id();
         looping = options.loop();
         completedLoops = 0;
+        positionMillis = 0L;
         if (listener != null) {
             listener.onPlaybackStarted(track.id());
         }
@@ -45,6 +48,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
 
     @Override
     public void fadeOutAndStop(long fadeMillis, FadeReason reason) {
+        lastFadeWhilePlaying = currentTrackId != null;
         fades.add(new FadeCall(fadeMillis, reason));
         endCurrent(PlaybackEndReason.STOPPED);
     }
@@ -69,7 +73,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
     @Override
     public PlaybackSnapshot snapshot() {
         return new PlaybackSnapshot(
-                currentTrackId != null, paused, currentTrackId, 0L, completedLoops);
+                currentTrackId != null, paused, currentTrackId, positionMillis, completedLoops);
     }
 
     @Override
@@ -87,7 +91,17 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
     void wrapOnce() {
         if (currentTrackId != null && looping) {
             completedLoops++;
+            positionMillis = 0L;
         }
+    }
+
+    /**
+     * Reports absolute playback position the way production does after looping stops.
+     *
+     * @param millis absolute position from the start of playback
+     */
+    void setAbsolutePositionMillis(long millis) {
+        positionMillis = Math.max(0L, millis);
     }
 
     void failCurrent() {
@@ -108,6 +122,7 @@ final class FakeAudioPlayback implements AudioPlaybackPort {
         String ended = currentTrackId;
         currentTrackId = null;
         completedLoops = 0;
+        positionMillis = 0L;
         if (listener != null) {
             listener.onPlaybackEnded(ended, reason);
         }
