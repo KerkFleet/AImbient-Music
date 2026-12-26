@@ -727,7 +727,6 @@ class YamlConfigurationSourceTest {
                 || path.startsWith("music_system.debug.testing.")
                 || path.equals("music_system.audio.volume.music")
                 || path.equals("music_system.audio.volume.relative_to_minecraft")
-                || path.startsWith("music_system.audio.playback.fade_")
                 || path.equals("music_system.audio.playback.preferred_formats");
     }
 

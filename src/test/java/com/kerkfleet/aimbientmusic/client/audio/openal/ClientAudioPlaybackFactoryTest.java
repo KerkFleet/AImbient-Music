@@ -22,6 +22,7 @@ class ClientAudioPlaybackFactoryTest {
         when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_CROSSFADE_CURVE)).thenReturn("linear");
         when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DUCK_LEVEL)).thenReturn(0.4);
         when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DUCK_DURATION_MS)).thenReturn(750);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_FADE_OUT_DURATION)).thenReturn(8.0d);
 
         StreamingSettings settings = ClientAudioPlaybackFactory.settingsFrom(config);
 
@@ -29,6 +30,20 @@ class ClientAudioPlaybackFactoryTest {
         assertEquals(750L, settings.duckDurationMillis());
         assertEquals(0.5f, settings.curve().fadeIn(0.5f), 0.0001f);
         assertEquals(1.0f, settings.volumeMaster(), 0.0001f);
+        assertEquals(8_000L, settings.fadeOutDurationMillis());
+    }
+
+    @Test
+    @DisplayName("Missing fade-out duration uses the 6 s default")
+    void missingFadeOutDurationUsesDefault() {
+        assertEquals(6_000L, ClientAudioPlaybackFactory.settingsFrom(null).fadeOutDurationMillis());
+
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_FADE_OUT_DURATION)).thenReturn(null);
+
+        StreamingSettings settings = ClientAudioPlaybackFactory.settingsFrom(config);
+
+        assertEquals(6_000L, settings.fadeOutDurationMillis());
     }
 
     @Test

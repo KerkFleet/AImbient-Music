@@ -38,6 +38,9 @@ class MusicDirectorCombatCrossfadeTest {
         assertTrue(harness.audio.lastOptions().loop());
         assertTrue(harness.director.looping());
         assertEquals(PlaybackPriority.COMBAT, lastRequest(harness).priority());
+        long fade = harness.audio.lastOptions().fadeInMillis();
+        assertTrue(fade >= MusicDirector.COMBAT_INTERRUPT_FADE_MIN_MILLIS
+                && fade <= MusicDirector.COMBAT_INTERRUPT_FADE_MAX_MILLIS, "combat fade " + fade);
     }
 
     @Test
@@ -58,6 +61,9 @@ class MusicDirectorCombatCrossfadeTest {
         assertTrue(harness.audio.lastOptions().loop());
         assertTrue(harness.director.looping());
         assertEquals(PlaybackPriority.BOSS, lastRequest(harness).priority());
+        long fade = harness.audio.lastOptions().fadeInMillis();
+        assertTrue(fade >= MusicDirector.BOSS_INTERRUPT_FADE_MIN_MILLIS
+                && fade <= MusicDirector.BOSS_INTERRUPT_FADE_MAX_MILLIS, "boss fade " + fade);
     }
 
     private static DirectorHarness playingAmbient(long seed) {

@@ -33,7 +33,7 @@ class MusicDirectorCombatExitFadeTest {
         harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
 
         assertFadedToCooldown(harness, plays, requests);
-        harness.hold(Snapshots.plains(), 3_000L);
+        harness.hold(Snapshots.plains(), DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
         assertFadedToCooldown(harness, plays, requests);
         assertEquals(1L, laneRequests(harness, PlaybackPriority.COMBAT));
     }
@@ -52,10 +52,30 @@ class MusicDirectorCombatExitFadeTest {
         harness.hold(Snapshots.plains(), ContextStabilizer.BOSS_EXIT_QUIET_MILLIS);
 
         assertFadedToCooldown(harness, plays, requests);
-        harness.hold(Snapshots.plains(), 3_000L);
+        harness.hold(Snapshots.plains(), DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
         assertFadedToCooldown(harness, plays, requests);
         assertEquals(1L, laneRequests(harness, PlaybackPriority.BOSS));
         assertEquals(0L, laneRequests(harness, PlaybackPriority.COMBAT));
+    }
+
+    @Test
+    @DisplayName("Combat-end fade uses the configured fade-out duration")
+    void combatEndFadeUsesConfiguredDuration() {
+        DirectorHarness harness = new DirectorHarness(
+                COMBAT_SEED,
+                DirectorSettings.defaults()
+                        .withMusicFrequency(MusicFrequency.BALANCED)
+                        .withFadeOutMillis(9_000L));
+        harness.finishWarmup();
+        harness.completeEntryDelay();
+        harness.observe(combatSnapshot(harness));
+        assertCombatLanePlaying(harness, PlaybackPriority.COMBAT);
+
+        harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+
+        assertEquals(1, harness.audio.fades.size());
+        assertEquals(9_000L, harness.audio.fades.get(0).fadeMillis());
+        assertEquals(FadeReason.TRACK_END, harness.audio.fades.get(0).reason());
     }
 
     private static void assertCombatLanePlaying(DirectorHarness harness, PlaybackPriority priority) {
@@ -70,7 +90,7 @@ class MusicDirectorCombatExitFadeTest {
         assertFalse(harness.director.looping());
         assertFalse(harness.audio.looping);
         assertEquals(1, harness.audio.fades.size());
-        assertEquals(3_000L, harness.audio.fades.get(0).fadeMillis());
+        assertEquals(DirectorSettings.DEFAULT_FADE_OUT_MILLIS, harness.audio.fades.get(0).fadeMillis());
         assertEquals(FadeReason.TRACK_END, harness.audio.fades.get(0).reason());
         assertEquals(plays, harness.audio.plays.size());
         assertEquals(requests, harness.library.requests.size());

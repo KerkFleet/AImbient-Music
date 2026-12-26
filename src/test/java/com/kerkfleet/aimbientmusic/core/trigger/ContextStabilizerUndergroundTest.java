@@ -10,18 +10,19 @@ import org.junit.jupiter.api.Test;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 
 /**
- * Fake-clock and fixed-seed tests for environment dwell.
+ * Fake-clock tests for environment dwell.
  *
- * Surface, cave, and underwater share one jittered 4-7 s pause-aware dwell.
+ * Surface, cave, and underwater share one fixed 10 s pause-aware dwell.
  * The settled snapshot keeps the accepted environment until that dwell ends.
  */
 class ContextStabilizerUndergroundTest {
 
     private static final long SEED = 99L;
+    private static final long DWELL = ContextStabilizer.UNDERGROUND_DWELL_MILLIS;
 
     @Test
-    @DisplayName("Underground flag must hold its drawn 4-7 s dwell")
-    void undergroundMustHoldDrawnDwell() {
+    @DisplayName("Underground flag must hold the fixed 10 s dwell")
+    void undergroundMustHoldFixedDwell() {
         StabilizerHarness harness = new StabilizerHarness(SEED);
         ContextSnapshot cave = Snapshots.builder().underground(true).build();
 
@@ -29,21 +30,17 @@ class ContextStabilizerUndergroundTest {
         harness.observe(cave);
         assertFalse(harness.stabilizer.settled().underground());
 
-        harness.hold(cave, 3_000L);
+        harness.hold(cave, DWELL - 1_000L);
         assertFalse(harness.stabilizer.settled().underground());
         assertFalse(harness.lastTick.triggers().contains(StabilizedTrigger.UNDERGROUND_CHANGE));
 
-        long remaining = harness.holdUntil(
-                cave,
-                5_000L,
-                current -> current.stabilizer.settled().underground());
-        long drawn = 3_000L + remaining;
+        harness.hold(cave, 1_000L);
         assertTrue(harness.stabilizer.settled().underground());
-        assertTrue(drawn >= 4_000L && drawn <= 7_000L);
+        assertTrue(harness.lastTick.triggers().contains(StabilizedTrigger.UNDERGROUND_CHANGE));
     }
 
     @Test
-    @DisplayName("Underground flicker shorter than the drawn dwell emits nothing")
+    @DisplayName("Underground flicker shorter than the 10 s dwell emits nothing")
     void shortUndergroundFlickerEmitsNothing() {
         StabilizerHarness harness = new StabilizerHarness(SEED);
         ContextSnapshot cave = Snapshots.builder().underground(true).build();
@@ -51,7 +48,7 @@ class ContextStabilizerUndergroundTest {
         harness.observe(Snapshots.plains());
         harness.hold(cave, 2_000L);
         harness.hold(Snapshots.plains(), 1_000L);
-        harness.hold(Snapshots.plains(), 8_000L);
+        harness.hold(Snapshots.plains(), DWELL);
 
         assertFalse(harness.stabilizer.settled().underground());
         assertEquals(ContextFingerprint.ENVIRONMENT_SURFACE, harness.stabilizer.settled().environment());
@@ -59,20 +56,15 @@ class ContextStabilizerUndergroundTest {
     }
 
     @Test
-    @DisplayName("Surface to underwater emits underground change only after the drawn dwell")
-    void surfaceToUnderwaterEmitsUndergroundChangeOnlyAfterDrawnDwell() {
-        long drawn = millisUntilEnvironmentSettles(
-                ContextFingerprint.ENVIRONMENT_SURFACE,
-                ContextFingerprint.ENVIRONMENT_UNDERWATER);
-        assertDrawnDwell(drawn);
-
+    @DisplayName("Surface to underwater emits underground change only after the 10 s dwell")
+    void surfaceToUnderwaterEmitsUndergroundChangeOnlyAfterDwell() {
         StabilizerHarness harness = new StabilizerHarness(SEED);
         ContextSnapshot underwater = environment(ContextFingerprint.ENVIRONMENT_UNDERWATER);
         harness.observe(Snapshots.plains());
         harness.observe(underwater);
         assertEquals(Snapshots.plains(), harness.stabilizer.settled());
 
-        elapseWithoutUndergroundChange(harness, underwater, drawn - 1_000L);
+        elapseWithoutUndergroundChange(harness, underwater, DWELL - 1_000L);
         assertEquals(Snapshots.plains(), harness.stabilizer.settled());
 
         StabilizerTick settled = elapse(harness, underwater, 1_000L);
@@ -81,13 +73,8 @@ class ContextStabilizerUndergroundTest {
     }
 
     @Test
-    @DisplayName("Underwater to surface emits underground change only after the drawn dwell")
-    void underwaterToSurfaceEmitsUndergroundChangeOnlyAfterDrawnDwell() {
-        long drawn = millisUntilEnvironmentSettles(
-                ContextFingerprint.ENVIRONMENT_UNDERWATER,
-                ContextFingerprint.ENVIRONMENT_SURFACE);
-        assertDrawnDwell(drawn);
-
+    @DisplayName("Underwater to surface emits underground change only after the 10 s dwell")
+    void underwaterToSurfaceEmitsUndergroundChangeOnlyAfterDwell() {
         StabilizerHarness harness = new StabilizerHarness(SEED);
         ContextSnapshot underwater = environment(ContextFingerprint.ENVIRONMENT_UNDERWATER);
         ContextSnapshot surface = Snapshots.plains();
@@ -95,7 +82,7 @@ class ContextStabilizerUndergroundTest {
         harness.observe(surface);
         assertEquals(underwater, harness.stabilizer.settled());
 
-        elapseWithoutUndergroundChange(harness, surface, drawn - 1_000L);
+        elapseWithoutUndergroundChange(harness, surface, DWELL - 1_000L);
         assertEquals(underwater, harness.stabilizer.settled());
 
         StabilizerTick settled = elapse(harness, surface, 1_000L);
@@ -104,47 +91,35 @@ class ContextStabilizerUndergroundTest {
     }
 
     @Test
-    @DisplayName("Underwater shorter than the drawn dwell emits nothing and keeps surface")
-    void underwaterShorterThanDrawnDwellKeepsSurface() {
-        long drawn = millisUntilEnvironmentSettles(
-                ContextFingerprint.ENVIRONMENT_SURFACE,
-                ContextFingerprint.ENVIRONMENT_UNDERWATER);
+    @DisplayName("Underwater shorter than the 10 s dwell emits nothing and keeps surface")
+    void underwaterShorterThanDwellKeepsSurface() {
         StabilizerHarness harness = new StabilizerHarness(SEED);
         ContextSnapshot underwater = environment(ContextFingerprint.ENVIRONMENT_UNDERWATER);
 
         harness.observe(Snapshots.plains());
         harness.observe(underwater);
-        elapseWithoutUndergroundChange(harness, underwater, drawn - 1_000L);
+        elapseWithoutUndergroundChange(harness, underwater, DWELL - 1_000L);
         assertEquals(Snapshots.plains(), harness.stabilizer.settled());
 
         harness.observe(Snapshots.plains());
-        elapseWithoutUndergroundChange(
-                harness,
-                Snapshots.plains(),
-                ContextStabilizer.UNDERGROUND_DWELL_MAX_MILLIS + 1_000L);
+        elapseWithoutUndergroundChange(harness, Snapshots.plains(), DWELL + 1_000L);
         assertEquals(Snapshots.plains(), harness.stabilizer.settled());
         assertEquals(ContextFingerprint.ENVIRONMENT_SURFACE, harness.stabilizer.settled().environment());
     }
 
     @Test
-    @DisplayName("Cave peek shorter than the drawn dwell emits nothing and keeps surface")
-    void cavePeekShorterThanDrawnDwellKeepsSurface() {
-        long drawn = millisUntilEnvironmentSettles(
-                ContextFingerprint.ENVIRONMENT_SURFACE,
-                ContextFingerprint.ENVIRONMENT_CAVE);
+    @DisplayName("Cave peek shorter than the 10 s dwell emits nothing and keeps surface")
+    void cavePeekShorterThanDwellKeepsSurface() {
         StabilizerHarness harness = new StabilizerHarness(SEED);
         ContextSnapshot cave = environment(ContextFingerprint.ENVIRONMENT_CAVE);
 
         harness.observe(Snapshots.plains());
         harness.observe(cave);
-        elapseWithoutUndergroundChange(harness, cave, drawn - 1_000L);
+        elapseWithoutUndergroundChange(harness, cave, DWELL - 1_000L);
         assertEquals(Snapshots.plains(), harness.stabilizer.settled());
 
         harness.observe(Snapshots.plains());
-        elapseWithoutUndergroundChange(
-                harness,
-                Snapshots.plains(),
-                ContextStabilizer.UNDERGROUND_DWELL_MAX_MILLIS + 1_000L);
+        elapseWithoutUndergroundChange(harness, Snapshots.plains(), DWELL + 1_000L);
         assertEquals(Snapshots.plains(), harness.stabilizer.settled());
         assertEquals(ContextFingerprint.ENVIRONMENT_SURFACE, harness.stabilizer.settled().environment());
         assertFalse(harness.stabilizer.settled().underground());
@@ -153,9 +128,6 @@ class ContextStabilizerUndergroundTest {
     @Test
     @DisplayName("Environment dwell does not advance while paused")
     void environmentDwellDoesNotAdvanceWhilePaused() {
-        long drawn = millisUntilEnvironmentSettles(
-                ContextFingerprint.ENVIRONMENT_SURFACE,
-                ContextFingerprint.ENVIRONMENT_UNDERWATER);
         StabilizerHarness harness = new StabilizerHarness(SEED);
         ContextSnapshot underwater = environment(ContextFingerprint.ENVIRONMENT_UNDERWATER);
         ContextSnapshot pausedUnderwater = Snapshots.builder()
@@ -166,18 +138,14 @@ class ContextStabilizerUndergroundTest {
         harness.observe(Snapshots.plains());
         harness.observe(underwater);
 
-        long beforePause = 3_000L;
-        elapseWithoutUndergroundChange(harness, underwater, beforePause);
+        elapseWithoutUndergroundChange(harness, underwater, 3_000L);
         assertEquals(Snapshots.plains(), harness.stabilizer.settled());
 
         elapseWithoutUndergroundChange(harness, pausedUnderwater, 10_000L);
         assertEquals(Snapshots.plains(), harness.stabilizer.settled());
 
-        long afterPause = drawn - beforePause;
-        if (afterPause > 1_000L) {
-            elapseWithoutUndergroundChange(harness, underwater, afterPause - 1_000L);
-            assertEquals(Snapshots.plains(), harness.stabilizer.settled());
-        }
+        elapseWithoutUndergroundChange(harness, underwater, DWELL - 3_000L - 1_000L);
+        assertEquals(Snapshots.plains(), harness.stabilizer.settled());
 
         StabilizerTick settled = elapse(harness, underwater, 1_000L);
         assertEquals(underwater, harness.stabilizer.settled());
@@ -200,31 +168,13 @@ class ContextStabilizerUndergroundTest {
         assertFalse(changed.triggers().contains(StabilizedTrigger.UNDERGROUND_CHANGE));
         assertEquals(netherUnderwater, harness.stabilizer.settled());
 
-        elapseWithoutUndergroundChange(
-                harness,
-                netherUnderwater,
-                ContextStabilizer.UNDERGROUND_DWELL_MAX_MILLIS + 1_000L);
+        elapseWithoutUndergroundChange(harness, netherUnderwater, DWELL + 1_000L);
         assertEquals(netherUnderwater, harness.stabilizer.settled());
         assertFalse(harness.lastTick.triggers().contains(StabilizedTrigger.UNDERGROUND_CHANGE));
     }
 
     private static ContextSnapshot environment(String environment) {
         return Snapshots.builder().environment(environment).build();
-    }
-
-    private static long millisUntilEnvironmentSettles(String from, String to) {
-        StabilizerHarness harness = new StabilizerHarness(SEED);
-        harness.observe(environment(from));
-        harness.observe(environment(to));
-        return harness.holdUntil(
-                environment(to),
-                ContextStabilizer.UNDERGROUND_DWELL_MAX_MILLIS + 1_000L,
-                current -> to.equals(current.stabilizer.settled().environment()));
-    }
-
-    private static void assertDrawnDwell(long drawnMillis) {
-        assertTrue(drawnMillis >= ContextStabilizer.UNDERGROUND_DWELL_MIN_MILLIS
-                && drawnMillis <= ContextStabilizer.UNDERGROUND_DWELL_MAX_MILLIS);
     }
 
     private static StabilizerTick elapse(

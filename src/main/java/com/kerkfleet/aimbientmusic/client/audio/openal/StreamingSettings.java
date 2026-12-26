@@ -3,13 +3,14 @@ package com.kerkfleet.aimbientmusic.client.audio.openal;
 /**
  * Streaming, fade, and duck settings for {@link OpenAlStreamingPlayback}.
  *
- * @param curve            fade curve
- * @param duckLevel        ducked gain multiplier, default 0.25
- * @param duckDurationMillis duck ramp duration, default 500
- * @param buffersPerSlot   streaming buffers per slot
- * @param bufferMillis     target duration of one streaming buffer
- * @param sliderRefreshMillis how often Master/Music sliders are re-read
- * @param volumeMaster     configured {@code music_system.audio.volume.master}, default 1
+ * @param curve                 fade curve
+ * @param duckLevel             ducked gain multiplier, default 0.25
+ * @param duckDurationMillis    duck ramp duration, default 500
+ * @param buffersPerSlot        streaming buffers per slot
+ * @param bufferMillis          target duration of one streaming buffer
+ * @param sliderRefreshMillis   how often Master/Music sliders are re-read
+ * @param volumeMaster          configured {@code music_system.audio.volume.master}, default 1
+ * @param fadeOutDurationMillis configured fade-out length, default 6 s
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -21,7 +22,12 @@ public record StreamingSettings(
         int buffersPerSlot,
         int bufferMillis,
         long sliderRefreshMillis,
-        float volumeMaster) {
+        float volumeMaster,
+        long fadeOutDurationMillis) {
+
+    static final long DEFAULT_FADE_OUT_MILLIS = 6_000L;
+    static final long MIN_FADE_OUT_MILLIS = 1_000L;
+    static final long MAX_FADE_OUT_MILLIS = 15_000L;
 
     /**
      * Spec defaults: equal-power curve, 25% duck over 0.5 s, 4 x 0.25 s buffers.
@@ -36,7 +42,8 @@ public record StreamingSettings(
                 4,
                 250,
                 1000L,
-                1.0f);
+                1.0f,
+                DEFAULT_FADE_OUT_MILLIS);
     }
 
     /**
@@ -50,6 +57,7 @@ public record StreamingSettings(
         bufferMillis = Math.max(20, bufferMillis);
         sliderRefreshMillis = Math.max(1L, sliderRefreshMillis);
         volumeMaster = clampVolume(volumeMaster);
+        fadeOutDurationMillis = clampFadeOut(fadeOutDurationMillis);
     }
 
     private static float clampVolume(float value) {
@@ -67,5 +75,15 @@ public record StreamingSettings(
             return 1.0f;
         }
         return value;
+    }
+
+    private static long clampFadeOut(long millis) {
+        if (millis < MIN_FADE_OUT_MILLIS) {
+            return MIN_FADE_OUT_MILLIS;
+        }
+        if (millis > MAX_FADE_OUT_MILLIS) {
+            return MAX_FADE_OUT_MILLIS;
+        }
+        return millis;
     }
 }

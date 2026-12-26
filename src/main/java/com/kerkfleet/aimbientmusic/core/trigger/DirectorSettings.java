@@ -18,6 +18,7 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
  * @param vignetteChance       retained ambient setting, default 0.17; length policy ignores it
  * @param ambientNudgeChance   dawn/dusk/thunderstorm IDLE nudge, default 0.45
  * @param warmupMillis         unpaused world-join warm-up, default 12 s
+ * @param fadeOutMillis        interrupt, combat-end, and stark-change fade-out, default 6 s
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -29,13 +30,17 @@ public record DirectorSettings(
         double softTriggerRoll,
         double vignetteChance,
         double ambientNudgeChance,
-        long warmupMillis) {
+        long warmupMillis,
+        long fadeOutMillis) {
 
     static final double DEFAULT_SOFT_TRIGGER_ROLL = 0.70;
     static final double DEFAULT_VIGNETTE_CHANCE = 0.17;
     static final double DEFAULT_AMBIENT_NUDGE_CHANCE = 0.45;
     static final long DEFAULT_WARMUP_MILLIS = 12_000L;
     static final int DEFAULT_GENERATION_FREQUENCY = 100;
+    static final long DEFAULT_FADE_OUT_MILLIS = 6_000L;
+    static final long MIN_FADE_OUT_MILLIS = 1_000L;
+    static final long MAX_FADE_OUT_MILLIS = 15_000L;
 
     /**
      * Rejects missing enums and clamps numeric ranges.
@@ -50,6 +55,7 @@ public record DirectorSettings(
         if (warmupMillis < 0L) {
             warmupMillis = 0L;
         }
+        fadeOutMillis = clamp(fadeOutMillis, MIN_FADE_OUT_MILLIS, MAX_FADE_OUT_MILLIS);
     }
 
     /**
@@ -65,7 +71,8 @@ public record DirectorSettings(
                 DEFAULT_SOFT_TRIGGER_ROLL,
                 DEFAULT_VIGNETTE_CHANCE,
                 DEFAULT_AMBIENT_NUDGE_CHANCE,
-                DEFAULT_WARMUP_MILLIS);
+                DEFAULT_WARMUP_MILLIS,
+                DEFAULT_FADE_OUT_MILLIS);
     }
 
     /**
@@ -82,7 +89,8 @@ public record DirectorSettings(
                 softTriggerRoll,
                 vignetteChance,
                 ambientNudgeChance,
-                warmupMillis);
+                warmupMillis,
+                fadeOutMillis);
     }
 
     /**
@@ -99,7 +107,8 @@ public record DirectorSettings(
                 softTriggerRoll,
                 vignetteChance,
                 ambientNudgeChance,
-                warmupMillis);
+                warmupMillis,
+                fadeOutMillis);
     }
 
     /**
@@ -116,7 +125,26 @@ public record DirectorSettings(
                 softTriggerRoll,
                 vignetteChance,
                 ambientNudgeChance,
-                warmupMillis);
+                warmupMillis,
+                fadeOutMillis);
+    }
+
+    /**
+     * Returns a copy with a different fade-out duration.
+     *
+     * @param millis fade-out milliseconds, clamped to 1-15 s
+     * @return updated settings
+     */
+    public DirectorSettings withFadeOutMillis(long millis) {
+        return new DirectorSettings(
+                musicFrequency,
+                trackLength,
+                generationFrequency,
+                softTriggerRoll,
+                vignetteChance,
+                ambientNudgeChance,
+                warmupMillis,
+                millis);
     }
 
     /**
@@ -129,6 +157,10 @@ public record DirectorSettings(
     }
 
     private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static long clamp(long value, long min, long max) {
         return Math.max(min, Math.min(max, value));
     }
 

@@ -18,6 +18,10 @@ music_system:
       # 0.0-1.0
       master: 1.0
     playback:
+      # Fade-in length in seconds
+      fade_in_duration: 2.0
+      # Fade-out length in seconds, 1.0-15.0
+      fade_out_duration: 6.0
       # equal_power or linear
       crossfade_curve: equal_power
       # Relative gain while ducked, 0.0-1.0

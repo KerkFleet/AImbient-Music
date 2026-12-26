@@ -178,7 +178,8 @@ class MusicDirectorInFlightGenerationTest {
                 1.0,
                 0.17,
                 0.45,
-                0L);
+                0L,
+                DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
     }
 
     private static ContextSnapshot nether() {

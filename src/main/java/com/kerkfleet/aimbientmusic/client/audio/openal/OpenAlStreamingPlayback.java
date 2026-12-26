@@ -155,7 +155,17 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
 
     @Override
     public void fadeOutAndStop(long fadeMillis, FadeReason reason) {
-        enqueue(() -> beginFadeOut(Math.max(0L, fadeMillis), reason == null ? FadeReason.TRACK_END : reason));
+        FadeReason fadeReason = reason == null ? FadeReason.TRACK_END : reason;
+        enqueue(() -> beginFadeOut(resolveFadeOutMillis(fadeMillis), fadeReason));
+    }
+
+    /**
+     * Fade-out length from YAML, used when a caller omits a positive duration.
+     *
+     * @return configured fade-out milliseconds
+     */
+    public long fadeOutDurationMillis() {
+        return settings.fadeOutDurationMillis();
     }
 
     @Override
@@ -499,6 +509,16 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
                 notifyEnded(id, PlaybackEndReason.FAILED);
             }
         }
+    }
+
+    private long resolveFadeOutMillis(long fadeMillis) {
+        if (fadeMillis > 0L) {
+            return fadeMillis;
+        }
+        if (fadeMillis == 0L) {
+            return 0L;
+        }
+        return settings.fadeOutDurationMillis();
     }
 
     private void beginFadeOut(long fadeMillis, FadeReason reason) {

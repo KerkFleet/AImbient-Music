@@ -75,7 +75,7 @@ The pause-screen status button (and the unbound `Open AImbient Music Status` key
 Settings that exist in the YAML file include:
 
 - **Volume** — `music_system.audio.volume.*`, including `relative_to_minecraft` so playback follows the in-game music slider
-- **Fade timing** — `music_system.audio.playback.fade_in_duration` and `fade_out_duration`
+- **Fade timing** — `music_system.audio.playback.fade_in_duration` (default `2.0`) and `fade_out_duration` (default `6.0`, range `1.0`-`15.0`)
 - **New generation probability** — `music_system.strategies.track_selection.generation.new_generation_probability` (default `0.3`)
 - **Playback frequency** — `music_system.strategies.cooldown.frequency_setting`: `rare`, `normal`, or `frequent`
 - **Debug logging** — `music_system.debug.enable_logging`
