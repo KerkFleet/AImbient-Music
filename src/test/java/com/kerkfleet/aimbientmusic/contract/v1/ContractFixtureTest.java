@@ -34,6 +34,18 @@ class ContractFixtureTest {
             "error.schema.json");
 
     @Test
+    @DisplayName("contracts/v1 contains the shared activity label list")
+    void activityLabelsFileExistsAndParses() throws Exception {
+        Path path = CONTRACTS.resolve("activity-labels.json");
+        assertTrue(Files.isRegularFile(path), "missing activity-labels.json");
+        Map<String, Object> table = ContractJson.asObject(
+                ContractJson.parse(Files.readString(path, StandardCharsets.UTF_8)));
+        assertEquals(1L, table.get("schema_version"));
+        assertFalse(ContractJson.asArray(table.get("labels")).isEmpty());
+        assertFalse(ContractJson.asArray(table.get("labels")).contains("combat"));
+    }
+
+    @Test
     @DisplayName("contracts/v1 contains the shared biome category table")
     void biomeCategoriesTableExistsAndParses() throws Exception {
         Path path = CONTRACTS.resolve("biome-categories.json");

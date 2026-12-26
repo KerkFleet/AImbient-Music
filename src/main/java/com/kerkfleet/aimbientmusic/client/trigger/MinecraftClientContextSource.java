@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
+import com.kerkfleet.aimbientmusic.client.gather.ActivityDetector;
 import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
 import com.kerkfleet.aimbientmusic.client.gather.LocationClassifier;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
@@ -24,6 +25,7 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 public final class MinecraftClientContextSource implements ClientContextSource {
 
     private final MinecraftGameStateGatherer gatherer;
+    private final ActivityDetector activityDetector;
 
     /**
      * Creates a source backed by the Minecraft gatherer.
@@ -33,8 +35,24 @@ public final class MinecraftClientContextSource implements ClientContextSource {
      */
     public MinecraftClientContextSource(
             MinecraftGameStateGatherer gatherer, IConfigurationManager configManager) {
+        this(gatherer, configManager, new ActivityDetector());
+    }
+
+    /**
+     * Creates a source that reads sneak, building, and mining from a detector.
+     *
+     * @param gatherer          client gatherer
+     * @param configManager     configuration manager kept for existing wiring
+     * @param activityDetector  sneak, building, and mining detector
+     */
+    public MinecraftClientContextSource(
+            MinecraftGameStateGatherer gatherer,
+            IConfigurationManager configManager,
+            ActivityDetector activityDetector) {
         this.gatherer = Objects.requireNonNull(gatherer, "gatherer cannot be null");
         Objects.requireNonNull(configManager, "configManager cannot be null");
+        this.activityDetector = Objects.requireNonNull(
+                activityDetector, "activityDetector cannot be null");
     }
 
     @Override
@@ -53,14 +71,22 @@ public final class MinecraftClientContextSource implements ClientContextSource {
         if (nearest < 0.0) {
             nearest = Double.POSITIVE_INFINITY;
         }
+        activityDetector.observeSneak(state.isSneaking());
+        String vehicleLabel = "";
+        if (state.isRiding() && !state.isSailing()) {
+            vehicleLabel = SnapshotLabels.vehicleActivity(state.getVehicleTypeId());
+        }
         String activity = SnapshotLabels.activity(
                 state.isElytraFlying(),
                 state.isFlying(),
                 state.isSailing(),
-                state.isRiding(),
+                vehicleLabel,
                 state.isSwimming(),
                 state.isFishing(),
                 state.isSleeping(),
+                activityDetector.sneaking(),
+                activityDetector.building(),
+                activityDetector.mining(),
                 state.isSprinting(),
                 state.getMovementSpeed());
         LocationClassifier.Location location = LocationClassifier.classify(

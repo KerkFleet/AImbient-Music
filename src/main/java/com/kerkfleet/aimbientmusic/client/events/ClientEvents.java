@@ -8,6 +8,7 @@ import com.kerkfleet.aimbientmusic.client.MinecraftGameStateGatherer;
 import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSilencer;
 import com.kerkfleet.aimbientmusic.client.audio.VanillaMusicSuppressionPolicy;
 import com.kerkfleet.aimbientmusic.client.audio.openal.MinecraftVolumeSource;
+import com.kerkfleet.aimbientmusic.client.gather.ActivityDetector;
 import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
 import com.kerkfleet.aimbientmusic.client.gui.FreePackConsentScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
@@ -26,16 +27,27 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.ShovelItem;
+import net.minecraft.world.level.Level;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.registries.ForgeRegistries;
 
 /**
  * Client-side event handlers for AImbient Music.
@@ -52,6 +64,9 @@ public class ClientEvents {
     private static int tickCount;
     private static ClientContextAdapter contextAdapter;
     private static MinecraftGameStateGatherer gatherer;
+    private static final ActivityDetector ACTIVITY_DETECTOR = new ActivityDetector();
+    private static BlockPos lastBreakPos;
+    private static boolean breakCounted;
     private static final ByokPauseNotice BYOK_PAUSE_NOTICE = new ByokPauseNotice();
     private static final HostedLimitNotice HOSTED_LIMIT_NOTICE = new HostedLimitNotice();
     private static final FreePackConsentNotice FREE_PACK_CONSENT_NOTICE = new FreePackConsentNotice();
@@ -78,6 +93,7 @@ public class ClientEvents {
             if (minecraft == null) {
                 return;
             }
+            observeActivity(minecraft);
             openStatusScreenIfRequested(minecraft);
             boolean playerPresent = minecraft.player != null;
             boolean levelPresent = minecraft.level != null;
@@ -137,6 +153,57 @@ public class ClientEvents {
             }
         } catch (Exception failure) {
             AImbientMusic.LOGGER.error("Error handling PlaySoundEvent", failure);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onBlockPlaced(BlockEvent.EntityPlaceEvent event) {
+        try {
+            if (event == null || !isClientLevel(event.getLevel())) {
+                return;
+            }
+            if (!isLocalPlayer(event.getEntity())) {
+                return;
+            }
+            ACTIVITY_DETECTOR.recordPlacement();
+        } catch (Exception failure) {
+            AImbientMusic.LOGGER.error("Error recording block placement", failure);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        try {
+            if (event == null || !isClientLevel(event.getLevel()) || !isLocalPlayer(event.getEntity())) {
+                return;
+            }
+            LocalPlayer player = Minecraft.getInstance().player;
+            boolean miningTool = player != null && holdingMiningTool(player);
+            PlayerInteractEvent.LeftClickBlock.Action action = event.getAction();
+            if (action == PlayerInteractEvent.LeftClickBlock.Action.START
+                    || action == PlayerInteractEvent.LeftClickBlock.Action.CLIENT_HOLD) {
+                if (miningTool) {
+                    ACTIVITY_DETECTOR.observeBreaking(true);
+                    lastBreakPos = event.getPos();
+                    breakCounted = false;
+                }
+                return;
+            }
+            if (action == PlayerInteractEvent.LeftClickBlock.Action.STOP) {
+                if (miningTool && !breakCounted) {
+                    ACTIVITY_DETECTOR.recordBreak();
+                    breakCounted = true;
+                }
+                ACTIVITY_DETECTOR.observeBreaking(false);
+                lastBreakPos = null;
+                return;
+            }
+            if (action == PlayerInteractEvent.LeftClickBlock.Action.ABORT) {
+                ACTIVITY_DETECTOR.observeBreaking(false);
+                lastBreakPos = null;
+            }
+        } catch (Exception failure) {
+            AImbientMusic.LOGGER.error("Error recording block break", failure);
         }
     }
 
@@ -273,7 +340,7 @@ public class ClientEvents {
         IConfigurationManager configManager = systemManager.getConfigManager();
         gatherer = new MinecraftGameStateGatherer(minecraft, configManager);
         contextAdapter = new ClientContextAdapter(
-                new MinecraftClientContextSource(gatherer, configManager),
+                new MinecraftClientContextSource(gatherer, configManager, ACTIVITY_DETECTOR),
                 systemManager.clock());
         return contextAdapter;
     }
@@ -288,6 +355,9 @@ public class ClientEvents {
         if (gatherer != null) {
             gatherer.resetCombatMemory();
         }
+        ACTIVITY_DETECTOR.reset();
+        lastBreakPos = null;
+        breakCounted = false;
         BYOK_PAUSE_NOTICE.reset();
         HOSTED_LIMIT_NOTICE.reset();
         FREE_PACK_CONSENT_NOTICE.reset();
@@ -352,6 +422,55 @@ public class ClientEvents {
                     "Vanilla music setting could not be read; vanilla music suppression stays on");
             return false;
         }
+    }
+
+    private static void observeActivity(Minecraft minecraft) {
+        LocalPlayer player = minecraft.player;
+        if (player == null || minecraft.level == null) {
+            ACTIVITY_DETECTOR.observeSneak(false);
+            ACTIVITY_DETECTOR.observeBreaking(false);
+            return;
+        }
+        ACTIVITY_DETECTOR.observeSneak(player.isShiftKeyDown());
+        boolean mining = minecraft.gameMode != null
+                && minecraft.gameMode.isDestroying()
+                && holdingMiningTool(player);
+        ACTIVITY_DETECTOR.observeBreaking(mining);
+        if (mining) {
+            return;
+        }
+        BlockPos breakPos = lastBreakPos;
+        if (breakPos != null && !breakCounted && minecraft.level.getBlockState(breakPos).isAir()) {
+            ACTIVITY_DETECTOR.recordBreak();
+            breakCounted = true;
+            lastBreakPos = null;
+        }
+    }
+
+    private static boolean holdingMiningTool(LocalPlayer player) {
+        ItemStack stack = player.getMainHandItem();
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        Item item = stack.getItem();
+        if (item instanceof PickaxeItem || item instanceof ShovelItem) {
+            return true;
+        }
+        ResourceLocation key = ForgeRegistries.ITEMS.getKey(item);
+        if (key == null) {
+            return false;
+        }
+        String path = key.getPath();
+        return path.contains("pickaxe") || path.contains("shovel");
+    }
+
+    private static boolean isLocalPlayer(Entity entity) {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft != null && entity != null && entity == minecraft.player;
+    }
+
+    private static boolean isClientLevel(Object level) {
+        return level instanceof Level world && world.isClientSide();
     }
 
     private static boolean isDebugLoggingEnabled(MusicSystemManager systemManager) {
