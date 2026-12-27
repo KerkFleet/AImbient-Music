@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -380,6 +382,13 @@ class MusicDirectorCombatLoopTest {
     }
 
     @Test
+    @DisplayName("Combat and boss loop 3 play in full when saved duration is missing and loop length is observed")
+    void combatAndBossLoopThreePlayInFullWhenSavedDurationIsMissing() {
+        assertLoopThreePlaysInFullWhenSavedDurationIsMissing(true, SEED + 16);
+        assertLoopThreePlaysInFullWhenSavedDurationIsMissing(false, SEED + 17);
+    }
+
+    @Test
     @DisplayName("A single saved combat track replays after the breather when generation is unavailable")
     void singleSavedCombatTrackReplaysAfterBreather() {
         DirectorHarness harness = combatHarness(SEED + 2);
@@ -575,6 +584,85 @@ class MusicDirectorCombatLoopTest {
 
         assertEquals(MusicDirectorState.PLAYING, harness.director.state());
         assertEquals(secondId, harness.audio.currentTrackId);
+    }
+
+    private static void assertLoopThreePlaysInFullWhenSavedDurationIsMissing(
+            boolean combat, long seed) {
+        DirectorHarness harness = combatHarness(seed);
+        String firstId = combat ? "combat-nodur-a" : "boss-nodur-a";
+        String secondId = combat ? "combat-nodur-b" : "boss-nodur-b";
+        long loopPeriod = 105_000L;
+        LibraryTrack first = trackWithDuration(firstId, 0L);
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, secondId);
+        harness.library.pinTrackWithAlternate(first, second);
+        if (combat) {
+            enterCombat(harness);
+        } else {
+            enterBoss(harness);
+        }
+        harness.completeEntryDelay();
+        assertEquals(0L, first.durationMillis());
+        assertEquals(firstId, harness.audio.currentTrackId);
+
+        playUnknownDurationLoop(harness, loopPeriod, combat);
+        playUnknownDurationLoop(harness, loopPeriod, combat);
+        assertTrue(harness.audio.fades.isEmpty(),
+                "fade must not start on the completed=2 wrap tick when saved duration is missing");
+        assertEquals(firstId, harness.audio.currentTrackId);
+        assertEquals(2, harness.audio.completedLoops);
+        assertFalse(harness.director.looping());
+        assertEquals(loopPeriod, harness.audio.positionMillis,
+                "wrap must leave playback position at the previous loop end");
+
+        harness.audio.setAbsolutePositionMillis(0L);
+        holdLaneAdvancingAbsolutePosition(harness, combat, 1_000L);
+        assertTrue(harness.audio.fades.isEmpty(),
+                "fade must not start at the beginning of loop 3 when saved duration is missing");
+        assertEquals(firstId, harness.audio.currentTrackId);
+
+        holdLaneAdvancingAbsolutePosition(
+                harness, combat, loopPeriod - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 2_000L);
+        assertTrue(harness.audio.fades.isEmpty(), "fade must wait until the last fade window of loop 3");
+        assertEquals(firstId, harness.audio.currentTrackId);
+
+        holdLaneAdvancingAbsolutePosition(harness, combat, 1_000L);
+        assertEquals(1, harness.audio.fades.size());
+        assertTrue(harness.audio.lastFadeWhilePlaying,
+                "loop 3 must still be playing when the rotation fade starts");
+        assertEquals(DirectorSettings.DEFAULT_FADE_OUT_MILLIS, harness.audio.fades.get(0).fadeMillis());
+
+        holdLane(harness, combat, DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
+        int playsAfterFade = harness.audio.plays.size();
+        long breather = combat
+                ? MusicDirector.COMBAT_LOOP_BREATHER_MILLIS
+                : MusicDirector.BOSS_LOOP_BREATHER_MILLIS;
+        holdLane(harness, combat, breather - 1_000L);
+        assertEquals(playsAfterFade, harness.audio.plays.size());
+        holdLane(harness, combat, 2_000L);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(secondId, harness.audio.currentTrackId);
+    }
+
+    private static LibraryTrack trackWithDuration(String id, long durationMillis) {
+        return new LibraryTrack(
+                id,
+                Path.of("fake", id + ".ogg"),
+                durationMillis,
+                TrackLengthBucket.MEDIUM,
+                null,
+                false,
+                true);
+    }
+
+    private static void playUnknownDurationLoop(
+            DirectorHarness harness, long loopPeriodMillis, boolean combat) {
+        harness.audio.setAbsolutePositionMillis(0L);
+        holdLaneAdvancingAbsolutePosition(harness, combat, loopPeriodMillis);
+        harness.audio.wrapOnce();
+        harness.audio.setAbsolutePositionMillis(loopPeriodMillis);
+        holdLane(harness, combat, 1_000L);
     }
 
     private static void playLoopLeavingCumulativeEnd(

@@ -1713,10 +1713,10 @@ public final class MusicDirector implements PlaybackListener {
 
     private long remainingLastLoopMillis() {
         long duration = currentTrack == null ? 0L : currentTrack.durationMillis();
-        if (duration <= 0L) {
+        long loopLength = observedLoopMillis > 0L ? observedLoopMillis : duration;
+        if (loopLength <= 0L) {
             return 0L;
         }
-        long loopLength = observedLoopMillis > 0L ? observedLoopMillis : duration;
         long fromTimer = Math.max(0L, loopLength - lastLoopPlayTimer.elapsedMillis());
         PlaybackSnapshot snapshot = audio.snapshot();
         long position = snapshot.positionMillis();
