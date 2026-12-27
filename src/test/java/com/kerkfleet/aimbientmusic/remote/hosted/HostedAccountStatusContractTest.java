@@ -5,10 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -333,6 +338,73 @@ class HostedAccountStatusContractTest {
             } finally {
                 transport.close();
             }
+        }
+    }
+
+    @Test
+    @DisplayName("A delayed older status response must not restore a cleared spend cap")
+    void delayedOlderStatusDoesNotRestoreClearedSpendCap() throws Exception {
+        try (HostedHttpFixture server = HostedHttpFixture.start()) {
+            AtomicBoolean capped = new AtomicBoolean(false);
+            AtomicInteger statusCalls = new AtomicInteger();
+            CountDownLatch staleStarted = new CountDownLatch(1);
+            CountDownLatch releaseStale = new CountDownLatch(1);
+            server.on("/v1/account/status", exchange -> {
+                int call = statusCalls.incrementAndGet();
+                boolean allowed = !capped.get();
+                String body = allowed
+                        ? HostedTestSupport.libraryPassStatus(server.url("/pass.json"))
+                        : """
+                                {
+                                  "schema_version": 1,
+                                  "tier": "LIBRARY_PASS",
+                                  "generation_allowed": false,
+                                  "credits_remaining": 4,
+                                  "catalog_url": "%s"
+                                }
+                                """.formatted(server.url("/pass.json"));
+                if (call == 2) {
+                    staleStarted.countDown();
+                    awaitLatch(releaseStale);
+                }
+                HostedHttpFixture.write(
+                        exchange, 200, "application/json", HostedHttpFixture.utf8(body), null);
+            });
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            FakeHostedClock clock = new FakeHostedClock(1_700_000_000_000L);
+            HostedAccountStatusClient client = new HostedAccountStatusClient(
+                    transport, URI.create(server.baseUrl()), HostedTestSupport.TOKEN, clock);
+            try {
+                client.startSession().orTimeout(5, TimeUnit.SECONDS).join();
+                capped.set(true);
+                CompletableFuture<HostedAccountSnapshot> stale = client.refreshAfterPaymentRequired();
+                assertTrue(staleStarted.await(5, TimeUnit.SECONDS));
+                capped.set(false);
+                HostedAccountSnapshot latest = client.refreshAfterPaymentRequired()
+                        .orTimeout(5, TimeUnit.SECONDS)
+                        .join();
+                assertTrue(latest.generationAllowed());
+                releaseStale.countDown();
+                stale.orTimeout(5, TimeUnit.SECONDS).join();
+                assertTrue(
+                        client.snapshot().generationAllowed(),
+                        "a delayed older status body must not clamp generation again");
+                assertFalse(EffectiveGenerationClamp.mustClamp(client.snapshot()));
+            } finally {
+                releaseStale.countDown();
+                transport.close();
+            }
+        }
+    }
+
+    private static void awaitLatch(CountDownLatch latch) throws IOException {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                throw new IOException("status fixture latch timed out");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("status fixture latch interrupted", interrupted);
         }
     }
 }

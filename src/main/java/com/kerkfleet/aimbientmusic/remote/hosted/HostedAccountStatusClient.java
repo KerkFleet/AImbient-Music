@@ -43,6 +43,8 @@ public final class HostedAccountStatusClient {
     private HostedAccountSnapshot snapshot = HostedAccountSnapshot.unauthenticated();
     private Long lastRefreshNanos;
     private boolean started;
+    private long refreshSeq;
+    private long appliedSeq;
 
     /**
      * @param transport HTTP transport
@@ -157,25 +159,34 @@ public final class HostedAccountStatusClient {
             }
             return CompletableFuture.completedFuture(snapshot());
         }
+        final long seq;
         synchronized (this) {
             if (!force && started && withinRefreshWindow()) {
                 return CompletableFuture.completedFuture(snapshot);
             }
+            seq = ++refreshSeq;
         }
         RemoteRequest request = RemoteRequest.get(
                 HostedUris.accountStatus(serverUrl), RemoteLimits.CATALOG_JSON_MAX_BYTES)
                 .withBearerToken(token);
-        return transport.send(request).handleAsync(this::finishStatus, transport::execute);
+        return transport.send(request).handleAsync(
+                (response, error) -> finishStatus(seq, response, error),
+                transport::execute);
     }
 
-    private HostedAccountSnapshot finishStatus(RemoteResponse response, Throwable error) {
+    private HostedAccountSnapshot finishStatus(long seq, RemoteResponse response, Throwable error) {
+        synchronized (this) {
+            if (seq <= appliedSeq) {
+                return snapshot;
+            }
+        }
         if (error != null || response == null) {
             LOGGER.debug("Hosted account status request failed: {}", SecretRedactor.redact(error));
             return snapshot();
         }
         int status = response.statusCode();
         if (status == 401) {
-            return store(HostedAccountSnapshot.invalidToken());
+            return store(seq, HostedAccountSnapshot.invalidToken());
         }
         if (status < 200 || status >= 300) {
             LOGGER.debug("Hosted account status returned HTTP {}", Integer.valueOf(status));
@@ -184,7 +195,7 @@ public final class HostedAccountStatusClient {
         try {
             String json = new String(response.body(), StandardCharsets.UTF_8);
             AccountStatusV1 parsed = ContractV1Codec.parseAccountStatus(json);
-            return store(HostedAccountSnapshot.fromStatus(parsed));
+            return store(seq, HostedAccountSnapshot.fromStatus(parsed));
         } catch (RuntimeException ex) {
             LOGGER.debug("Hosted account status body was not usable");
             return snapshot();
@@ -256,12 +267,16 @@ public final class HostedAccountStatusClient {
         return token;
     }
 
-    private synchronized HostedAccountSnapshot store(HostedAccountSnapshot next) {
+    private synchronized HostedAccountSnapshot store(long seq, HostedAccountSnapshot next) {
+        if (seq <= appliedSeq) {
+            return snapshot;
+        }
         HostedAccountSnapshot stored = next;
         if (snapshot.paymentRequired() && EffectiveGenerationClamp.mustClamp(next)) {
             stored = next.afterPaymentRequired(snapshot.statusLine());
         }
         snapshot = stored;
+        appliedSeq = seq;
         lastRefreshNanos = Long.valueOf(nanoTime.getAsLong());
         started = true;
         return snapshot;
