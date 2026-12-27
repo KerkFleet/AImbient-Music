@@ -362,6 +362,64 @@ class CompositeTrackLibraryTest {
     }
 
     @Test
+    @DisplayName("Zip sidecar install is preferred when a later catalog row has the same sha256")
+    void zipSidecarInstallPreferredWhenSha256Matches() throws Exception {
+        byte[] audio = SyntheticOgg.bytes(100_000L, 64);
+        String sha = CacheTestSupport.sha256Hex(audio);
+        try (CacheHttpFixture server = CacheHttpFixture.start()) {
+            server.bytes("/same-sidecar.ogg", 200, audio);
+            Harness harness = Harness.open(tempDir);
+            try {
+                Files.createDirectories(harness.tracks);
+                Files.write(harness.tracks.resolve("pack-forest.ogg"), audio);
+                Files.writeString(harness.tracks.resolve("pack-forest.json"), """
+                        {
+                          "dimension": "overworld",
+                          "biomeId": "minecraft:forest",
+                          "biomeTags": ["forest"],
+                          "underground": false,
+                          "timeOfDay": "day",
+                          "weather": "clear",
+                          "activity": "exploring",
+                          "inCombat": false,
+                          "nearBoss": false,
+                          "structureId": null,
+                          "environment": "SURFACE",
+                          "bucket": "MEDIUM"
+                        }
+                        """, StandardCharsets.UTF_8);
+                harness.local.scanNow();
+                LibraryTrack local = harness.local.findTrack("pack-forest").orElseThrow();
+                assertEquals("minecraft:forest", local.tags().biomeId());
+                assertEquals(Set.of("forest"), local.tags().biomeTags());
+                CatalogTrackV1 remote = entry(
+                        "free-same-sidecar",
+                        CatalogTier.FREE_PACK,
+                        server.url("/same-sidecar.ogg"),
+                        audio,
+                        100.0d,
+                        TrackLengthBucket.MEDIUM,
+                        forestFingerprint());
+                assertEquals(sha, remote.sha256());
+                harness.library.start();
+                harness.library.replaceCatalog(CatalogSource.FREE_PACK, List.of(remote));
+
+                LibraryTrack selected = harness.library.select(mediumForest()).orElseThrow();
+                assertEquals("pack-forest", selected.id());
+                assertTrue(selected.file().startsWith(harness.tracks));
+                assertEquals(0, server.requests.get());
+
+                CacheTestSupport.join(harness.freePack.download(remote, harness.transport));
+                LibraryTrack afterDownload = harness.library.select(mediumForest()).orElseThrow();
+                assertEquals("pack-forest", afterDownload.id());
+                assertTrue(afterDownload.file().startsWith(harness.tracks));
+            } finally {
+                harness.close();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("recordPlayed and markUnplayable fan out to the cache that owns the id")
     void recordPlayedAndMarkUnplayableFanOut() throws Exception {
         byte[] freeAudio = SyntheticOgg.bytes(100_000L, 40);

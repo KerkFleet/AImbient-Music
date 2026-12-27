@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,6 +74,8 @@ class VanillaHandBackWhenEmptyTest {
             waitUntilScanned(manager);
             assertTrue(manager.isInitialized());
             assertFalse(manager.hasPlayableMusic());
+            Path freePackCache = tempDir.resolve("aimbient-music").resolve("cache").resolve("free-pack");
+            assertTrue(!Files.isDirectory(freePackCache) || isEmptyDirectory(freePackCache));
 
             boolean claim = manager.isInitialized() && manager.hasPlayableMusic();
             shell.acceptClientTick(true, true, 20L, true, claim, new NoopControl(), () -> {
@@ -102,6 +105,12 @@ class VanillaHandBackWhenEmptyTest {
         } finally {
             manager.shutdown();
             shell.releaseClaimWithoutStopping();
+        }
+    }
+
+    private static boolean isEmptyDirectory(Path directory) throws Exception {
+        try (Stream<Path> stream = Files.list(directory)) {
+            return stream.findAny().isEmpty();
         }
     }
 
