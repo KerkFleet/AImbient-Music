@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -128,6 +129,128 @@ class TagParserSidecarTest {
         assertEquals(0.8d, tags.biomeTemperature());
         assertEquals("rain", tags.biomePrecipitation());
         assertTrue(tags.deepUnderground());
+    }
+
+    @Test
+    @DisplayName("Packaged camelCase sidecar loads lane, location, and optional signal tags")
+    void packagedCamelCaseSidecarLoadsLaneAndLocationTags() throws Exception {
+        Path sidecar = tempDir.resolve("pack-forest.json");
+        Files.writeString(sidecar, """
+                {
+                  "dimension": "minecraft:overworld",
+                  "biomeId": "minecraft:forest",
+                  "biomeTags": ["forest"],
+                  "underground": false,
+                  "timeOfDay": "night",
+                  "weather": "clear",
+                  "activity": "exploring",
+                  "inCombat": false,
+                  "nearBoss": false,
+                  "structureId": null,
+                  "bossEntityId": "",
+                  "environment": "SURFACE",
+                  "bucket": "MEDIUM",
+                  "nearSettlement": true,
+                  "raidActive": false,
+                  "inDanger": true,
+                  "dangerReason": "low_health",
+                  "moonPhase": 2
+                }
+                """, StandardCharsets.UTF_8);
+
+        ContextFingerprint tags = TagParser.fromJsonFile(sidecar);
+
+        assertEquals("minecraft:forest", tags.biomeId());
+        assertEquals(Set.of("forest"), tags.biomeTags());
+        assertEquals("night", tags.timeOfDay());
+        assertFalse(tags.inCombat());
+        assertFalse(tags.nearBoss());
+        assertEquals(ContextFingerprint.ENVIRONMENT_SURFACE, tags.environment());
+        assertTrue(tags.nearSettlement());
+        assertFalse(tags.raidActive());
+        assertTrue(tags.inDanger());
+        assertEquals("low_health", tags.dangerReason());
+        assertEquals(Integer.valueOf(2), tags.moonPhase());
+    }
+
+    @Test
+    @DisplayName("Packaged camelCase combat and boss sidecars keep lane flags")
+    void packagedCamelCaseCombatAndBossSidecarsKeepLaneFlags() throws Exception {
+        Path combat = tempDir.resolve("pack-combat.json");
+        Files.writeString(combat, """
+                {
+                  "dimension": "minecraft:overworld",
+                  "biomeId": "minecraft:forest",
+                  "biomeTags": ["forest"],
+                  "underground": false,
+                  "timeOfDay": "day",
+                  "weather": "clear",
+                  "activity": "combat",
+                  "inCombat": true,
+                  "nearBoss": false,
+                  "environment": "SURFACE",
+                  "bucket": "MEDIUM"
+                }
+                """, StandardCharsets.UTF_8);
+        Path boss = tempDir.resolve("pack-boss.json");
+        Files.writeString(boss, """
+                {
+                  "dimension": "minecraft:overworld",
+                  "biomeId": "minecraft:forest",
+                  "biomeTags": ["forest"],
+                  "underground": false,
+                  "timeOfDay": "day",
+                  "weather": "clear",
+                  "activity": "boss",
+                  "inCombat": true,
+                  "nearBoss": true,
+                  "bossEntityId": "minecraft:ender_dragon",
+                  "environment": "SURFACE",
+                  "bucket": "MEDIUM"
+                }
+                """, StandardCharsets.UTF_8);
+
+        ContextFingerprint combatTags = TagParser.fromJsonFile(combat);
+        ContextFingerprint bossTags = TagParser.fromJsonFile(boss);
+
+        assertTrue(combatTags.inCombat());
+        assertFalse(combatTags.nearBoss());
+        assertTrue(bossTags.inCombat());
+        assertTrue(bossTags.nearBoss());
+        assertEquals("minecraft:ender_dragon", bossTags.bossEntityId());
+    }
+
+    @Test
+    @DisplayName("Snake_case-only fingerprint keys do not keep biomeTags, inCombat, or nearBoss")
+    void snakeCaseOnlyFingerprintDropsLaneAndBiomeTags() throws Exception {
+        Path sidecar = tempDir.resolve("snake-catalog.json");
+        Files.writeString(sidecar, """
+                {
+                  "schema_version": 1,
+                  "dimension": "minecraft:overworld",
+                  "biome": "minecraft:forest",
+                  "biome_tags": ["forest"],
+                  "underground": false,
+                  "time_of_day": "night",
+                  "weather": "clear",
+                  "activity": "combat",
+                  "in_combat": true,
+                  "boss": true,
+                  "structure_id": null,
+                  "boss_entity_id": "minecraft:ender_dragon",
+                  "environment": "SURFACE"
+                }
+                """, StandardCharsets.UTF_8);
+
+        ContextFingerprint tags = TagParser.fromJsonFile(sidecar);
+
+        assertEquals("minecraft:forest", tags.biomeId());
+        assertTrue(tags.biomeTags().isEmpty());
+        assertEquals("", tags.timeOfDay());
+        assertFalse(tags.inCombat());
+        assertFalse(tags.nearBoss());
+        assertEquals("combat", tags.activity());
+        assertEquals("minecraft:ender_dragon", tags.bossEntityId());
     }
 
     @Test
