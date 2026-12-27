@@ -7,11 +7,9 @@ alwaysApply: true
 ## 🚨 CRITICAL: Architecture Enforcement Rules
 
 ### MANDATORY READING ORDER
-1. **FIRST**: Read `docs/ARCHITECTURE.md` - Contains complete architecture specification
-2. **SECOND**: Read `docs/AI_IMPLEMENTATION_GUIDE.md` - Contains step-by-step implementation guide  
-3. **THIRD**: Read `docs/Algorithm.md` - Contains the algorithm that must be implemented
-4. **FOURTH**: Read `docs/CODE_TEMPLATES.md` - Contains implementation templates for each layer
-5. **THEN**: Follow the implementation checklist
+1. **FIRST**: Read this file - Contains the architecture specification
+2. **SECOND**: Read `docs/Algorithm.md` - Contains the algorithm that must be implemented
+3. **THEN**: Follow the implementation checklist
 
 ### ABSOLUTE PROHIBITIONS (NEVER DO THESE)
 - ❌ **NEVER** create direct dependencies between layers (except Foundation)
@@ -156,7 +154,6 @@ Before changing architecture:
 1. Read the assigned scope and done-when criteria
 2. Run `git log --oneline -10` to see recent changes
 3. Run `./gradlew checkArchitecture` before making architecture changes
-4. Do not append every session or PR to `docs/IMPLEMENTATION_LOG.md`
 
 ### ERROR RECOVERY PATTERN (MANDATORY)
 ```java

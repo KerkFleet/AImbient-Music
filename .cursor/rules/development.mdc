@@ -107,7 +107,7 @@ AImbient-music/
 
 ## 🏛️ Architecture Overview
 
-See `docs/ARCHITECTURE.md` for the authoritative specification.
+See `.cursor/rules/architecture.mdc` for the authoritative specification.
 
 ### 5-Layer Hybrid Architecture
 
