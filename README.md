@@ -96,7 +96,7 @@ Optional `llm_api_key` in the credentials file enables a BYOK LLM music director
 
 `connection.stability.hourly_generation_cap` limits BYOK generation requests sent per rolling hour. The default is 20. The request that reaches the cap is sent. Later requests in that hour wait until the window slides. Saved tracks keep playing.
 
-Offline players can drop `.ogg` or `.wav` files into `config/aimbient-music/tracks` through **Open Config Folder**. To install the whole Free Music Pack before the first online launch, download `aimbient-free-music-pack.zip`, unzip it, and copy the `.ogg` files into that tracks folder. This mod has no in-game zip downloader.
+Offline players can drop `.ogg` or `.wav` files into `config/aimbient-music/tracks` through **Open Config Folder**. To install the whole Free Music Pack of AI-generated music before the first online launch, download `aimbient-free-music-pack.zip`, unzip it, and copy the `.ogg` files and their `.json` sidecars into `config/aimbient-music/tracks`. This mod has no in-game zip downloader.
 
 Keep `config/aimbient-music-credentials.yml` private. Modpack authors must exclude that file from exports.
 
