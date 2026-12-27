@@ -6,7 +6,7 @@
 - Every bug fix ships with a regression test that fails before the fix.
 - Cooldown, probability, and timer tests use fake clocks and fixed random seeds so they never flake.
 - Do not invent a numeric coverage gate. Prove each done-when item with a named test or check.
-- Follow the 5-layer architecture in [`.cursor/rules/architecture.mdc`](.cursor/rules/architecture.mdc) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- Follow the 5-layer architecture in [`.cursor/rules/architecture.mdc`](.cursor/rules/architecture.mdc).
 - Follow Minecraft/Forge guidance in [`.cursor/rules/rules.mdc`](.cursor/rules/rules.mdc). Config is YAML, not `ForgeConfigSpec`.
 - Never block the Minecraft tick or render thread. Keep HTTP, disk I/O, and audio decoding off `ClientTickEvent` and game threads.
 - Gate `net.minecraft.client.*` and audio classes with `Dist.CLIENT` so dropping the mod jar on a dedicated server does not crash on boot.
@@ -17,7 +17,6 @@
 - PRs target `master`. There is no staging branch. Merge only when CI is green on the final commit.
 - `v*` release tags require KerkFleet's explicit OK.
 - CI and development use mocked or fake generation. Never spend real AI music generation credits.
-- Do not append every PR or session to `docs/IMPLEMENTATION_LOG.md`.
 - Use `feat/<short-slug>`, `fix/<short-slug>`, or `chore/<short-slug>` branch names. Open PRs ready for review, not draft.
 - PRs list the tests they added and include a per-criterion self-check (`✅` verified, `⚠` needs a manual confirm, `❌` not met). An honest `❌` is allowed.
 - After 3 failed attempts on stuck work: stop and open no partial PR.

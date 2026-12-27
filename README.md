@@ -106,7 +106,7 @@ The client may connect to `api.aimbientmusic.com` and `cdn.aimbientmusic.com` fo
 
 ## Architecture
 
-The mod uses the 5-layer hybrid architecture described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md):
+The mod uses a 5-layer hybrid architecture:
 
 ```
 ┌─────────────────────────────────────────────────────┐
