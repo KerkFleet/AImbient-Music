@@ -22,7 +22,6 @@ import com.kerkfleet.aimbientmusic.domain.models.PlaybackEndReason;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackListener;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackOptions;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
-import com.kerkfleet.aimbientmusic.domain.models.PlaybackSnapshot;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
@@ -146,8 +145,7 @@ public final class MusicDirector implements PlaybackListener {
     private int completedPlays;
     private int observedWraps;
     private long observedLoopMillis;
-    private long maxLoopPositionMillis;
-    private long lastLoopStartPositionMillis;
+    private boolean loopThreeTimingLogged;
     private long loopBreatherDurationMillis;
     private String lastLaneTrackId;
     private LibraryTrack lastLaneTrack;
@@ -225,7 +223,6 @@ public final class MusicDirector implements PlaybackListener {
             applyQueuedCallbacks();
         }
         tickTimers(pausedNow);
-        noteLoopProgress();
         noteCompletedLoopWraps();
         maybeStopLoopingAtCap();
         maybeFadeLastLoopForRotation();
@@ -1499,8 +1496,7 @@ public final class MusicDirector implements PlaybackListener {
         completedPlays = 0;
         observedWraps = 0;
         observedLoopMillis = 0L;
-        maxLoopPositionMillis = 0L;
-        lastLoopStartPositionMillis = 0L;
+        loopThreeTimingLogged = false;
         loopBreatherDurationMillis = 0L;
         lastLaneTrackId = null;
         lastLaneTrack = null;
@@ -1523,8 +1519,7 @@ public final class MusicDirector implements PlaybackListener {
             completedPlays = 0;
             observedWraps = 0;
             observedLoopMillis = 0L;
-            maxLoopPositionMillis = 0L;
-            lastLoopStartPositionMillis = 0L;
+            loopThreeTimingLogged = false;
             loopPeriodTimer.reset();
         }
         finishLoopForRotation = false;
@@ -1547,17 +1542,6 @@ public final class MusicDirector implements PlaybackListener {
         maybeStopLoopingAtCap();
     }
 
-    private void noteLoopProgress() {
-        if (!looping || !hardCombatOrBoss(currentPriority) || currentTrack == null) {
-            return;
-        }
-        long position = audio.snapshot().positionMillis();
-        long duration = currentTrack.durationMillis();
-        if (position > maxLoopPositionMillis && (duration <= 0L || position <= duration)) {
-            maxLoopPositionMillis = position;
-        }
-    }
-
     private void noteCompletedLoopWraps() {
         if (!hardCombatOrBoss(currentPriority) || currentTrack == null || pendingStart != null) {
             return;
@@ -1567,22 +1551,39 @@ public final class MusicDirector implements PlaybackListener {
             for (int completed = observedWraps + 1; completed <= wraps; completed++) {
                 PlaybackLifecycleLog.loopWrap(currentTrack.id(), completed);
             }
+            boolean enteredLoopThree = observedWraps < 2 && wraps >= 2;
             completedPlays += wraps - observedWraps;
             observedWraps = wraps;
             rememberObservedLoopLength();
+            if (enteredLoopThree) {
+                logLoopThreeTiming();
+            }
         }
     }
 
     private void rememberObservedLoopLength() {
-        long observed = maxLoopPositionMillis;
-        if (observed <= 0L && loopPeriodTimer.elapsedMillis() >= fadeOutMillis()) {
-            observed = loopPeriodTimer.elapsedMillis();
-        }
+        // Wrap-to-wrap elapsed time on the injected monotonic clock is the loop
+        // length. OpenAL streaming position only covers a small queued buffer.
+        long observed = loopPeriodTimer.elapsedMillis();
         if (observed > 0L) {
             observedLoopMillis = observed;
         }
-        maxLoopPositionMillis = 0L;
         loopPeriodTimer.reset();
+    }
+
+    private void logLoopThreeTiming() {
+        if (loopThreeTimingLogged || currentTrack == null) {
+            return;
+        }
+        loopThreeTimingLogged = true;
+        PlaybackLifecycleLog.loopThree(currentTrack.id(), lastLoopLengthMillis(), fadeOutMillis());
+    }
+
+    private long lastLoopLengthMillis() {
+        if (observedLoopMillis > 0L) {
+            return observedLoopMillis;
+        }
+        return currentTrack == null ? 0L : currentTrack.durationMillis();
     }
 
     private void maybeStopLoopingAtCap() {
@@ -1592,7 +1593,6 @@ public final class MusicDirector implements PlaybackListener {
         if (completedPlays + 1 >= settings.combatLoopCap()) {
             if (!finishLoopForRotation) {
                 lastLoopPlayTimer.reset();
-                lastLoopStartPositionMillis = audio.snapshot().positionMillis();
             }
             finishLoopForRotation = true;
             looping = false;
@@ -1712,49 +1712,11 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private long remainingLastLoopMillis() {
-        long duration = currentTrack == null ? 0L : currentTrack.durationMillis();
-        long loopLength = observedLoopMillis > 0L ? observedLoopMillis : duration;
+        long loopLength = lastLoopLengthMillis();
         if (loopLength <= 0L) {
             return 0L;
         }
-        long fromTimer = Math.max(0L, loopLength - lastLoopPlayTimer.elapsedMillis());
-        PlaybackSnapshot snapshot = audio.snapshot();
-        long position = snapshot.positionMillis();
-        if (position <= 0L) {
-            return fromTimer;
-        }
-        // Production reports modulo position while looping, then cumulative
-        // frames from the start after the cap. The wrap that begins loop 3 can
-        // still show the previous loop end, or a cumulative position that did
-        // not reset. Loop length is the observed wrap-to-wrap period, which is
-        // shorter than the file duration after crossfade overlap and silence trim.
-        long intoLastLoop = millisIntoLastLoop(
-                position, snapshot.completedLoops(), loopLength);
-        long fromPosition = Math.max(0L, loopLength - intoLastLoop);
-        if (fromPosition <= fadeOutMillis()
-                && fromTimer > fadeOutMillis()
-                && lastLoopPlayTimer.elapsedMillis() <= fadeOutMillis()) {
-            // Last loop just started; a near-end reading is the wrap tick.
-            return fromTimer;
-        }
-        return fromPosition;
-    }
-
-    private long millisIntoLastLoop(long position, int completedLoops, long loopLength) {
-        if (loopLength <= 0L) {
-            return 0L;
-        }
-        if (position <= loopLength) {
-            return position;
-        }
-        long start = lastLoopStartPositionMillis;
-        if (start <= loopLength || position < start) {
-            start = (long) Math.max(0, completedLoops) * loopLength;
-        }
-        if (position < start) {
-            return 0L;
-        }
-        return position - start;
+        return Math.max(0L, loopLength - lastLoopPlayTimer.elapsedMillis());
     }
 
     private void beginLoopRotationFade() {

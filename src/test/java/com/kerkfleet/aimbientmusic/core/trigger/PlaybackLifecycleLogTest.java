@@ -83,8 +83,10 @@ class PlaybackLifecycleLogTest {
             harness.completeEntryDelay();
             String trackId = harness.audio.currentTrackId;
 
+            holdCombat(harness, FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "clock").durationMillis());
             harness.audio.wrapOnce();
             holdCombat(harness, 1_000L);
+            holdCombat(harness, FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "clock").durationMillis());
             harness.audio.wrapOnce();
             holdCombat(harness, 1_000L);
             harness.audio.finishCurrent();
@@ -96,6 +98,11 @@ class PlaybackLifecycleLogTest {
             assertTrue(captured.contains("INFO:Playback loop wrap track=" + trackId + " completed=2"),
                     captured);
             assertEquals(2, count(logs, "Playback loop wrap"), captured);
+            assertTrue(captured.contains("INFO:Playback loop 3 track=" + trackId + " loop_length_ms="),
+                    captured);
+            assertTrue(captured.contains("fade_out_ms=" + DirectorSettings.DEFAULT_FADE_OUT_MILLIS),
+                    captured);
+            assertEquals(1, count(logs, "Playback loop 3"), captured);
             assertTrue(captured.contains("INFO:Playback loop-cap rotation lane=COMBAT"), captured);
             assertTrue(captured.contains("INFO:Combat cooldown kind=loop_rotation"), captured);
             assertTrue(captured.contains("INFO:Playback fade-out reason=loop_rotation duration_ms="
