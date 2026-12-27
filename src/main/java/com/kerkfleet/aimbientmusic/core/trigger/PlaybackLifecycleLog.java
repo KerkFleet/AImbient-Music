@@ -59,6 +59,14 @@ public final class PlaybackLifecycleLog {
                 completed);
     }
 
+    static void loopThree(String trackId, long loopLengthMillis, long fadeOutMillis) {
+        LOGGER.info(
+                "Playback loop 3 track={} loop_length_ms={} fade_out_ms={}",
+                LogSanitizer.sanitize(trackId),
+                loopLengthMillis,
+                fadeOutMillis);
+    }
+
     static void loopCapRotation(PlaybackPriority lane, long breatherMillis) {
         LOGGER.info(
                 "Playback loop-cap rotation lane={} breather_ms={}",

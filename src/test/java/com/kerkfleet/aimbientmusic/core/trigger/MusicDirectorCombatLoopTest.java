@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.kerkfleet.aimbientmusic.configuration.LogCapture;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
@@ -311,7 +312,7 @@ class MusicDirectorCombatLoopTest {
                 "absolute position near 2x duration is the start of loop 3, not the end");
         assertEquals("combat-abs-a", harness.audio.currentTrackId);
 
-        holdCombatAdvancingAbsolutePosition(harness, duration - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 1_000L);
+        holdCombatAdvancingAbsolutePosition(harness, duration - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 2_000L);
         assertTrue(harness.audio.fades.isEmpty(), "fade must wait until the last fade window");
         assertEquals("combat-abs-a", harness.audio.currentTrackId);
 
@@ -343,8 +344,8 @@ class MusicDirectorCombatLoopTest {
 
         long duration = first.durationMillis();
         long loopPeriod = duration - PRODUCTION_LOOP_SHORTEN_MILLIS;
-        playShortenedLoop(harness, loopPeriod, true);
-        playShortenedLoop(harness, loopPeriod, false);
+        playShortenedLoop(harness, loopPeriod);
+        playShortenedLoop(harness, loopPeriod);
         harness.audio.setAbsolutePositionMillis(800L);
         holdCombat(harness, 1_000L);
         assertFalse(harness.director.looping());
@@ -355,7 +356,7 @@ class MusicDirectorCombatLoopTest {
         assertTrue(harness.audio.fades.isEmpty(), "fade must not start at the beginning of shortened loop 3");
         assertEquals("combat-short-a", harness.audio.currentTrackId);
 
-        holdCombatAdvancingAbsolutePosition(harness, loopPeriod - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 1_000L);
+        holdCombatAdvancingAbsolutePosition(harness, loopPeriod - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 3_000L);
         assertEquals("combat-short-a", harness.audio.currentTrackId);
         holdCombatAdvancingAbsolutePosition(harness, 1_000L);
         assertEquals(1, harness.audio.fades.size(),
@@ -386,6 +387,15 @@ class MusicDirectorCombatLoopTest {
     void combatAndBossLoopThreePlayInFullWhenSavedDurationIsMissing() {
         assertLoopThreePlaysInFullWhenSavedDurationIsMissing(true, SEED + 16);
         assertLoopThreePlaysInFullWhenSavedDurationIsMissing(false, SEED + 17);
+    }
+
+    @Test
+    @DisplayName("Combat and boss loop 3 ignore a small streaming-buffer position and fade from wrap clock time")
+    void combatAndBossLoopThreeFadeFromWrapClockWhenStreamingPositionStaysSmall() {
+        assertLoopThreeFadesFromWrapClockWhenStreamingPositionStaysSmall(true, 0L, SEED + 18);
+        assertLoopThreeFadesFromWrapClockWhenStreamingPositionStaysSmall(false, 0L, SEED + 19);
+        assertLoopThreeFadesFromWrapClockWhenStreamingPositionStaysSmall(true, 60_000L, SEED + 20);
+        assertLoopThreeFadesFromWrapClockWhenStreamingPositionStaysSmall(false, 60_000L, SEED + 21);
     }
 
     @Test
@@ -562,7 +572,7 @@ class MusicDirectorCombatLoopTest {
         assertEquals(firstId, harness.audio.currentTrackId);
 
         holdLaneAdvancingAbsolutePosition(
-                harness, combat, duration - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 1_000L);
+                harness, combat, duration - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 3_000L);
         assertTrue(harness.audio.fades.isEmpty(), "fade must wait until the last fade window of loop 3");
         assertEquals(firstId, harness.audio.currentTrackId);
 
@@ -645,6 +655,106 @@ class MusicDirectorCombatLoopTest {
         assertEquals(secondId, harness.audio.currentTrackId);
     }
 
+    private static void assertLoopThreeFadesFromWrapClockWhenStreamingPositionStaysSmall(
+            boolean combat, long durationMillis, long seed) {
+        DirectorHarness harness = combatHarness(seed);
+        String firstId = combat ? "combat-stream-a" : "boss-stream-a";
+        String secondId = combat ? "combat-stream-b" : "boss-stream-b";
+        if (durationMillis == 0L) {
+            firstId = firstId + "-nodur";
+            secondId = secondId + "-nodur";
+        }
+        long loopPeriod = 59_000L;
+        long streamingPosition = 1_500L;
+        LibraryTrack first = trackWithDuration(firstId, durationMillis);
+        LibraryTrack second = FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, secondId);
+        harness.library.pinTrackWithAlternate(first, second);
+        if (combat) {
+            enterCombat(harness);
+        } else {
+            enterBoss(harness);
+        }
+        harness.completeEntryDelay();
+        assertEquals(durationMillis, first.durationMillis());
+        assertEquals(firstId, harness.audio.currentTrackId);
+
+        String captured;
+        int loopThreeLogs;
+        try (LogCapture logs = LogCapture.attach(PlaybackLifecycleLog.class)) {
+            playStreamingBufferLoop(harness, loopPeriod, streamingPosition, combat);
+            playStreamingBufferLoop(harness, loopPeriod, streamingPosition, combat);
+            captured = logs.joined();
+            loopThreeLogs = countLog(logs, "Playback loop 3");
+        }
+        assertEquals(2, harness.audio.completedLoops);
+        assertFalse(harness.director.looping());
+        assertEquals(firstId, harness.audio.currentTrackId);
+        assertTrue(harness.audio.positionMillis <= 2_000L,
+                "streaming playback position must stay inside the queued buffer window");
+        assertTrue(harness.audio.fades.isEmpty(),
+                "fade must not start on the completed=2 wrap tick when position is a small buffer window");
+
+        holdLaneKeepingStreamingPosition(harness, combat, streamingPosition, 1_000L);
+        assertTrue(harness.audio.fades.isEmpty(),
+                "fade must not start at the beginning of loop 3 when position stays small");
+        assertEquals(firstId, harness.audio.currentTrackId);
+
+        holdLaneKeepingStreamingPosition(
+                harness,
+                combat,
+                streamingPosition,
+                loopPeriod - DirectorSettings.DEFAULT_FADE_OUT_MILLIS - 2_000L);
+        assertTrue(harness.audio.fades.isEmpty(),
+                "fade must wait until wrap-clock loop 3 reaches the last fade window");
+        assertEquals(firstId, harness.audio.currentTrackId);
+
+        holdLaneKeepingStreamingPosition(harness, combat, streamingPosition, 1_000L);
+        assertEquals(1, harness.audio.fades.size());
+        assertTrue(harness.audio.lastFadeWhilePlaying,
+                "loop 3 must still be playing when the rotation fade starts");
+        assertEquals(DirectorSettings.DEFAULT_FADE_OUT_MILLIS, harness.audio.fades.get(0).fadeMillis());
+
+        holdLane(harness, combat, DirectorSettings.DEFAULT_FADE_OUT_MILLIS);
+        int playsAfterFade = harness.audio.plays.size();
+        long breather = combat
+                ? MusicDirector.COMBAT_LOOP_BREATHER_MILLIS
+                : MusicDirector.BOSS_LOOP_BREATHER_MILLIS;
+        holdLane(harness, combat, breather - 1_000L);
+        assertEquals(playsAfterFade, harness.audio.plays.size());
+        holdLane(harness, combat, 2_000L);
+        harness.completeEntryDelay();
+
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(secondId, harness.audio.currentTrackId);
+        assertEquals(1, loopThreeLogs, captured);
+        assertTrue(captured.contains("INFO:Playback loop 3 track=" + firstId
+                + " loop_length_ms=" + loopPeriod
+                + " fade_out_ms=" + DirectorSettings.DEFAULT_FADE_OUT_MILLIS), captured);
+    }
+
+    private static void playStreamingBufferLoop(
+            DirectorHarness harness, long loopPeriodMillis, long streamingPosition, boolean combat) {
+        holdLaneKeepingStreamingPosition(harness, combat, streamingPosition, loopPeriodMillis);
+        harness.audio.wrapOnce();
+        harness.audio.setAbsolutePositionMillis(streamingPosition);
+        if (combat) {
+            harness.observe(combatSnapshot(harness));
+        } else {
+            harness.observe(bossSnapshot());
+        }
+    }
+
+    private static void holdLaneKeepingStreamingPosition(
+            DirectorHarness harness, boolean combat, long streamingPosition, long durationMillis) {
+        long remaining = durationMillis;
+        while (remaining > 0L) {
+            long step = Math.min(1_000L, remaining);
+            harness.audio.setAbsolutePositionMillis(streamingPosition);
+            holdLane(harness, combat, step);
+            remaining -= step;
+        }
+    }
+
     private static LibraryTrack trackWithDuration(String id, long durationMillis) {
         return new LibraryTrack(
                 id,
@@ -660,9 +770,8 @@ class MusicDirectorCombatLoopTest {
             DirectorHarness harness, long loopPeriodMillis, boolean combat) {
         harness.audio.setAbsolutePositionMillis(0L);
         holdLaneAdvancingAbsolutePosition(harness, combat, loopPeriodMillis);
-        harness.audio.wrapOnce();
+        observeWrap(harness, combat);
         harness.audio.setAbsolutePositionMillis(loopPeriodMillis);
-        holdLane(harness, combat, 1_000L);
     }
 
     private static void playLoopLeavingCumulativeEnd(
@@ -670,19 +779,18 @@ class MusicDirectorCombatLoopTest {
         // While looping, production snapshots stay inside the current loop.
         harness.audio.setAbsolutePositionMillis(0L);
         holdLaneAdvancingAbsolutePosition(harness, combat, loopPeriodMillis);
-        harness.audio.wrapOnce();
+        observeWrap(harness, combat);
         // Production framesPlayed does not reset; the wrap tick can still sit
         // at the previous loop end until a later cumulative snapshot.
         harness.audio.setAbsolutePositionMillis(loopPeriodMillis);
-        holdLane(harness, combat, 1_000L);
     }
 
     private static void wrapAndHoldCombat(DirectorHarness harness) {
-        harness.audio.wrapOnce();
-        holdCombat(harness, 1_000L);
+        holdCombat(harness, FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "clock").durationMillis());
+        observeWrap(harness, true);
     }
 
-    private static void playShortenedLoop(DirectorHarness harness, long loopPeriodMillis, boolean holdAfterWrap) {
+    private static void playShortenedLoop(DirectorHarness harness, long loopPeriodMillis) {
         long remaining = loopPeriodMillis;
         while (remaining > 0L) {
             long step = Math.min(1_000L, remaining);
@@ -690,16 +798,22 @@ class MusicDirectorCombatLoopTest {
             holdCombat(harness, step);
             remaining -= step;
         }
-        harness.audio.wrapOnce();
+        observeWrap(harness, true);
         harness.audio.setAbsolutePositionMillis(0L);
-        if (holdAfterWrap) {
-            holdCombat(harness, 1_000L);
-        }
     }
 
     private static void wrapAndHoldBoss(DirectorHarness harness) {
+        holdBoss(harness, FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "clock").durationMillis());
+        observeWrap(harness, false);
+    }
+
+    private static void observeWrap(DirectorHarness harness, boolean combat) {
         harness.audio.wrapOnce();
-        holdBoss(harness, 1_000L);
+        if (combat) {
+            harness.observe(combatSnapshot(harness));
+        } else {
+            harness.observe(bossSnapshot());
+        }
     }
 
     private static void finishLoop(DirectorHarness harness, boolean combat) {
@@ -776,5 +890,15 @@ class MusicDirectorCombatLoopTest {
 
     private static PlaybackPriority lastPriority(DirectorHarness harness) {
         return harness.library.requests.get(harness.library.requests.size() - 1).priority();
+    }
+
+    private static int countLog(LogCapture logs, String needle) {
+        int count = 0;
+        for (String line : logs.messages()) {
+            if (line.contains(needle)) {
+                count++;
+            }
+        }
+        return count;
     }
 }
