@@ -16,11 +16,16 @@ public final class StatusScreenLayout {
     public static final int BUTTON_WIDTH = 220;
     public static final int BUTTON_TEXT_PADDING = 4;
     public static final int BUTTON_COUNT = 6;
+    public static final int SPLIT_BUTTON_GAP = 4;
+    public static final int SPLIT_BUTTON_WIDTH = (BUTTON_WIDTH - SPLIT_BUTTON_GAP) / 2;
     public static final int GENERATION_FREQUENCY_BUTTON_INDEX = 2;
     public static final int YIELD_BUTTON_INDEX = 3;
     public static final int CONFIG_FOLDER_BUTTON_INDEX = 4;
+    public static final int ACCOUNT_BUTTON_INDEX = CONFIG_FOLDER_BUTTON_INDEX;
     public static final int DONE_BUTTON_INDEX = 5;
     public static final int MAX_STATUS_MESSAGES = 5;
+    public static final String SIGN_IN_LANG_KEY = "aimbientmusic.account.signIn";
+    public static final String ACCOUNT_LANG_KEY = "aimbientmusic.account.account";
 
     private StatusScreenLayout() {
     }
@@ -83,5 +88,63 @@ public final class StatusScreenLayout {
      */
     public static int buttonInnerWidth() {
         return buttonWidth() - BUTTON_TEXT_PADDING;
+    }
+
+    /**
+     * Width of each half of the split config-folder row.
+     *
+     * @return split button width in GUI pixels
+     */
+    public static int splitButtonWidth() {
+        return SPLIT_BUTTON_WIDTH;
+    }
+
+    /**
+     * Gap between the two buttons on the split config-folder row.
+     *
+     * @return gap in GUI pixels
+     */
+    public static int splitButtonGap() {
+        return SPLIT_BUTTON_GAP;
+    }
+
+    /**
+     * Usable label width inside a split-row button after vanilla padding.
+     *
+     * @return inner text width
+     */
+    public static int splitButtonInnerWidth() {
+        return splitButtonWidth() - BUTTON_TEXT_PADDING;
+    }
+
+    /**
+     * Left X of the Open Config Folder half of the split row.
+     *
+     * @param screenWidth current GUI width
+     * @return left edge of the left split button
+     */
+    public static int splitLeftX(int screenWidth) {
+        return buttonX(screenWidth);
+    }
+
+    /**
+     * Left X of the Sign In / Account half of the split row.
+     *
+     * @param screenWidth current GUI width
+     * @return left edge of the right split button
+     */
+    public static int splitRightX(int screenWidth) {
+        return splitLeftX(screenWidth) + splitButtonWidth() + splitButtonGap();
+    }
+
+    /**
+     * Lang key for the split-row account button. The label depends only on
+     * whether a hosted account token is saved.
+     *
+     * @param hasSavedToken true when {@code hosted_account_token} is present
+     * @return Sign In when signed out, Account when a token is saved
+     */
+    public static String accountButtonLangKey(boolean hasSavedToken) {
+        return hasSavedToken ? ACCOUNT_LANG_KEY : SIGN_IN_LANG_KEY;
     }
 }
