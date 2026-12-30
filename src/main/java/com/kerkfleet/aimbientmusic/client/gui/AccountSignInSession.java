@@ -22,17 +22,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.configuration.CredentialsFile;
 import com.kerkfleet.aimbientmusic.configuration.CredentialsWriter;
+import com.kerkfleet.aimbientmusic.contract.v1.AccountTier;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
 import com.kerkfleet.aimbientmusic.remote.RemoteLimits;
 import com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowMessages;
 import com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowSnapshot;
-import com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowState;
+import com.kerkfleet.aimbientmusic.remote.hosted.HostedAccountSnapshot;
 import com.kerkfleet.aimbientmusic.remote.hosted.HostedDeviceFlowClient;
 import com.kerkfleet.aimbientmusic.remote.hosted.HostedTokenRevokeClient;
 import com.kerkfleet.aimbientmusic.remote.hosted.SignInUrls;
@@ -54,6 +56,11 @@ public final class AccountSignInSession implements AutoCloseable {
     private static final Set<PosixFilePermission> OWNER_ONLY =
             PosixFilePermissions.fromString("rw-------");
     static final String SIGNED_OUT_NOTICE = "Signed out";
+    static final String ACCOUNT_FREE = "Account: Free";
+    static final String ACCOUNT_LIBRARY_PASS = "Account: Library Pass";
+    static final String TOKEN_INVALID = "Saved account token is invalid";
+    static final String STATUS_UNAVAILABLE = "Account status unavailable";
+    static final String SUCCESS_SAVED = "Signed in — account saved";
 
     private final Path configDir;
     private final boolean hostedMode;
@@ -89,6 +96,8 @@ public final class AccountSignInSession implements AutoCloseable {
     private CompletableFuture<AccountSignInSnapshot> signOutFuture =
             CompletableFuture.completedFuture(null);
     private final List<Runnable> signOutFinishedCallbacks = new CopyOnWriteArrayList<>();
+    private volatile Supplier<HostedAccountSnapshot> hostedAccount =
+            HostedAccountSnapshot::unauthenticated;
 
     /**
      * @param transport HTTP transport
@@ -225,6 +234,16 @@ public final class AccountSignInSession implements AutoCloseable {
     }
 
     /**
+     * Seeds signed-in and success views from the live hosted account snapshot.
+     * Reading the snapshot makes no network request.
+     *
+     * @param hostedAccount live hosted account snapshot supplier
+     */
+    public void useHostedAccount(Supplier<HostedAccountSnapshot> hostedAccount) {
+        this.hostedAccount = Objects.requireNonNull(hostedAccount, "hostedAccount cannot be null");
+    }
+
+    /**
      * Opens the screen state from saved credentials. Makes no network request.
      *
      * @return snapshot after open
@@ -236,7 +255,7 @@ public final class AccountSignInSession implements AutoCloseable {
         browserFailure = "";
         CredentialsFile credentials = CredentialsFile.load(configDir);
         if (credentials.hasHostedAccountToken()) {
-            snapshot = signedInSnapshot(false);
+            snapshot = signedInSnapshot(currentHostedAccount());
         } else {
             snapshot = signedOutSnapshot();
         }
@@ -285,6 +304,7 @@ public final class AccountSignInSession implements AutoCloseable {
      * @return snapshot after this tick
      */
     public synchronized AccountSignInSnapshot tick() {
+        refreshHostedDisplayLocked();
         tickFuture();
         return snapshot;
     }
@@ -625,6 +645,13 @@ public final class AccountSignInSession implements AutoCloseable {
                 restoreCredentialsAfterCancelledSave();
             } else if (result.success()) {
                 applySavedCredentials();
+                synchronized (this) {
+                    if (isCurrent(seq) && !cancelled
+                            && snapshot.view() == AccountSignInView.SUCCESS
+                            && snapshot.saveFailureReason().isBlank()) {
+                        snapshot = successSnapshot();
+                    }
+                }
             }
         } catch (RuntimeException failure) {
             LOGGER.debug("Account sign-in save failed");
@@ -959,17 +986,23 @@ public final class AccountSignInSession implements AutoCloseable {
     }
 
     private AccountSignInSnapshot successSnapshot() {
+        String tier = successTierLine(currentHostedAccount());
+        List<String> lines = new ArrayList<>();
+        lines.add(SUCCESS_SAVED);
+        if (!tier.isBlank()) {
+            lines.add(tier);
+        }
         return new AccountSignInSnapshot(
                 AccountSignInView.SUCCESS,
                 hostedMode,
-                false,
+                TOKEN_INVALID.equals(tier),
                 false,
                 null,
                 "",
+                tier,
                 "",
                 "",
-                "",
-                List.of("Signed in — account saved"),
+                lines,
                 List.of("Done"));
     }
 
@@ -1006,10 +1039,12 @@ public final class AccountSignInSession implements AutoCloseable {
                 List.of("Start Sign In", "Back"));
     }
 
-    private AccountSignInSnapshot signedInSnapshot(boolean tokenInvalid) {
+    private AccountSignInSnapshot signedInSnapshot(HostedAccountSnapshot hosted) {
+        boolean tokenInvalid = hosted != null && hosted.tokenInvalid();
+        String status = accountStatusLine(hosted);
         List<String> lines = new ArrayList<>();
         lines.add("Account linked");
-        lines.add(tokenInvalid ? "Saved account token is invalid" : "Account status unavailable");
+        lines.add(status);
         if (!hostedMode) {
             lines.add("This account is only used in Hosted mode.");
         }
@@ -1029,11 +1064,56 @@ public final class AccountSignInSession implements AutoCloseable {
                 false,
                 null,
                 "",
-                "",
+                status,
                 "",
                 "",
                 lines,
                 buttons);
+    }
+
+    private void refreshHostedDisplayLocked() {
+        if (closed || cancelled || snapshot == null) {
+            return;
+        }
+        AccountSignInView view = snapshot.view();
+        if (view == AccountSignInView.SIGNED_IN) {
+            snapshot = signedInSnapshot(currentHostedAccount());
+            return;
+        }
+        if (view == AccountSignInView.SUCCESS && snapshot.saveFailureReason().isBlank()) {
+            snapshot = successSnapshot();
+        }
+    }
+
+    private HostedAccountSnapshot currentHostedAccount() {
+        try {
+            HostedAccountSnapshot hosted = hostedAccount.get();
+            return hosted == null ? HostedAccountSnapshot.unauthenticated() : hosted;
+        } catch (RuntimeException failure) {
+            LOGGER.debug("Could not read the live hosted account snapshot");
+            return HostedAccountSnapshot.unauthenticated();
+        }
+    }
+
+    static String accountStatusLine(HostedAccountSnapshot hosted) {
+        String tier = successTierLine(hosted);
+        return tier.isBlank() ? STATUS_UNAVAILABLE : tier;
+    }
+
+    static String successTierLine(HostedAccountSnapshot hosted) {
+        if (hosted == null) {
+            return "";
+        }
+        if (hosted.tokenInvalid()) {
+            return TOKEN_INVALID;
+        }
+        if (!hosted.authenticated()) {
+            return "";
+        }
+        if (hosted.tier() == AccountTier.LIBRARY_PASS) {
+            return ACCOUNT_LIBRARY_PASS;
+        }
+        return ACCOUNT_FREE;
     }
 
     private static String statusFor(DeviceFlowSnapshot flow) {

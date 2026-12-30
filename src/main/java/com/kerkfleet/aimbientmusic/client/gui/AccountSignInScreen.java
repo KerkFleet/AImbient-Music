@@ -11,6 +11,7 @@ import com.kerkfleet.aimbientmusic.configuration.ConnectionMode;
 import com.kerkfleet.aimbientmusic.configuration.HostAllowlist;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
+import com.kerkfleet.aimbientmusic.remote.hosted.HostedAccountSnapshot;
 
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -142,11 +143,7 @@ public class AccountSignInScreen extends Screen {
                 copyLink.active = urlsValid;
             }
             case SUCCESS -> {
-                List<AccountSignInLayout.PlacedLine> lines = AccountSignInLayout.successLines(
-                        snapshot.saveFailureReason().isBlank()
-                                ? lang(AccountSignInCopy.SUCCESS)
-                                : lang(AccountSignInCopy.SAVE_FAILED),
-                        snapshot.saveFailureReason());
+                List<AccountSignInLayout.PlacedLine> lines = successLines(snapshot);
                 addButton(buttonX, AccountSignInLayout.successDoneY(lines), buttonWidth, buttonHeight,
                         AccountSignInCopy.DONE, button -> leaveToParent());
             }
@@ -188,11 +185,7 @@ public class AccountSignInScreen extends Screen {
                     Component.translatable(AccountSignInCopy.STARTING),
                     this.width / 2, AccountSignInLayout.STARTING_STATUS_Y, 0xE0E0E0);
             case AUTHORIZING -> drawAuthorizing(graphics, snapshot);
-            case SUCCESS -> drawLines(graphics, AccountSignInLayout.successLines(
-                    snapshot.saveFailureReason().isBlank()
-                            ? lang(AccountSignInCopy.SUCCESS)
-                            : lang(AccountSignInCopy.SAVE_FAILED),
-                    snapshot.saveFailureReason()), 0xE0E0E0);
+            case SUCCESS -> drawLines(graphics, successLines(snapshot), 0xE0E0E0);
             case FAILURE -> drawLines(graphics, AccountSignInLayout.wrap(failureText(snapshot))
                     .stream()
                     .map(line -> new AccountSignInLayout.PlacedLine(line, 0))
@@ -247,15 +240,35 @@ public class AccountSignInScreen extends Screen {
 
     private AccountSignInLayout.SignedInLayout signedInLayout(AccountSignInSnapshot snapshot) {
         String hostedOnly = snapshot.hostedMode() ? "" : lang(AccountSignInCopy.HOSTED_ONLY);
-        String status = snapshot.tokenInvalid()
-                ? lang(AccountSignInCopy.TOKEN_INVALID)
-                : lang(AccountSignInCopy.STATUS_UNAVAILABLE);
         return AccountSignInLayout.signedIn(
                 lang(AccountSignInCopy.LINKED),
-                status,
+                signedInStatus(snapshot),
                 lang(AccountSignInCopy.ACCOUNT_PAGE_HELP),
                 hostedOnly,
                 snapshot.tokenInvalid());
+    }
+
+    private List<AccountSignInLayout.PlacedLine> successLines(AccountSignInSnapshot snapshot) {
+        if (!snapshot.saveFailureReason().isBlank()) {
+            return AccountSignInLayout.successLines(
+                    lang(AccountSignInCopy.SAVE_FAILED), snapshot.saveFailureReason());
+        }
+        String tier = snapshot.statusText().isBlank() ? "" : signedInStatus(snapshot);
+        return AccountSignInLayout.successLines(lang(AccountSignInCopy.SUCCESS), tier);
+    }
+
+    private String signedInStatus(AccountSignInSnapshot snapshot) {
+        if (snapshot.tokenInvalid()
+                || AccountSignInSession.TOKEN_INVALID.equals(snapshot.statusText())) {
+            return lang(AccountSignInCopy.TOKEN_INVALID);
+        }
+        if (AccountSignInSession.ACCOUNT_FREE.equals(snapshot.statusText())) {
+            return lang(AccountSignInCopy.TIER_FREE);
+        }
+        if (AccountSignInSession.ACCOUNT_LIBRARY_PASS.equals(snapshot.statusText())) {
+            return lang(AccountSignInCopy.TIER_LIBRARY_PASS);
+        }
+        return lang(AccountSignInCopy.STATUS_UNAVAILABLE);
     }
 
     private String authorizingStatus(AccountSignInSnapshot snapshot) {
@@ -317,7 +330,16 @@ public class AccountSignInScreen extends Screen {
                 AccountSignInScreen::openUri,
                 AccountSignInScreen::copyClipboard,
                 AccountSignInScreen::reloadHostedCredentials);
+        session.useHostedAccount(AccountSignInScreen::liveHostedAccount);
         return new SessionBundle(transport, session);
+    }
+
+    private static HostedAccountSnapshot liveHostedAccount() {
+        MusicSystemManager manager = AImbientMusic.getSystemManager();
+        if (manager == null || manager.isShutdown()) {
+            return HostedAccountSnapshot.unauthenticated();
+        }
+        return manager.hostedAccountSnapshot();
     }
 
     private static void reloadHostedCredentials() {

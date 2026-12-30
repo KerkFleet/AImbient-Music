@@ -867,6 +867,10 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         return localLibrary != null && !localLibrary.indexedTracks().isEmpty();
     }
 
+    HostedAccountSnapshot hostedAccountSnapshot() {
+        return hostedSnapshot();
+    }
+
     private HostedAccountSnapshot hostedSnapshot() {
         if (hostedGeneration == null) {
             return HostedAccountSnapshot.unauthenticated();

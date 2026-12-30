@@ -84,6 +84,7 @@
             <Class name="com.kerkfleet.aimbientmusic.HostedLimitNoticeSessionRegressionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.HostedCredentialsReloadTest"/>
             <Class name="com.kerkfleet.aimbientmusic.HostedSignOutTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.gui.AccountSignInAccountStatusTest"/>
             <Class name="com.kerkfleet.aimbientmusic.LibraryIndexIdleMenuRegressionTest"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
@@ -186,6 +187,7 @@
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowSecretRedactionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.client.gui.AccountSignInTestSupport$LoopbackServer"/>
             <Class name="com.kerkfleet.aimbientmusic.client.gui.AccountSignInNoNetworkOnOpenTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.gui.AccountSignInAccountStatusTest"/>
             <Class name="com.kerkfleet.aimbientmusic.client.gui.DeviceFlowCancelSafetyTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityHttpFixture"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPortTest"/>
