@@ -37,6 +37,7 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.ForgeEventBusAdapter;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.IMusicEventBus;
 import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
+import com.kerkfleet.aimbientmusic.remote.hosted.HostedAccountSnapshot;
 
 /**
  * Wires {@link MusicDirector} as the only live trigger path.
@@ -751,6 +752,19 @@ public final class MusicSystemManager {
             return productionRuntime.modeLine();
         }
         return "Mode: Hosted (Free Music Pack)";
+    }
+
+    /**
+     * Live hosted account snapshot from the current runtime. Reading this
+     * makes no network request. With no runtime, the snapshot is unauthenticated.
+     *
+     * @return current hosted account snapshot
+     */
+    public HostedAccountSnapshot hostedAccountSnapshot() {
+        if (productionRuntime != null) {
+            return productionRuntime.hostedAccountSnapshot();
+        }
+        return HostedAccountSnapshot.unauthenticated();
     }
 
     /**

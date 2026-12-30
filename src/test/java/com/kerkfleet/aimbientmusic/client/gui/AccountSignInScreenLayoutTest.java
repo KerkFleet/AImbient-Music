@@ -31,12 +31,21 @@ class AccountSignInScreenLayoutTest {
         assertViewFits("signed-out after sign-out", signedOutWidgets(true, true));
         assertViewFits("starting", startingWidgets());
         assertViewFits("authorizing", authorizingWidgets());
-        assertViewFits("success", successWidgets(false));
-        assertViewFits("save failure", successWidgets(true));
+        assertViewFits("success", successWidgets(false, ""));
+        assertViewFits("success free tier", successWidgets(false, langValue(AccountSignInCopy.TIER_FREE)));
+        assertViewFits("success library pass",
+                successWidgets(false, langValue(AccountSignInCopy.TIER_LIBRARY_PASS)));
+        assertViewFits("save failure", successWidgets(true, ""));
         assertViewFits("failure", failureWidgets());
-        assertViewFits("signed-in", signedInWidgets(false, false));
-        assertViewFits("signed-in other mode", signedInWidgets(false, true));
-        assertViewFits("signed-in invalid token", signedInWidgets(true, false));
+        assertViewFits("signed-in free", signedInWidgets(AccountSignInCopy.TIER_FREE, false, false));
+        assertViewFits("signed-in library pass",
+                signedInWidgets(AccountSignInCopy.TIER_LIBRARY_PASS, false, false));
+        assertViewFits("signed-in unavailable",
+                signedInWidgets(AccountSignInCopy.STATUS_UNAVAILABLE, false, false));
+        assertViewFits("signed-in other mode",
+                signedInWidgets(AccountSignInCopy.STATUS_UNAVAILABLE, false, true));
+        assertViewFits("signed-in invalid token",
+                signedInWidgets(AccountSignInCopy.TOKEN_INVALID, true, false));
     }
 
     @Test
@@ -70,6 +79,9 @@ class AccountSignInScreenLayoutTest {
         assertTrue(screen.contains("@OnlyIn(Dist.CLIENT)"));
         assertTrue(screen.contains("AccountSignInCopy.SIGNED_OUT_BYOK"));
         assertTrue(screen.contains("session.open()"));
+        assertTrue(screen.contains("hostedAccountSnapshot"));
+        assertTrue(screen.contains("AccountSignInCopy.TIER_FREE"));
+        assertTrue(screen.contains("AccountSignInCopy.TIER_LIBRARY_PASS"));
         assertTrue(screen.contains("AccountSignInCopy.EXPIRES"));
         assertTrue(screen.contains("Component.translatable(AccountSignInCopy.EXPIRES"));
         assertFalse(screen.contains("minecraft.player"));
@@ -144,11 +156,11 @@ class AccountSignInScreenLayoutTest {
                         AccountSignInLayout.AUTHORIZING_CANCEL_Y));
     }
 
-    private static List<Widget> successWidgets(boolean saveFailed) throws Exception {
+    private static List<Widget> successWidgets(boolean saveFailed, String tier) throws Exception {
         String message = saveFailed
                 ? langValue(AccountSignInCopy.SAVE_FAILED)
                 : langValue(AccountSignInCopy.SUCCESS);
-        String detail = saveFailed ? langValue(AccountSignInCopy.SAVE_FAILED_NOT_WRITABLE) : "";
+        String detail = saveFailed ? langValue(AccountSignInCopy.SAVE_FAILED_NOT_WRITABLE) : tier;
         List<AccountSignInLayout.PlacedLine> lines = AccountSignInLayout.successLines(message, detail);
         List<Widget> widgets = new ArrayList<>();
         widgets.add(text(langValue(AccountSignInCopy.TITLE), AccountSignInLayout.TITLE_Y));
@@ -170,11 +182,9 @@ class AccountSignInScreenLayoutTest {
         return widgets;
     }
 
-    private static List<Widget> signedInWidgets(boolean tokenInvalid, boolean otherMode)
+    private static List<Widget> signedInWidgets(String statusKey, boolean tokenInvalid, boolean otherMode)
             throws Exception {
-        String status = tokenInvalid
-                ? langValue(AccountSignInCopy.TOKEN_INVALID)
-                : langValue(AccountSignInCopy.STATUS_UNAVAILABLE);
+        String status = langValue(statusKey);
         String hostedOnly = otherMode ? langValue(AccountSignInCopy.HOSTED_ONLY) : "";
         AccountSignInLayout.SignedInLayout layout = AccountSignInLayout.signedIn(
                 langValue(AccountSignInCopy.LINKED),
