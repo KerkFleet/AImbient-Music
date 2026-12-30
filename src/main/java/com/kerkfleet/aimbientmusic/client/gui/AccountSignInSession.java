@@ -7,12 +7,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -27,10 +29,12 @@ import org.apache.logging.log4j.Logger;
 import com.kerkfleet.aimbientmusic.configuration.CredentialsFile;
 import com.kerkfleet.aimbientmusic.configuration.CredentialsWriter;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
+import com.kerkfleet.aimbientmusic.remote.RemoteLimits;
 import com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowMessages;
 import com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowSnapshot;
 import com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowState;
 import com.kerkfleet.aimbientmusic.remote.hosted.HostedDeviceFlowClient;
+import com.kerkfleet.aimbientmusic.remote.hosted.HostedTokenRevokeClient;
 import com.kerkfleet.aimbientmusic.remote.hosted.SignInUrls;
 
 /**
@@ -41,6 +45,7 @@ import com.kerkfleet.aimbientmusic.remote.hosted.SignInUrls;
 public final class AccountSignInSession implements AutoCloseable {
 
     static final String POLL_THREAD_NAME = "aimbient-device-flow";
+    static final String SIGN_OUT_THREAD_NAME = "aimbient-sign-out";
     private static final Logger LOGGER = LogManager.getLogger(AccountSignInSession.class);
     private static final long POLL_TICK_MS = 50L;
     private static final long POLL_STOP_WAIT_SECONDS = 5L;
@@ -48,8 +53,8 @@ public final class AccountSignInSession implements AutoCloseable {
     private static final String REAPER_THREAD_NAME = "aimbient-signin-reaper";
     private static final Set<PosixFilePermission> OWNER_ONLY =
             PosixFilePermissions.fromString("rw-------");
+    static final String SIGNED_OUT_NOTICE = "Signed out";
 
-    private final URI serverUrl;
     private final Path configDir;
     private final boolean hostedMode;
     private final boolean autoPoll;
@@ -58,6 +63,8 @@ public final class AccountSignInSession implements AutoCloseable {
     private final TokenWriter tokenWriter;
     private final Runnable afterSuccessfulSave;
     private final HostedDeviceFlowClient client;
+    private final HostedTokenRevokeClient revokeClient;
+    private final URI serverUrl;
 
     private final AtomicInteger sessionSeq = new AtomicInteger();
     private final AtomicBoolean saveStarted = new AtomicBoolean();
@@ -77,6 +84,11 @@ public final class AccountSignInSession implements AutoCloseable {
     private boolean credentialsFileExisted;
     private boolean saveCommitted;
     private Thread saverThread;
+    private final AtomicBoolean signOutStarted = new AtomicBoolean();
+    private volatile boolean signOutInFlight;
+    private CompletableFuture<AccountSignInSnapshot> signOutFuture =
+            CompletableFuture.completedFuture(null);
+    private final List<Runnable> signOutFinishedCallbacks = new CopyOnWriteArrayList<>();
 
     /**
      * @param transport HTTP transport
@@ -98,7 +110,8 @@ public final class AccountSignInSession implements AutoCloseable {
             BrowserOpener browser,
             Consumer<String> clipboard) {
         this(transport, serverUrl, nanoTime, configDir, hostedMode, autoPoll, browser, clipboard,
-                CredentialsWriter::writeHostedAccountToken, AccountSignInSession::noReload);
+                CredentialsWriter::writeHostedAccountToken, AccountSignInSession::noReload,
+                RemoteLimits.REQUEST_TIMEOUT);
     }
 
     /**
@@ -123,7 +136,35 @@ public final class AccountSignInSession implements AutoCloseable {
             Consumer<String> clipboard,
             Runnable afterSuccessfulSave) {
         this(transport, serverUrl, nanoTime, configDir, hostedMode, autoPoll, browser, clipboard,
-                CredentialsWriter::writeHostedAccountToken, afterSuccessfulSave);
+                CredentialsWriter::writeHostedAccountToken, afterSuccessfulSave,
+                RemoteLimits.REQUEST_TIMEOUT);
+    }
+
+    /**
+     * @param transport HTTP transport
+     * @param serverUrl hosted API base URL
+     * @param nanoTime monotonic nanosecond clock
+     * @param configDir Minecraft config directory
+     * @param hostedMode true when connection mode is hosted
+     * @param autoPoll true to run poll ticks on a daemon thread
+     * @param browser opens a validated URI
+     * @param clipboard copies text
+     * @param afterSuccessfulSave runs off the caller thread after a committed save or clear
+     * @param revokeTimeout best-effort revoke timeout
+     */
+    public AccountSignInSession(
+            RemoteHttpTransport transport,
+            URI serverUrl,
+            LongSupplier nanoTime,
+            Path configDir,
+            boolean hostedMode,
+            boolean autoPoll,
+            BrowserOpener browser,
+            Consumer<String> clipboard,
+            Runnable afterSuccessfulSave,
+            Duration revokeTimeout) {
+        this(transport, serverUrl, nanoTime, configDir, hostedMode, autoPoll, browser, clipboard,
+                CredentialsWriter::writeHostedAccountToken, afterSuccessfulSave, revokeTimeout);
     }
 
     AccountSignInSession(
@@ -137,7 +178,7 @@ public final class AccountSignInSession implements AutoCloseable {
             Consumer<String> clipboard,
             TokenWriter tokenWriter) {
         this(transport, serverUrl, nanoTime, configDir, hostedMode, autoPoll, browser, clipboard,
-                tokenWriter, AccountSignInSession::noReload);
+                tokenWriter, AccountSignInSession::noReload, RemoteLimits.REQUEST_TIMEOUT);
     }
 
     AccountSignInSession(
@@ -151,6 +192,22 @@ public final class AccountSignInSession implements AutoCloseable {
             Consumer<String> clipboard,
             TokenWriter tokenWriter,
             Runnable afterSuccessfulSave) {
+        this(transport, serverUrl, nanoTime, configDir, hostedMode, autoPoll, browser, clipboard,
+                tokenWriter, afterSuccessfulSave, RemoteLimits.REQUEST_TIMEOUT);
+    }
+
+    AccountSignInSession(
+            RemoteHttpTransport transport,
+            URI serverUrl,
+            LongSupplier nanoTime,
+            Path configDir,
+            boolean hostedMode,
+            boolean autoPoll,
+            BrowserOpener browser,
+            Consumer<String> clipboard,
+            TokenWriter tokenWriter,
+            Runnable afterSuccessfulSave,
+            Duration revokeTimeout) {
         Objects.requireNonNull(transport, "transport cannot be null");
         this.serverUrl = Objects.requireNonNull(serverUrl, "serverUrl cannot be null");
         Objects.requireNonNull(nanoTime, "nanoTime cannot be null");
@@ -163,6 +220,7 @@ public final class AccountSignInSession implements AutoCloseable {
         this.afterSuccessfulSave = Objects.requireNonNull(
                 afterSuccessfulSave, "afterSuccessfulSave cannot be null");
         this.client = new HostedDeviceFlowClient(transport, serverUrl, nanoTime);
+        this.revokeClient = new HostedTokenRevokeClient(transport, serverUrl, revokeTimeout);
         this.snapshot = signedOutSnapshot();
     }
 
@@ -174,6 +232,7 @@ public final class AccountSignInSession implements AutoCloseable {
     public synchronized AccountSignInSnapshot open() {
         opened = true;
         cancelled = false;
+        signOutStarted.set(false);
         browserFailure = "";
         CredentialsFile credentials = CredentialsFile.load(configDir);
         if (credentials.hasHostedAccountToken()) {
@@ -208,6 +267,7 @@ public final class AccountSignInSession implements AutoCloseable {
             }
             cancelled = false;
             saveStarted.set(false);
+            signOutStarted.set(false);
             saveCommitted = false;
             browserFailure = "";
             seq = sessionSeq.incrementAndGet();
@@ -269,7 +329,9 @@ public final class AccountSignInSession implements AutoCloseable {
         saveStarted.set(false);
         client.cancel();
         StoppedPoller stopped = detachPoller();
-        snapshot = signedOutSnapshot();
+        if (!signOutInFlight) {
+            snapshot = signedOutSnapshot();
+        }
         LOGGER.debug("Account sign-in cancelled");
         finishPollerStop(stopped);
     }
@@ -341,11 +403,56 @@ public final class AccountSignInSession implements AutoCloseable {
     }
 
     /**
-     * Placeholder until a later change completes sign-out. Does not revoke or
-     * clear the saved token.
+     * Best-effort revoke, then always clear the local hosted token. HTTP, disk
+     * I/O, and the revoke wait stay off the caller thread. Minecraft client
+     * thread callers return immediately.
+     *
+     * @return future completed after the local token is cleared
      */
-    public synchronized void signOutPlaceholder() {
-        LOGGER.debug("Account sign-out is not available on this screen yet");
+    public CompletableFuture<AccountSignInSnapshot> signOut() {
+        CompletableFuture<AccountSignInSnapshot> future = new CompletableFuture<>();
+        synchronized (this) {
+            if (closed || snapshot.view() != AccountSignInView.SIGNED_IN) {
+                future.complete(snapshot);
+                return future;
+            }
+            if (!signOutStarted.compareAndSet(false, true)) {
+                return signOutFuture.thenApply(current -> current);
+            }
+            signOutFuture = future;
+            signOutInFlight = true;
+            LOGGER.debug("Account sign-out started");
+        }
+        Thread worker = new Thread(() -> finishSignOut(future), SIGN_OUT_THREAD_NAME);
+        worker.setDaemon(true);
+        worker.start();
+        return future;
+    }
+
+    /**
+     * True while revoke, local clear, or credential reload is still running.
+     *
+     * @return whether sign-out work is in flight
+     */
+    public boolean signOutInFlight() {
+        return signOutInFlight;
+    }
+
+    /**
+     * Runs {@code callback} after in-flight sign-out finishes. If none is
+     * running, the callback runs immediately.
+     *
+     * @param callback work that must wait for sign-out, such as closing HTTP
+     */
+    public void whenSignOutFinished(Runnable callback) {
+        Objects.requireNonNull(callback, "callback cannot be null");
+        synchronized (this) {
+            if (!signOutInFlight) {
+                callback.run();
+                return;
+            }
+            signOutFinishedCallbacks.add(callback);
+        }
     }
 
     /**
@@ -529,6 +636,50 @@ public final class AccountSignInSession implements AutoCloseable {
             restoreCredentialsAfterCancelledSave();
         } finally {
             future.complete(snapshot);
+        }
+    }
+
+    private void finishSignOut(CompletableFuture<AccountSignInSnapshot> future) {
+        try {
+            String token = CredentialsFile.load(configDir).hostedAccountToken();
+            if (token != null && !token.isBlank()) {
+                awaitRevoke(token);
+            }
+            CredentialsWriter.Result cleared = CredentialsWriter.clearHostedAccountToken(configDir);
+            if (cleared.success()) {
+                synchronized (this) {
+                    snapshot = signedOutAfterSignOutSnapshot();
+                    LOGGER.debug("Account sign-in view {}", snapshot.view());
+                }
+                applySavedCredentials();
+            } else {
+                LOGGER.debug("Account sign-out could not clear the local token");
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.debug("Account sign-out failed");
+        } finally {
+            List<Runnable> callbacks;
+            synchronized (this) {
+                signOutInFlight = false;
+                callbacks = List.copyOf(signOutFinishedCallbacks);
+                signOutFinishedCallbacks.clear();
+            }
+            future.complete(snapshot);
+            for (Runnable callback : callbacks) {
+                try {
+                    callback.run();
+                } catch (RuntimeException failure) {
+                    LOGGER.debug("Account sign-out completion callback failed");
+                }
+            }
+        }
+    }
+
+    private void awaitRevoke(String token) {
+        try {
+            revokeClient.revoke(token).join();
+        } catch (RuntimeException failure) {
+            LOGGER.debug("Hosted token revoke did not complete");
         }
     }
 
@@ -736,8 +887,19 @@ public final class AccountSignInSession implements AutoCloseable {
     }
 
     private AccountSignInSnapshot signedOutSnapshot() {
+        return signedOutSnapshot("");
+    }
+
+    private AccountSignInSnapshot signedOutAfterSignOutSnapshot() {
+        return signedOutSnapshot(SIGNED_OUT_NOTICE);
+    }
+
+    private AccountSignInSnapshot signedOutSnapshot(String notice) {
         List<String> lines = new ArrayList<>();
         lines.add("AImbient Music Account");
+        if (notice != null && !notice.isBlank()) {
+            lines.add(notice);
+        }
         lines.add("Sign in through your browser to link your optional hosted account.");
         lines.add("Free Music Pack, Local, and Bring Your Own Keys (BYOK)");
         lines.add("work without an account.");
@@ -751,7 +913,7 @@ public final class AccountSignInSession implements AutoCloseable {
                 false,
                 null,
                 "",
-                "",
+                notice == null ? "" : notice,
                 "",
                 "",
                 lines,

@@ -103,8 +103,28 @@ public final class AccountSignInLayout {
      */
     public static List<PlacedLine> signedOutLines(
             String intro, String byok, String byokRest, String hostedOnly) {
+        return signedOutLines("", intro, byok, byokRest, hostedOnly);
+    }
+
+    /**
+     * Signed-out intro, BYOK, optional hosted-only lines, and an optional
+     * "Signed out" notice after a completed sign-out.
+     *
+     * @param notice signed-out notice, or empty
+     * @param intro signed-out intro sentence
+     * @param byok first BYOK line
+     * @param byokRest second BYOK line
+     * @param hostedOnly hosted-only notice, or empty
+     * @return wrapped lines in draw order
+     */
+    public static List<PlacedLine> signedOutLines(
+            String notice, String intro, String byok, String byokRest, String hostedOnly) {
         List<PlacedLine> lines = new ArrayList<>();
         int y = SIGNED_OUT_INTRO_Y;
+        if (notice != null && !notice.isBlank()) {
+            lines.add(new PlacedLine(notice, y));
+            y += LINE_HEIGHT;
+        }
         y = addWrapped(lines, intro, y);
         lines.add(new PlacedLine(byok, y));
         y += LINE_HEIGHT;

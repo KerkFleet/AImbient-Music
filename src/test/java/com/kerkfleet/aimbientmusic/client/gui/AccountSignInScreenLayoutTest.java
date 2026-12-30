@@ -26,8 +26,9 @@ class AccountSignInScreenLayoutTest {
     @Test
     @DisplayName("Every sign-in view ends at or below 240 and fits width 320")
     void everyViewFitsCompactViewport() throws Exception {
-        assertViewFits("signed-out hosted", signedOutWidgets(true));
-        assertViewFits("signed-out other mode", signedOutWidgets(false));
+        assertViewFits("signed-out hosted", signedOutWidgets(true, false));
+        assertViewFits("signed-out other mode", signedOutWidgets(false, false));
+        assertViewFits("signed-out after sign-out", signedOutWidgets(true, true));
         assertViewFits("starting", startingWidgets());
         assertViewFits("authorizing", authorizingWidgets());
         assertViewFits("success", successWidgets(false));
@@ -96,9 +97,12 @@ class AccountSignInScreenLayoutTest {
         }
     }
 
-    private static List<Widget> signedOutWidgets(boolean hosted) throws Exception {
+    private static List<Widget> signedOutWidgets(boolean hosted, boolean afterSignOut)
+            throws Exception {
         String hostedOnly = hosted ? "" : langValue(AccountSignInCopy.HOSTED_ONLY);
+        String notice = afterSignOut ? langValue(AccountSignInCopy.SIGNED_OUT) : "";
         List<AccountSignInLayout.PlacedLine> lines = AccountSignInLayout.signedOutLines(
+                notice,
                 langValue(AccountSignInCopy.SIGNED_OUT_INTRO),
                 langValue(AccountSignInCopy.SIGNED_OUT_BYOK),
                 langValue(AccountSignInCopy.SIGNED_OUT_BYOK_REST),
