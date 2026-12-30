@@ -18,6 +18,7 @@ jobs:
       with:
         java-version: '17'
         distribution: 'temurin'
+        cache: gradle
         
     - name: Cache Gradle packages
       uses: actions/cache@v4
@@ -30,16 +31,19 @@ jobs:
           ${{ runner.os }}-gradle-
         
     - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
+      run: chmod +x gradlew scripts/ci-gradle-retry.sh
+
+    - name: Resolve Gradle dependencies
+      run: ./scripts/ci-gradle-retry.sh --no-daemon dependencies
       
     - name: Run tests
-      run: ./gradlew test
+      run: ./scripts/ci-gradle-retry.sh test
       
     - name: Run code quality checks
-      run: ./gradlew check
+      run: ./scripts/ci-gradle-retry.sh check
       
     - name: Build mod
-      run: ./gradlew build
+      run: ./scripts/ci-gradle-retry.sh build
 
     - name: Inspect main mod jar contents
       run: |
@@ -99,7 +103,7 @@ jobs:
           echo "Simulated tag must start with v and include a version: ${SIMULATED_RELEASE_TAG}"
           exit 1
         fi
-        ./gradlew build locateReleaseJar -Pmod_version="${VERSION}"
+        ./scripts/ci-gradle-retry.sh build locateReleaseJar -Pmod_version="${VERSION}"
         MAIN_JAR="build/libs/aimbientmusic-${VERSION}.jar"
         SLIM_JAR="build/libs/aimbientmusic-${VERSION}-slim.jar"
         STAGED_JAR="build/release/aimbientmusic-${VERSION}.jar"
