@@ -11,7 +11,8 @@
 
 - **Free Music Pack**: A complete free convenience music pack matched to biome, time, weather, combat, and dimension
 - **Optional convenience service**: Paid Hosted Library Pass and on-demand generation for players who want that without extra setup
-- **Local and BYOK playback**: Drop your own tracks, or use a Stability key in the credentials file. An optional LLM key can rewrite the BYOK prompt from structured scene fields
+- **Local and Bring Your Own Keys (BYOK) playback**: Drop your own tracks, or use a Stability key in the credentials file. An optional LLM key can rewrite the BYOK prompt from structured scene fields
+- **Optional hosted account**: Sign In from the status screen to link a hosted account. Free Music Pack, Local, and BYOK work without an account
 - **YAML configuration**: Edit `config/aimbient-music.yml` after the first client launch
 - **Vanilla override**: Stops Minecraft's music channel while this mod has a playable track
 - **Mod compatibility**: Detects known music mods; this mod still stops `SoundSource.MUSIC` when it owns playback
@@ -68,9 +69,9 @@ cd AImbient-Music
 
 ## Configuration
 
-On the first client launch the mod writes `config/aimbient-music.yml` from the bundled defaults. Edit that file to change behavior. There is no Forge in-game config screen for these options.
+On the first client launch the mod writes `config/aimbient-music.yml` from the bundled defaults. Edit that file to change behavior. YAML options are edited in that file.
 
-The pause-screen status button (and the unbound `Open AImbient Music Status` key) shows playback state and can open the config folder.
+Open the status screen with `Mods → AImbient Music → Config` from the Title Screen or the Pause Menu. The unbound `Open AImbient Music Status` keybind also opens that screen while in a world. The status screen shows playback state. **Open Config Folder** opens the config directory. **Sign In** or **Account** opens the hosted account screen.
 
 Settings that exist in the YAML file include:
 
@@ -98,11 +99,17 @@ Optional `llm_api_key` in the credentials file enables a BYOK LLM music director
 
 Offline players can drop `.ogg` or `.wav` files into `config/aimbient-music/tracks` through **Open Config Folder**. To install the whole Free Music Pack of AI-generated music before the first online launch, download `aimbient-free-music-pack.zip`, unzip it, and copy the `.ogg` files and their `.json` sidecars into `config/aimbient-music/tracks`. This mod has no in-game zip downloader.
 
-Keep `config/aimbient-music-credentials.yml` private. Modpack authors must exclude that file from exports.
+Hosted account sign-in is optional. On the status screen, **Sign In** appears when no account token is saved, and **Account** appears when a token is saved. Opening that screen makes no network request. **Start Sign In** shows a short code. **Open Browser** opens the AImbient Music sign-in page, where you approve the link. **Copy Code** and **Copy Link** copy those values. No passwords or payment details are entered in Minecraft. Free Music Pack, Local, and BYOK work without an account. When a token is saved, **Account** shows account status, **Open Account Page**, and **Sign Out**.
+
+Keep `config/aimbient-music-credentials.yml` private. Modpack authors must exclude that file from exports. Sign-in writes the hosted account token into that same file.
 
 ## Network disclosure
 
-The client may connect to `api.aimbientmusic.com` and `cdn.aimbientmusic.com` for the hosted service and Free Music Pack catalog after the one-time download consent is accepted, optionally to `api.stability.ai` when BYOK is enabled, and optionally to `api.openai.com` when `llm_api_key` is set. Download and redirect targets must use those hosts. `local_only` makes no outbound requests. Only structured Minecraft context is sent. The mod does not send player free text.
+The client may connect to `api.aimbientmusic.com` and `cdn.aimbientmusic.com` for the hosted service and Free Music Pack catalog after the one-time download consent is accepted, optionally to `api.stability.ai` when BYOK is enabled, and optionally to `api.openai.com` when `llm_api_key` is set. Download and redirect targets must use those hosts. `local_only` makes no outbound requests. Only structured Minecraft context is sent. The mod does not send player free text. Sign-in contacts the hosted service only after **Start Sign In**.
+
+Copy-ready listing bullet:
+
+> **Optional account sign-in:** The in-game Sign In button lets you link an optional hosted account. It shows a short code and opens the AImbient Music sign-in page in your web browser, where you approve the link. No passwords or payment details are entered in Minecraft. The mod works fully without an account using the Free Music Pack, Local mode, or Bring Your Own Keys (BYOK). Keep `config/aimbient-music-credentials.yml` private and exclude it from modpack exports.
 
 ## Architecture
 
@@ -162,7 +169,7 @@ Implemented in this repository:
 - Context gathering and trigger detection
 - Similarity-based track selection, cooldowns, and probability rolls
 - Connection modes, Free Music Pack catalog selection, and offline local fallback
-- Pause-screen status UI and config-folder opener
+- Status screen from Forge Mods Config, the keybind, Sign In, Account, Sign Out, and the config-folder opener
 
 This repository does not ship a generation server or bundled music library.
 
