@@ -39,6 +39,9 @@ class SecretRedactionTest {
         assertFalse(redacted.contains(LLM_KEY));
         assertTrue(redacted.contains("[redacted]"));
         assertFalse(SecretRedactor.redact("llm_api_key: " + LLM_KEY).contains(LLM_KEY));
+        String deviceCode = "device-code-secret-value";
+        assertFalse(SecretRedactor.redact("device_code: " + deviceCode).contains(deviceCode));
+        assertFalse(SecretRedactor.redact("{\"device_code\":\"" + deviceCode + "\"}").contains(deviceCode));
         assertEquals("Remote request failed: closed",
                 SecretRedactor.redact("Remote request failed: closed"));
     }

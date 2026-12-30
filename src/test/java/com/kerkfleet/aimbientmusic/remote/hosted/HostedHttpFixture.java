@@ -28,6 +28,9 @@ final class HostedHttpFixture implements AutoCloseable {
     final AtomicInteger generateRequests = new AtomicInteger();
     final AtomicInteger catalogRequests = new AtomicInteger();
     final AtomicInteger downloadRequests = new AtomicInteger();
+    final AtomicInteger deviceStartRequests = new AtomicInteger();
+    final AtomicInteger devicePollRequests = new AtomicInteger();
+    final AtomicReference<String> lastDevicePollBody = new AtomicReference<>();
     final AtomicReference<String> lastAuthorization = new AtomicReference<>();
     final AtomicReference<String> lastCatalogAuthorization = new AtomicReference<>();
     final AtomicReference<String> lastGenerateAuthorization = new AtomicReference<>();
@@ -86,6 +89,11 @@ final class HostedHttpFixture implements AutoCloseable {
         } else if (path.endsWith(".ogg")) {
             downloadRequests.incrementAndGet();
             lastDownloadAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+        } else if ("/v1/auth/device/start".equals(path)) {
+            deviceStartRequests.incrementAndGet();
+        } else if ("/v1/auth/device/poll".equals(path)) {
+            devicePollRequests.incrementAndGet();
+            lastDevicePollBody.set(new String(requestBody, StandardCharsets.UTF_8));
         } else {
             catalogRequests.incrementAndGet();
             lastCatalogAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
