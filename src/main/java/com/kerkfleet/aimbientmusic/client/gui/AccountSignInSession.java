@@ -44,6 +44,8 @@ public final class AccountSignInSession implements AutoCloseable {
     private static final Logger LOGGER = LogManager.getLogger(AccountSignInSession.class);
     private static final long POLL_TICK_MS = 50L;
     private static final long POLL_STOP_WAIT_SECONDS = 5L;
+    private static final String CLIENT_THREAD_NAME = "Render thread";
+    private static final String REAPER_THREAD_NAME = "aimbient-signin-reaper";
     private static final Set<PosixFilePermission> OWNER_ONLY =
             PosixFilePermissions.fromString("rw-------");
 
@@ -63,10 +65,11 @@ public final class AccountSignInSession implements AutoCloseable {
     private volatile boolean closed;
     private volatile boolean cancelled;
     private volatile boolean opened;
+    private final Object pollerLock = new Object();
     private ScheduledExecutorService poller;
     private ScheduledExecutorService stoppingPoller;
-    private Thread pollThread;
-    private Thread stoppingPollThread;
+    private volatile Thread pollThread;
+    private volatile Thread stoppingPollThread;
     private String browserFailure = "";
     private CompletableFuture<AccountSignInSnapshot> saveFuture =
             CompletableFuture.completedFuture(null);
@@ -209,10 +212,10 @@ public final class AccountSignInSession implements AutoCloseable {
             browserFailure = "";
             seq = sessionSeq.incrementAndGet();
             snapshot = startingSnapshot();
-            stopped = takeStoppingPollerLocked();
+            stopped = detachPoller();
             LOGGER.debug("Account sign-in view {}", AccountSignInView.STARTING);
         }
-        awaitPoller(stopped);
+        finishPollerStop(stopped);
         return client.start().handle((flow, error) -> finishStart(seq, flow, error));
     }
 
@@ -257,20 +260,18 @@ public final class AccountSignInSession implements AutoCloseable {
 
     /**
      * Cancels an in-flight session. Late approved results are dropped.
-     * Returns only after the device-flow poll thread has stopped.
+     * Minecraft client-thread callers return without waiting for the poll
+     * thread to die. Other callers wait until that thread has stopped.
      */
     public void cancel() {
-        final StoppedPoller stopped;
-        synchronized (this) {
-            cancelled = true;
-            sessionSeq.incrementAndGet();
-            saveStarted.set(false);
-            client.cancel();
-            stopped = takeStoppingPollerLocked();
-            snapshot = signedOutSnapshot();
-            LOGGER.debug("Account sign-in cancelled");
-        }
-        awaitPoller(stopped);
+        cancelled = true;
+        sessionSeq.incrementAndGet();
+        saveStarted.set(false);
+        client.cancel();
+        StoppedPoller stopped = detachPoller();
+        snapshot = signedOutSnapshot();
+        LOGGER.debug("Account sign-in cancelled");
+        finishPollerStop(stopped);
     }
 
     /**
@@ -352,17 +353,21 @@ public final class AccountSignInSession implements AutoCloseable {
      *
      * @return whether the device-flow poll thread is running
      */
-    public synchronized boolean hasLivePollThread() {
-        if (pollThread != null && pollThread.isAlive()) {
+    public boolean hasLivePollThread() {
+        Thread current = pollThread;
+        if (current != null && current.isAlive()) {
             return true;
         }
-        if (stoppingPollThread != null && stoppingPollThread.isAlive()) {
+        Thread stopping = stoppingPollThread;
+        if (stopping != null && stopping.isAlive()) {
             return true;
         }
-        if (poller != null && !poller.isShutdown()) {
-            return true;
+        synchronized (pollerLock) {
+            if (poller != null && !poller.isShutdown()) {
+                return true;
+            }
+            return stoppingPoller != null && !stoppingPoller.isTerminated();
         }
-        return stoppingPoller != null && !stoppingPoller.isTerminated();
     }
 
     /**
@@ -393,21 +398,33 @@ public final class AccountSignInSession implements AutoCloseable {
     }
 
     private AccountSignInSnapshot finishStart(int seq, DeviceFlowSnapshot flow, Throwable error) {
+        StoppedPoller leftover;
+        boolean startPoller;
         synchronized (this) {
             if (!isCurrent(seq)) {
                 return snapshot;
             }
             if (error != null || flow == null) {
                 snapshot = failureSnapshot("Could not reach the hosted service.");
-                stopPollerLocked();
+                leftover = detachPoller();
+                startPoller = false;
+            } else {
+                applyFlowLocked(seq, flow);
+                startPoller = snapshot.view() == AccountSignInView.AUTHORIZING;
+                leftover = startPoller ? currentStoppingPoller() : detachPoller();
+            }
+        }
+        if (startPoller) {
+            awaitPollerUntilStopped(leftover);
+            synchronized (this) {
+                if (isCurrent(seq) && snapshot.view() == AccountSignInView.AUTHORIZING) {
+                    startPollerLocked();
+                }
                 return snapshot;
             }
-            applyFlowLocked(seq, flow);
-            if (snapshot.view() == AccountSignInView.AUTHORIZING) {
-                startPollerLocked();
-            } else {
-                stopPollerLocked();
-            }
+        }
+        finishPollerStop(leftover);
+        synchronized (this) {
             return snapshot;
         }
     }
@@ -422,15 +439,15 @@ public final class AccountSignInSession implements AutoCloseable {
             case SAVING -> beginSaveLocked(seq, flow);
             case EXPIRED -> {
                 snapshot = failureSnapshot("The code expired. Start sign-in again.");
-                stopPollerLocked();
+                detachPoller();
             }
             case DENIED -> {
                 snapshot = failureSnapshot("Sign-in was denied in the browser.");
-                stopPollerLocked();
+                detachPoller();
             }
             case ERROR -> {
                 snapshot = failureSnapshot(failureText(flow.statusText()));
-                stopPollerLocked();
+                detachPoller();
             }
             case CANCELLED, IDLE -> {
                 if (!cancelled) {
@@ -445,7 +462,7 @@ public final class AccountSignInSession implements AutoCloseable {
             return;
         }
         String token = flow.token();
-        stopPollerLocked();
+        detachPoller();
         snapshot = authorizingSnapshot(flow, "Waiting for approval in browser...");
         CompletableFuture<AccountSignInSnapshot> future = new CompletableFuture<>();
         saveFuture = future;
@@ -605,11 +622,19 @@ public final class AccountSignInSession implements AutoCloseable {
     }
 
     private void startPollerLocked() {
-        if (!autoPoll || poller != null) {
+        if (!autoPoll) {
             return;
         }
-        poller = Executors.newSingleThreadScheduledExecutor(this::newPollThread);
-        poller.scheduleAtFixedRate(this::pollTick, POLL_TICK_MS, POLL_TICK_MS, TimeUnit.MILLISECONDS);
+        synchronized (pollerLock) {
+            if (poller != null) {
+                return;
+            }
+            if (stoppingPollThread != null && stoppingPollThread.isAlive()) {
+                return;
+            }
+            poller = Executors.newSingleThreadScheduledExecutor(this::newPollThread);
+            poller.scheduleAtFixedRate(this::pollTick, POLL_TICK_MS, POLL_TICK_MS, TimeUnit.MILLISECONDS);
+        }
     }
 
     private void pollTick() {
@@ -631,15 +656,43 @@ public final class AccountSignInSession implements AutoCloseable {
         pollThread = null;
     }
 
-    private StoppedPoller takeStoppingPollerLocked() {
-        stopPollerLocked();
-        StoppedPoller stopped = new StoppedPoller(stoppingPoller, stoppingPollThread);
-        stoppingPoller = null;
-        stoppingPollThread = null;
-        return stopped;
+    private StoppedPoller detachPoller() {
+        synchronized (pollerLock) {
+            stopPollerLocked();
+            clearStoppedPollerIfDeadLocked();
+            return currentStoppingPollerLocked();
+        }
     }
 
-    private static void awaitPoller(StoppedPoller stopped) {
+    private StoppedPoller currentStoppingPoller() {
+        synchronized (pollerLock) {
+            clearStoppedPollerIfDeadLocked();
+            return currentStoppingPollerLocked();
+        }
+    }
+
+    private StoppedPoller currentStoppingPollerLocked() {
+        return new StoppedPoller(stoppingPoller, stoppingPollThread);
+    }
+
+    private void finishPollerStop(StoppedPoller stopped) {
+        if (stopped == null || stopped.executor == null) {
+            return;
+        }
+        if (minecraftClientThread() || Thread.currentThread() == stopped.thread) {
+            reapPollerAsync(stopped);
+            return;
+        }
+        awaitPollerUntilStopped(stopped);
+    }
+
+    private void reapPollerAsync(StoppedPoller stopped) {
+        Thread reaper = new Thread(() -> awaitPollerUntilStopped(stopped), REAPER_THREAD_NAME);
+        reaper.setDaemon(true);
+        reaper.start();
+    }
+
+    private void awaitPollerUntilStopped(StoppedPoller stopped) {
         if (stopped == null || stopped.executor == null) {
             return;
         }
@@ -654,13 +707,32 @@ public final class AccountSignInSession implements AutoCloseable {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
+        synchronized (pollerLock) {
+            clearStoppedPollerIfDeadLocked();
+        }
     }
 
-    private synchronized Thread newPollThread(Runnable runnable) {
+    private void clearStoppedPollerIfDeadLocked() {
+        Thread stopping = stoppingPollThread;
+        if (stopping != null && stopping.isAlive()) {
+            return;
+        }
+        if (stoppingPoller != null && !stoppingPoller.isTerminated()) {
+            return;
+        }
+        stoppingPoller = null;
+        stoppingPollThread = null;
+    }
+
+    private Thread newPollThread(Runnable runnable) {
         Thread thread = new Thread(runnable, POLL_THREAD_NAME);
         thread.setDaemon(true);
         pollThread = thread;
         return thread;
+    }
+
+    private static boolean minecraftClientThread() {
+        return CLIENT_THREAD_NAME.equals(Thread.currentThread().getName());
     }
 
     private AccountSignInSnapshot signedOutSnapshot() {
