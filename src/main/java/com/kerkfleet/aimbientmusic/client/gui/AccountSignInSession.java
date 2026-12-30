@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -44,6 +43,7 @@ public final class AccountSignInSession implements AutoCloseable {
     static final String POLL_THREAD_NAME = "aimbient-device-flow";
     private static final Logger LOGGER = LogManager.getLogger(AccountSignInSession.class);
     private static final long POLL_TICK_MS = 50L;
+    private static final long POLL_STOP_WAIT_SECONDS = 5L;
     private static final Set<PosixFilePermission> OWNER_ONLY =
             PosixFilePermissions.fromString("rw-------");
 
@@ -64,6 +64,9 @@ public final class AccountSignInSession implements AutoCloseable {
     private volatile boolean cancelled;
     private volatile boolean opened;
     private ScheduledExecutorService poller;
+    private ScheduledExecutorService stoppingPoller;
+    private Thread pollThread;
+    private Thread stoppingPollThread;
     private String browserFailure = "";
     private CompletableFuture<AccountSignInSnapshot> saveFuture =
             CompletableFuture.completedFuture(null);
@@ -195,6 +198,7 @@ public final class AccountSignInSession implements AutoCloseable {
      */
     public CompletableFuture<AccountSignInSnapshot> startSignIn() {
         final int seq;
+        final StoppedPoller stopped;
         synchronized (this) {
             if (closed) {
                 return CompletableFuture.completedFuture(snapshot);
@@ -205,9 +209,10 @@ public final class AccountSignInSession implements AutoCloseable {
             browserFailure = "";
             seq = sessionSeq.incrementAndGet();
             snapshot = startingSnapshot();
-            stopPollerLocked();
+            stopped = takeStoppingPollerLocked();
             LOGGER.debug("Account sign-in view {}", AccountSignInView.STARTING);
         }
+        awaitPoller(stopped);
         return client.start().handle((flow, error) -> finishStart(seq, flow, error));
     }
 
@@ -252,15 +257,20 @@ public final class AccountSignInSession implements AutoCloseable {
 
     /**
      * Cancels an in-flight session. Late approved results are dropped.
+     * Returns only after the device-flow poll thread has stopped.
      */
-    public synchronized void cancel() {
-        cancelled = true;
-        sessionSeq.incrementAndGet();
-        saveStarted.set(false);
-        client.cancel();
-        stopPollerLocked();
-        snapshot = signedOutSnapshot();
-        LOGGER.debug("Account sign-in cancelled");
+    public void cancel() {
+        final StoppedPoller stopped;
+        synchronized (this) {
+            cancelled = true;
+            sessionSeq.incrementAndGet();
+            saveStarted.set(false);
+            client.cancel();
+            stopped = takeStoppingPollerLocked();
+            snapshot = signedOutSnapshot();
+            LOGGER.debug("Account sign-in cancelled");
+        }
+        awaitPoller(stopped);
     }
 
     /**
@@ -343,7 +353,16 @@ public final class AccountSignInSession implements AutoCloseable {
      * @return whether the device-flow poll thread is running
      */
     public synchronized boolean hasLivePollThread() {
-        return poller != null && !poller.isShutdown();
+        if (pollThread != null && pollThread.isAlive()) {
+            return true;
+        }
+        if (stoppingPollThread != null && stoppingPollThread.isAlive()) {
+            return true;
+        }
+        if (poller != null && !poller.isShutdown()) {
+            return true;
+        }
+        return stoppingPoller != null && !stoppingPoller.isTerminated();
     }
 
     /**
@@ -356,14 +375,21 @@ public final class AccountSignInSession implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() {
-        if (closed) {
-            return;
+    public void close() {
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
         }
         cancel();
-        closed = true;
-        opened = false;
-        client.close();
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            opened = false;
+            client.close();
+        }
     }
 
     private AccountSignInSnapshot finishStart(int seq, DeviceFlowSnapshot flow, Throwable error) {
@@ -582,7 +608,7 @@ public final class AccountSignInSession implements AutoCloseable {
         if (!autoPoll || poller != null) {
             return;
         }
-        poller = Executors.newSingleThreadScheduledExecutor(new PollThreadFactory());
+        poller = Executors.newSingleThreadScheduledExecutor(this::newPollThread);
         poller.scheduleAtFixedRate(this::pollTick, POLL_TICK_MS, POLL_TICK_MS, TimeUnit.MILLISECONDS);
     }
 
@@ -599,7 +625,42 @@ public final class AccountSignInSession implements AutoCloseable {
             return;
         }
         poller.shutdownNow();
+        stoppingPoller = poller;
+        stoppingPollThread = pollThread;
         poller = null;
+        pollThread = null;
+    }
+
+    private StoppedPoller takeStoppingPollerLocked() {
+        stopPollerLocked();
+        StoppedPoller stopped = new StoppedPoller(stoppingPoller, stoppingPollThread);
+        stoppingPoller = null;
+        stoppingPollThread = null;
+        return stopped;
+    }
+
+    private static void awaitPoller(StoppedPoller stopped) {
+        if (stopped == null || stopped.executor == null) {
+            return;
+        }
+        try {
+            if (!stopped.executor.awaitTermination(POLL_STOP_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                LOGGER.debug("Account sign-in poll thread did not stop");
+            }
+            Thread thread = stopped.thread;
+            if (thread != null && thread != Thread.currentThread()) {
+                thread.join(TimeUnit.SECONDS.toMillis(POLL_STOP_WAIT_SECONDS));
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private synchronized Thread newPollThread(Runnable runnable) {
+        Thread thread = new Thread(runnable, POLL_THREAD_NAME);
+        thread.setDaemon(true);
+        pollThread = thread;
+        return thread;
     }
 
     private AccountSignInSnapshot signedOutSnapshot() {
@@ -810,12 +871,6 @@ public final class AccountSignInSession implements AutoCloseable {
         CredentialsWriter.Result write(Path configDir, String token);
     }
 
-    private static final class PollThreadFactory implements ThreadFactory {
-        @Override
-        public Thread newThread(Runnable runnable) {
-            Thread thread = new Thread(runnable, POLL_THREAD_NAME);
-            thread.setDaemon(true);
-            return thread;
-        }
+    private record StoppedPoller(ScheduledExecutorService executor, Thread thread) {
     }
 }
