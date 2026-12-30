@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -24,10 +25,12 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -168,6 +171,137 @@ class HostedCredentialsReloadTest {
             } finally {
                 ticking.set(false);
                 ticker.join(TimeUnit.SECONDS.toMillis(5));
+                manager.shutdown();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Title Screen session end during reload returns without waiting")
+    void titleScreenSessionEndDuringReloadDoesNotWait() throws Exception {
+        try (HostedMockServer server = HostedMockServer.start()) {
+            writeHostedConfig(server, NEW_TOKEN, "accepted");
+            MusicSystemManager manager = startManager();
+            try {
+                manager.onClientSessionStarted();
+                waitForStatusBearer(server, "Bearer " + NEW_TOKEN);
+                waitForRemoteRefreshSettled(manager);
+                manager.onClientSessionEnded();
+                assertFalse(manager.productionRuntime().sessionActive());
+                int statusAfterLeave = server.statusRequests.get();
+
+                ReentrantLock sessionLock = sessionLock(manager);
+                CountDownLatch held = new CountDownLatch(1);
+                CountDownLatch release = new CountDownLatch(1);
+                Thread holder = new Thread(
+                        () -> holdLockUntilReleased(sessionLock, held, release),
+                        "hosted-reload-lock-holder");
+                holder.setDaemon(true);
+                holder.start();
+                assertTrue(held.await(5L, TimeUnit.SECONDS), "lock holder must start");
+
+                AtomicBoolean ended = new AtomicBoolean();
+                Thread titleTick = new Thread(() -> {
+                    manager.onClientSessionEnded();
+                    ended.set(true);
+                }, "title-screen-session-end");
+                titleTick.setDaemon(true);
+                titleTick.start();
+                titleTick.join(200L);
+                assertTrue(ended.get(), "already-ended Title Screen session end must not wait");
+                assertFalse(titleTick.isAlive());
+
+                release.countDown();
+                holder.join(TimeUnit.SECONDS.toMillis(5));
+
+                AtomicBoolean ticking = new AtomicBoolean(true);
+                AtomicInteger ends = new AtomicInteger();
+                AtomicReference<Throwable> tickError = new AtomicReference<>();
+                Thread ticker = new Thread(() -> {
+                    while (ticking.get()) {
+                        try {
+                            manager.onClientSessionEnded();
+                            ends.incrementAndGet();
+                        } catch (Throwable failure) {
+                            tickError.compareAndSet(null, failure);
+                        }
+                    }
+                }, "title-screen-reload-tick");
+                ticker.setDaemon(true);
+                ticker.start();
+                long endDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (ends.get() < 1 && System.nanoTime() < endDeadline) {
+                    Thread.sleep(10L);
+                }
+                assertTrue(ends.get() >= 1, "Title Screen session end must run before reload");
+
+                CredentialsWriter.Result saved =
+                        CredentialsWriter.writeHostedAccountToken(tempDir, OLD_TOKEN);
+                assertTrue(saved.success());
+                for (int i = 0; i < 8; i++) {
+                    manager.reloadHostedCredentials();
+                }
+
+                ticking.set(false);
+                ticker.join(TimeUnit.SECONDS.toMillis(5));
+                assertFalse(ticker.isAlive(), "Title Screen tick thread must finish");
+                assertEquals(null, tickError.get());
+                assertTrue(ends.get() > 8, "Title Screen session end must continue during reload");
+                assertFalse(manager.productionRuntime().sessionActive());
+                assertEquals(statusAfterLeave, server.statusRequests.get(),
+                        "Title Screen reload must not start a hosted session");
+            } finally {
+                manager.shutdown();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("World leave during reload retries and ends the session after the lock is free")
+    void worldLeaveDuringReloadRetriesAndEndsSession() throws Exception {
+        try (HostedMockServer server = HostedMockServer.start()) {
+            writeHostedConfig(server, OLD_TOKEN, "accepted");
+            MusicSystemManager manager = startManager();
+            try {
+                manager.onClientSessionStarted();
+                waitForStatusBearer(server, "Bearer " + OLD_TOKEN);
+                waitForRemoteRefreshSettled(manager);
+                assertTrue(manager.productionRuntime().sessionActive());
+
+                ReentrantLock sessionLock = sessionLock(manager);
+                CountDownLatch held = new CountDownLatch(1);
+                CountDownLatch release = new CountDownLatch(1);
+                Thread holder = new Thread(
+                        () -> holdLockUntilReleased(sessionLock, held, release),
+                        "world-leave-lock-holder");
+                holder.setDaemon(true);
+                holder.start();
+                assertTrue(held.await(5L, TimeUnit.SECONDS), "lock holder must start");
+
+                AtomicBoolean returned = new AtomicBoolean();
+                Thread leaveTick = new Thread(() -> {
+                    manager.onClientSessionEnded();
+                    returned.set(true);
+                }, "world-leave-session-end");
+                leaveTick.setDaemon(true);
+                leaveTick.start();
+                leaveTick.join(200L);
+                assertTrue(returned.get(), "world leave must not wait for the session lock");
+                assertFalse(leaveTick.isAlive());
+                assertTrue(manager.productionRuntime().sessionActive(),
+                        "world leave must retry after the lock is free");
+
+                release.countDown();
+                holder.join(TimeUnit.SECONDS.toMillis(5));
+
+                long retryDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (manager.productionRuntime().sessionActive()
+                        && System.nanoTime() < retryDeadline) {
+                    manager.onClientSessionEnded();
+                    Thread.sleep(10L);
+                }
+                assertFalse(manager.productionRuntime().sessionActive());
+            } finally {
                 manager.shutdown();
             }
         }
@@ -329,6 +463,27 @@ class HostedCredentialsReloadTest {
     private MusicSystemManager startManager() {
         return MusicSystemManager.startProduction(
                 tempDir, CLOCK, new Random(30L), new FakeAudio());
+    }
+
+    private static ReentrantLock sessionLock(MusicSystemManager manager) throws Exception {
+        Field field = MusicSystemManager.class.getDeclaredField("sessionLock");
+        field.setAccessible(true);
+        return (ReentrantLock) field.get(manager);
+    }
+
+    private static void holdLockUntilReleased(
+            ReentrantLock sessionLock, CountDownLatch held, CountDownLatch release) {
+        sessionLock.lock();
+        try {
+            held.countDown();
+            if (!release.await(5L, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("session lock was not released");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } finally {
+            sessionLock.unlock();
+        }
     }
 
     private static <T> T await(CompletableFuture<T> future) {

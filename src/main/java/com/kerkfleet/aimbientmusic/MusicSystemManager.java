@@ -334,31 +334,47 @@ public final class MusicSystemManager {
     /**
      * Logout or world leave. Stops playback, resets to {@code IDLE}, and clears
      * session state. Repeated calls while the session is already ended do nothing.
+     *
+     * Title Screen ticks call this on every client tick. An already-ended
+     * session returns without taking the session lock. If a hosted credential
+     * reload currently holds that lock, this call returns immediately so the
+     * Minecraft thread does not wait for YAML reload, disk persist, or HTTP.
+     * The next Title Screen or world-leave tick retries and ends the session
+     * after the reload releases the lock.
      */
     public void onClientSessionEnded() {
-        sessionLock.lock();
+        if (clientSessionEnded) {
+            return;
+        }
+        if (!sessionLock.tryLock()) {
+            return;
+        }
         try {
-            if (clientSessionEnded) {
-                return;
-            }
-            clientSessionEnded = true;
-            clientSessionActive = false;
-            if (director == null) {
-                return;
-            }
-            try {
-                director.endSession();
-            } catch (RuntimeException ex) {
-                LOGGER.error("Could not end director session: {}", ex.getMessage(), ex);
-            }
-            if (productionRuntime != null) {
-                productionRuntime.endSession();
-                return;
-            }
-            persistLibrarySessionOnce();
+            endClientSessionLocked();
         } finally {
             sessionLock.unlock();
         }
+    }
+
+    private void endClientSessionLocked() {
+        if (clientSessionEnded) {
+            return;
+        }
+        clientSessionEnded = true;
+        clientSessionActive = false;
+        if (director == null) {
+            return;
+        }
+        try {
+            director.endSession();
+        } catch (RuntimeException ex) {
+            LOGGER.error("Could not end director session: {}", ex.getMessage(), ex);
+        }
+        if (productionRuntime != null) {
+            productionRuntime.endSession();
+            return;
+        }
+        persistLibrarySessionOnce();
     }
 
     /**
@@ -436,7 +452,7 @@ public final class MusicSystemManager {
             LOGGER.info("=== AImbient Music System Shutdown Started ===");
 
             try {
-                onClientSessionEnded();
+                endClientSessionLocked();
                 awaitLibraryDiskWork();
                 closePlayback();
                 if (productionRuntime != null) {
