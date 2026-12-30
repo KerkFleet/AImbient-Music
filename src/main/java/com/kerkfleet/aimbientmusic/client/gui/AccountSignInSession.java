@@ -54,6 +54,7 @@ public final class AccountSignInSession implements AutoCloseable {
     private final BrowserOpener browser;
     private final Consumer<String> clipboard;
     private final TokenWriter tokenWriter;
+    private final Runnable afterSuccessfulSave;
     private final HostedDeviceFlowClient client;
 
     private final AtomicInteger sessionSeq = new AtomicInteger();
@@ -91,7 +92,32 @@ public final class AccountSignInSession implements AutoCloseable {
             BrowserOpener browser,
             Consumer<String> clipboard) {
         this(transport, serverUrl, nanoTime, configDir, hostedMode, autoPoll, browser, clipboard,
-                CredentialsWriter::writeHostedAccountToken);
+                CredentialsWriter::writeHostedAccountToken, AccountSignInSession::noReload);
+    }
+
+    /**
+     * @param transport HTTP transport
+     * @param serverUrl hosted API base URL
+     * @param nanoTime monotonic nanosecond clock
+     * @param configDir Minecraft config directory
+     * @param hostedMode true when connection mode is hosted
+     * @param autoPoll true to run poll ticks on a daemon thread
+     * @param browser opens a validated URI
+     * @param clipboard copies text
+     * @param afterSuccessfulSave runs off the caller thread after a committed save
+     */
+    public AccountSignInSession(
+            RemoteHttpTransport transport,
+            URI serverUrl,
+            LongSupplier nanoTime,
+            Path configDir,
+            boolean hostedMode,
+            boolean autoPoll,
+            BrowserOpener browser,
+            Consumer<String> clipboard,
+            Runnable afterSuccessfulSave) {
+        this(transport, serverUrl, nanoTime, configDir, hostedMode, autoPoll, browser, clipboard,
+                CredentialsWriter::writeHostedAccountToken, afterSuccessfulSave);
     }
 
     AccountSignInSession(
@@ -104,6 +130,21 @@ public final class AccountSignInSession implements AutoCloseable {
             BrowserOpener browser,
             Consumer<String> clipboard,
             TokenWriter tokenWriter) {
+        this(transport, serverUrl, nanoTime, configDir, hostedMode, autoPoll, browser, clipboard,
+                tokenWriter, AccountSignInSession::noReload);
+    }
+
+    AccountSignInSession(
+            RemoteHttpTransport transport,
+            URI serverUrl,
+            LongSupplier nanoTime,
+            Path configDir,
+            boolean hostedMode,
+            boolean autoPoll,
+            BrowserOpener browser,
+            Consumer<String> clipboard,
+            TokenWriter tokenWriter,
+            Runnable afterSuccessfulSave) {
         Objects.requireNonNull(transport, "transport cannot be null");
         this.serverUrl = Objects.requireNonNull(serverUrl, "serverUrl cannot be null");
         Objects.requireNonNull(nanoTime, "nanoTime cannot be null");
@@ -113,6 +154,8 @@ public final class AccountSignInSession implements AutoCloseable {
         this.browser = Objects.requireNonNull(browser, "browser cannot be null");
         this.clipboard = Objects.requireNonNull(clipboard, "clipboard cannot be null");
         this.tokenWriter = Objects.requireNonNull(tokenWriter, "tokenWriter cannot be null");
+        this.afterSuccessfulSave = Objects.requireNonNull(
+                afterSuccessfulSave, "afterSuccessfulSave cannot be null");
         this.client = new HostedDeviceFlowClient(transport, serverUrl, nanoTime);
         this.snapshot = signedOutSnapshot();
     }
@@ -430,6 +473,8 @@ public final class AccountSignInSession implements AutoCloseable {
             }
             if (restore) {
                 restoreCredentialsAfterCancelledSave();
+            } else if (result.success()) {
+                applySavedCredentials();
             }
         } catch (RuntimeException failure) {
             LOGGER.debug("Account sign-in save failed");
@@ -442,6 +487,17 @@ public final class AccountSignInSession implements AutoCloseable {
         } finally {
             future.complete(snapshot);
         }
+    }
+
+    private void applySavedCredentials() {
+        try {
+            afterSuccessfulSave.run();
+        } catch (RuntimeException failure) {
+            LOGGER.debug("Could not apply saved hosted credentials");
+        }
+    }
+
+    private static void noReload() {
     }
 
     private static void joinPreviousSave(Thread previous) {

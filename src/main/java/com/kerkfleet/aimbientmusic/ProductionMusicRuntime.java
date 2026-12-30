@@ -115,6 +115,23 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         return connection.mode();
     }
 
+    boolean sessionActive() {
+        return sessionActive;
+    }
+
+    /**
+     * Reloads the credentials snapshot. An idle runtime also rewires ports so
+     * the next session start uses the saved token. An active BYOK or Local Only
+     * session keeps its current ports and makes no hosted call.
+     */
+    void reloadHostedCredentialsSnapshot() {
+        if (sessionActive) {
+            credentials = CredentialsFile.load(configDirectory);
+            return;
+        }
+        applyPendingModeIfIdle();
+    }
+
     TrackLibraryPort library() {
         return library;
     }

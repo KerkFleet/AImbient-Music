@@ -307,8 +307,16 @@ public class AccountSignInScreen extends Screen {
                 hosted,
                 true,
                 AccountSignInScreen::openUri,
-                AccountSignInScreen::copyClipboard);
+                AccountSignInScreen::copyClipboard,
+                AccountSignInScreen::reloadHostedCredentials);
         return new SessionBundle(transport, session);
+    }
+
+    private static void reloadHostedCredentials() {
+        MusicSystemManager manager = AImbientMusic.getSystemManager();
+        if (manager != null && !manager.isShutdown()) {
+            manager.reloadHostedCredentials();
+        }
     }
 
     private static boolean openUri(URI uri) {
