@@ -6,7 +6,7 @@ import net.minecraft.client.KeyMapping;
 
 /**
  * Opens the status screen. Unbound by default so the mod does not take a movement key.
- * Players can bind it in Controls, or use the pause-screen button.
+ * Players can bind it in Controls, or open the screen from Mods → Config.
  */
 public final class AimbientKeyMappings {
 
