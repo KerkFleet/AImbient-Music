@@ -69,6 +69,8 @@ class AccountSignInScreenLayoutTest {
         assertTrue(screen.contains("@OnlyIn(Dist.CLIENT)"));
         assertTrue(screen.contains("AccountSignInCopy.SIGNED_OUT_BYOK"));
         assertTrue(screen.contains("session.open()"));
+        assertTrue(screen.contains("AccountSignInCopy.EXPIRES"));
+        assertTrue(screen.contains("Component.translatable(AccountSignInCopy.EXPIRES"));
         assertFalse(screen.contains("minecraft.player"));
         assertFalse(screen.contains("minecraft.level"));
     }
@@ -123,7 +125,8 @@ class AccountSignInScreenLayoutTest {
                 text(langValue(AccountSignInCopy.ENTER_CODE), AccountSignInLayout.AUTHORIZING_PROMPT_Y),
                 new Widget(AccountSignInTestSupport.USER_CODE, AccountSignInLayout.AUTHORIZING_CODE_Y,
                         AccountSignInLayout.userCodeBottom(), false, true),
-                text("Code expires in 15:00", AccountSignInLayout.AUTHORIZING_EXPIRES_Y),
+                text(langValue(AccountSignInCopy.EXPIRES).replace("%s", "15:00"),
+                        AccountSignInLayout.AUTHORIZING_EXPIRES_Y),
                 text(langValue(AccountSignInCopy.WAITING), AccountSignInLayout.AUTHORIZING_STATUS_Y),
                 text(langValue(AccountSignInCopy.POLL_RATE_LIMITED),
                         AccountSignInLayout.AUTHORIZING_STATUS_Y),

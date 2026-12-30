@@ -1,11 +1,17 @@
 package com.kerkfleet.aimbientmusic.client.gui;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -38,6 +44,8 @@ public final class AccountSignInSession implements AutoCloseable {
     static final String POLL_THREAD_NAME = "aimbient-device-flow";
     private static final Logger LOGGER = LogManager.getLogger(AccountSignInSession.class);
     private static final long POLL_TICK_MS = 50L;
+    private static final Set<PosixFilePermission> OWNER_ONLY =
+            PosixFilePermissions.fromString("rw-------");
 
     private final URI serverUrl;
     private final Path configDir;
@@ -45,6 +53,7 @@ public final class AccountSignInSession implements AutoCloseable {
     private final boolean autoPoll;
     private final BrowserOpener browser;
     private final Consumer<String> clipboard;
+    private final TokenWriter tokenWriter;
     private final HostedDeviceFlowClient client;
 
     private final AtomicInteger sessionSeq = new AtomicInteger();
@@ -57,6 +66,10 @@ public final class AccountSignInSession implements AutoCloseable {
     private String browserFailure = "";
     private CompletableFuture<AccountSignInSnapshot> saveFuture =
             CompletableFuture.completedFuture(null);
+    private byte[] credentialsBeforeSave;
+    private boolean credentialsFileExisted;
+    private boolean saveCommitted;
+    private Thread saverThread;
 
     /**
      * @param transport HTTP transport
@@ -77,6 +90,20 @@ public final class AccountSignInSession implements AutoCloseable {
             boolean autoPoll,
             BrowserOpener browser,
             Consumer<String> clipboard) {
+        this(transport, serverUrl, nanoTime, configDir, hostedMode, autoPoll, browser, clipboard,
+                CredentialsWriter::writeHostedAccountToken);
+    }
+
+    AccountSignInSession(
+            RemoteHttpTransport transport,
+            URI serverUrl,
+            LongSupplier nanoTime,
+            Path configDir,
+            boolean hostedMode,
+            boolean autoPoll,
+            BrowserOpener browser,
+            Consumer<String> clipboard,
+            TokenWriter tokenWriter) {
         Objects.requireNonNull(transport, "transport cannot be null");
         this.serverUrl = Objects.requireNonNull(serverUrl, "serverUrl cannot be null");
         Objects.requireNonNull(nanoTime, "nanoTime cannot be null");
@@ -85,6 +112,7 @@ public final class AccountSignInSession implements AutoCloseable {
         this.autoPoll = autoPoll;
         this.browser = Objects.requireNonNull(browser, "browser cannot be null");
         this.clipboard = Objects.requireNonNull(clipboard, "clipboard cannot be null");
+        this.tokenWriter = Objects.requireNonNull(tokenWriter, "tokenWriter cannot be null");
         this.client = new HostedDeviceFlowClient(transport, serverUrl, nanoTime);
         this.snapshot = signedOutSnapshot();
     }
@@ -130,6 +158,7 @@ public final class AccountSignInSession implements AutoCloseable {
             }
             cancelled = false;
             saveStarted.set(false);
+            saveCommitted = false;
             browserFailure = "";
             seq = sessionSeq.incrementAndGet();
             snapshot = startingSnapshot();
@@ -170,7 +199,7 @@ public final class AccountSignInSession implements AutoCloseable {
             }
         }).thenCompose(ignored -> {
             synchronized (AccountSignInSession.this) {
-                if (saveStarted.get() && !cancelled && !closed) {
+                if (!saveFuture.isDone()) {
                     return saveFuture;
                 }
                 return CompletableFuture.completedFuture(snapshot);
@@ -188,7 +217,6 @@ public final class AccountSignInSession implements AutoCloseable {
         client.cancel();
         stopPollerLocked();
         snapshot = signedOutSnapshot();
-        saveFuture.complete(snapshot);
         LOGGER.debug("Account sign-in cancelled");
     }
 
@@ -352,40 +380,133 @@ public final class AccountSignInSession implements AutoCloseable {
         snapshot = authorizingSnapshot(flow, "Waiting for approval in browser...");
         CompletableFuture<AccountSignInSnapshot> future = new CompletableFuture<>();
         saveFuture = future;
-        Thread saver = new Thread(() -> finishSave(seq, token, future), POLL_THREAD_NAME + "-save");
+        Thread previous = saverThread;
+        Thread saver = new Thread(
+                () -> finishSave(seq, token, future, previous), POLL_THREAD_NAME + "-save");
         saver.setDaemon(true);
+        saverThread = saver;
         saver.start();
     }
 
-    private void finishSave(int seq, String token, CompletableFuture<AccountSignInSnapshot> future) {
-        if (token == null) {
+    private void finishSave(
+            int seq,
+            String token,
+            CompletableFuture<AccountSignInSnapshot> future,
+            Thread previous) {
+        joinPreviousSave(previous);
+        try {
+            if (token == null) {
+                synchronized (this) {
+                    if (isCurrent(seq) && !cancelled) {
+                        snapshot = saveFailedSnapshot("invalid token");
+                    }
+                }
+                return;
+            }
+            synchronized (this) {
+                if (!isCurrent(seq) || cancelled) {
+                    return;
+                }
+            }
+            captureCredentialsBeforeSave();
+            synchronized (this) {
+                if (!isCurrent(seq) || cancelled) {
+                    return;
+                }
+            }
+            CredentialsWriter.Result result = tokenWriter.write(configDir, token);
+            boolean restore;
+            synchronized (this) {
+                restore = !isCurrent(seq) || cancelled;
+                if (!restore) {
+                    if (result.success()) {
+                        snapshot = successSnapshot();
+                        saveCommitted = true;
+                    } else {
+                        snapshot = saveFailedSnapshot(result.reason());
+                    }
+                    LOGGER.debug("Account sign-in view {}", snapshot.view());
+                }
+            }
+            if (restore) {
+                restoreCredentialsAfterCancelledSave();
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.debug("Account sign-in save failed");
             synchronized (this) {
                 if (isCurrent(seq) && !cancelled) {
-                    snapshot = saveFailedSnapshot("invalid token");
+                    snapshot = saveFailedSnapshot("not writable");
                 }
-                future.complete(snapshot);
             }
+            restoreCredentialsAfterCancelledSave();
+        } finally {
+            future.complete(snapshot);
+        }
+    }
+
+    private static void joinPreviousSave(Thread previous) {
+        if (previous == null || previous == Thread.currentThread()) {
             return;
         }
-        synchronized (this) {
-            if (!isCurrent(seq) || cancelled) {
-                future.complete(snapshot);
-                return;
+        try {
+            previous.join();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void captureCredentialsBeforeSave() {
+        Path file = configDir.resolve(CredentialsFile.FILE_NAME);
+        boolean existed = Files.isRegularFile(file);
+        byte[] previous = null;
+        if (existed) {
+            try {
+                previous = Files.readAllBytes(file);
+            } catch (IOException | RuntimeException failure) {
+                LOGGER.debug("Could not snapshot credentials before save");
+                existed = false;
             }
         }
-        CredentialsWriter.Result result = CredentialsWriter.writeHostedAccountToken(configDir, token);
         synchronized (this) {
-            if (!isCurrent(seq) || cancelled) {
-                future.complete(snapshot);
+            credentialsFileExisted = existed;
+            credentialsBeforeSave = previous;
+        }
+    }
+
+    private void restoreCredentialsAfterCancelledSave() {
+        final boolean existed;
+        final byte[] previous;
+        synchronized (this) {
+            if (saveCommitted) {
                 return;
             }
-            if (result.success()) {
-                snapshot = successSnapshot();
-            } else {
-                snapshot = saveFailedSnapshot(result.reason());
+            existed = credentialsFileExisted;
+            previous = credentialsBeforeSave;
+        }
+        Path file = configDir.resolve(CredentialsFile.FILE_NAME);
+        try {
+            if (!existed) {
+                Files.deleteIfExists(file);
+                return;
             }
-            LOGGER.debug("Account sign-in view {}", snapshot.view());
-            future.complete(snapshot);
+            if (previous == null) {
+                return;
+            }
+            Files.write(file, previous);
+            restrictOwnerOnly(file);
+        } catch (IOException | RuntimeException failure) {
+            LOGGER.warn("Could not restore credentials after a cancelled sign-in save");
+        }
+    }
+
+    private static void restrictOwnerOnly(Path file) {
+        if (!FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            return;
+        }
+        try {
+            Files.setPosixFilePermissions(file, OWNER_ONLY);
+        } catch (IOException | RuntimeException failure) {
+            LOGGER.debug("Could not restore owner-only credentials permissions");
         }
     }
 
@@ -471,7 +592,7 @@ public final class AccountSignInSession implements AutoCloseable {
         if (flow.userCode() != null) {
             lines.add(flow.userCode());
         }
-        lines.add(expires);
+        lines.add("Code expires in " + expires);
         lines.add(status);
         return new AccountSignInSnapshot(
                 AccountSignInView.AUTHORIZING,
@@ -606,7 +727,7 @@ public final class AccountSignInSession implements AutoCloseable {
         long totalSeconds = Math.max(0L, remainingMillis / 1000L);
         long minutes = totalSeconds / 60L;
         long seconds = totalSeconds % 60L;
-        return "Code expires in " + minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+        return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
     }
 
     /**
@@ -619,6 +740,19 @@ public final class AccountSignInSession implements AutoCloseable {
          * @return true when the platform accepted the open request
          */
         boolean open(URI uri);
+    }
+
+    /**
+     * Writes the approved hosted account token.
+     */
+    @FunctionalInterface
+    interface TokenWriter {
+        /**
+         * @param configDir Minecraft config directory
+         * @param token approved account token
+         * @return write result
+         */
+        CredentialsWriter.Result write(Path configDir, String token);
     }
 
     private static final class PollThreadFactory implements ThreadFactory {

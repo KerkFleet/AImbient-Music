@@ -115,6 +115,68 @@ class DeviceFlowCancelSafetyTest {
     }
 
     @Test
+    @DisplayName("Cancel during save after approval leaves the credentials file unchanged")
+    void cancelDuringSaveDoesNotKeepToken() throws Exception {
+        CountDownLatch saveStarted = new CountDownLatch(1);
+        CountDownLatch releaseSave = new CountDownLatch(1);
+        Path credentials = tempDir.resolve("save-cancel");
+        Files.createDirectories(credentials);
+        String original = """
+                # Keep this file private. Never share it or include it in modpack exports.
+                hosted_account_token: ""
+                stability_api_key: "keep-me"
+                llm_api_key: ""
+                """;
+        Files.writeString(credentials.resolve(CredentialsFile.FILE_NAME), original,
+                StandardCharsets.UTF_8);
+        try (AccountSignInTestSupport.LoopbackServer server =
+                AccountSignInTestSupport.LoopbackServer.start()) {
+            server.json("/v1/auth/device/start", 200, AccountSignInTestSupport.startBody(server.baseUrl()));
+            server.json("/v1/auth/device/poll", 200,
+                    AccountSignInTestSupport.fixture("device-poll.approved.json"));
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            AccountSignInTestSupport.FakeClock clock =
+                    new AccountSignInTestSupport.FakeClock(1_700_000_000_000L);
+            AccountSignInSession session = AccountSignInTestSupport.session(
+                    transport, server.baseUrl(), clock, credentials, false,
+                    (dir, token) -> {
+                        saveStarted.countDown();
+                        try {
+                            if (!releaseSave.await(5, TimeUnit.SECONDS)) {
+                                throw new IllegalStateException("save was not released");
+                            }
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException("save wait interrupted", interrupted);
+                        }
+                        return CredentialsWriter.writeHostedAccountToken(dir, token);
+                    });
+            try {
+                session.open();
+                AccountSignInTestSupport.await(session.startSignIn());
+                clock.advanceMillis(5_000L);
+                var pendingSave = session.tickFuture();
+                assertTrue(saveStarted.await(5, TimeUnit.SECONDS));
+                assertEquals(AccountSignInView.AUTHORIZING, session.snapshot().view());
+                session.cancel();
+                releaseSave.countDown();
+                AccountSignInTestSupport.await(pendingSave);
+                assertEquals(AccountSignInView.SIGNED_OUT, session.snapshot().view());
+                assertEquals(original, Files.readString(
+                        credentials.resolve(CredentialsFile.FILE_NAME), StandardCharsets.UTF_8));
+                assertFalse(CredentialsFile.load(credentials).hasHostedAccountToken());
+                String visible = session.snapshot().visibleText();
+                assertFalse(visible.contains(AccountSignInTestSupport.TOKEN));
+                assertFalse(visible.contains(AccountSignInTestSupport.DEVICE_CODE));
+            } finally {
+                releaseSave.countDown();
+                session.close();
+                transport.close();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Approved save writes the token and screen text never shows secrets")
     void approvedSaveOmitsSecretsFromScreenAndLogs() throws Exception {
         try (AccountSignInTestSupport.LoopbackServer server =

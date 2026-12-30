@@ -57,6 +57,17 @@ final class AccountSignInTestSupport {
             LongSupplier clock,
             Path configDir,
             boolean autoPoll) {
+        return session(transport, baseUrl, clock, configDir, autoPoll,
+                com.kerkfleet.aimbientmusic.configuration.CredentialsWriter::writeHostedAccountToken);
+    }
+
+    static AccountSignInSession session(
+            RemoteHttpTransport transport,
+            String baseUrl,
+            LongSupplier clock,
+            Path configDir,
+            boolean autoPoll,
+            AccountSignInSession.TokenWriter tokenWriter) {
         return new AccountSignInSession(
                 transport,
                 URI.create(baseUrl),
@@ -65,7 +76,8 @@ final class AccountSignInTestSupport {
                 true,
                 autoPoll,
                 uri -> true,
-                text -> copied.set(text));
+                text -> copied.set(text),
+                tokenWriter);
     }
 
     static <T> T await(java.util.concurrent.CompletableFuture<T> future) {

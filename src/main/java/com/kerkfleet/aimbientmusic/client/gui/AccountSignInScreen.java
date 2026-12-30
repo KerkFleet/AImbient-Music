@@ -210,7 +210,8 @@ public class AccountSignInScreen extends Screen {
         graphics.pose().scale(AccountSignInLayout.USER_CODE_SCALE, AccountSignInLayout.USER_CODE_SCALE, 1.0F);
         graphics.drawCenteredString(this.font, code, 0, 0, 0xFFFFFF);
         graphics.pose().popPose();
-        graphics.drawCenteredString(this.font, snapshot.expiresText(),
+        graphics.drawCenteredString(this.font,
+                Component.translatable(AccountSignInCopy.EXPIRES, snapshot.expiresText()),
                 this.width / 2, AccountSignInLayout.AUTHORIZING_EXPIRES_Y, 0xE0E0E0);
         graphics.drawCenteredString(this.font, authorizingStatus(snapshot),
                 this.width / 2, AccountSignInLayout.AUTHORIZING_STATUS_Y, 0xE0E0E0);
