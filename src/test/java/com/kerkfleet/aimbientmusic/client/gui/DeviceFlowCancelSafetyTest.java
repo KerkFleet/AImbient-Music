@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -170,6 +172,74 @@ class DeviceFlowCancelSafetyTest {
                 assertFalse(visible.contains(AccountSignInTestSupport.DEVICE_CODE));
             } finally {
                 releaseSave.countDown();
+                session.close();
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Cancel during save leaves an unreadable credentials file in place")
+    void cancelDuringSaveKeepsUnreadableCredentialsFile() throws Exception {
+        if (!FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            return;
+        }
+        CountDownLatch saveStarted = new CountDownLatch(1);
+        CountDownLatch releaseSave = new CountDownLatch(1);
+        Path credentials = tempDir.resolve("save-cancel-unreadable");
+        Files.createDirectories(credentials);
+        Path file = credentials.resolve(CredentialsFile.FILE_NAME);
+        String original = """
+                # Keep this file private. Never share it or include it in modpack exports.
+                hosted_account_token: ""
+                stability_api_key: "keep-me"
+                llm_api_key: "keep-llm"
+                """;
+        Files.writeString(file, original, StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
+        assertFalse(Files.isReadable(file));
+        try (AccountSignInTestSupport.LoopbackServer server =
+                AccountSignInTestSupport.LoopbackServer.start()) {
+            server.json("/v1/auth/device/start", 200, AccountSignInTestSupport.startBody(server.baseUrl()));
+            server.json("/v1/auth/device/poll", 200,
+                    AccountSignInTestSupport.fixture("device-poll.approved.json"));
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            AccountSignInTestSupport.FakeClock clock =
+                    new AccountSignInTestSupport.FakeClock(1_700_000_000_000L);
+            AccountSignInSession session = AccountSignInTestSupport.session(
+                    transport, server.baseUrl(), clock, credentials, false,
+                    (dir, token) -> {
+                        saveStarted.countDown();
+                        try {
+                            if (!releaseSave.await(5, TimeUnit.SECONDS)) {
+                                throw new IllegalStateException("save was not released");
+                            }
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException("save wait interrupted", interrupted);
+                        }
+                        return CredentialsWriter.writeHostedAccountToken(dir, token);
+                    });
+            try {
+                session.open();
+                AccountSignInTestSupport.await(session.startSignIn());
+                clock.advanceMillis(5_000L);
+                var pendingSave = session.tickFuture();
+                assertTrue(saveStarted.await(5, TimeUnit.SECONDS));
+                assertEquals(AccountSignInView.AUTHORIZING, session.snapshot().view());
+                session.cancel();
+                releaseSave.countDown();
+                AccountSignInTestSupport.await(pendingSave);
+                assertEquals(AccountSignInView.SIGNED_OUT, session.snapshot().view());
+                assertTrue(Files.exists(file));
+                Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+                assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
+                assertFalse(CredentialsFile.load(credentials).hasHostedAccountToken());
+            } finally {
+                releaseSave.countDown();
+                if (Files.exists(file)) {
+                    Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+                }
                 session.close();
                 transport.close();
             }

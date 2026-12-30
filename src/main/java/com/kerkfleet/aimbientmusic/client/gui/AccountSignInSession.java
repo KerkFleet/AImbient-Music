@@ -464,7 +464,6 @@ public final class AccountSignInSession implements AutoCloseable {
                 previous = Files.readAllBytes(file);
             } catch (IOException | RuntimeException failure) {
                 LOGGER.debug("Could not snapshot credentials before save");
-                existed = false;
             }
         }
         synchronized (this) {
