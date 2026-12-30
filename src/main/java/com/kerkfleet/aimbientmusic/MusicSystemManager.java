@@ -13,6 +13,7 @@ import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -73,6 +74,7 @@ public final class MusicSystemManager {
     private volatile boolean librarySessionEnded;
     private volatile boolean clientSessionActive;
     private volatile boolean clientSessionEnded;
+    private final ReentrantLock sessionLock = new ReentrantLock();
     private ExecutorService libraryDiskExecutor;
 
     private static MusicSystemManager instance;
@@ -297,10 +299,17 @@ public final class MusicSystemManager {
     /**
      * Evaluates one 1 Hz snapshot, including while a track is playing.
      *
+     * If a hosted credential reload currently holds the session lock, this
+     * tick returns immediately so the Minecraft thread does not wait for YAML
+     * reload, disk persist, or HTTP.
+     *
      * @param snapshot client-safe observation from {@code ClientContextAdapter}
      */
     public void onTick(ContextSnapshot snapshot) {
         if (!isInitialized || isShutdown || snapshot == null) {
+            return;
+        }
+        if (!sessionLock.tryLock()) {
             return;
         }
         try {
@@ -317,6 +326,8 @@ public final class MusicSystemManager {
             director.onTick(snapshot);
         } catch (RuntimeException e) {
             LOGGER.error("Error during director tick processing", e);
+        } finally {
+            sessionLock.unlock();
         }
     }
 
@@ -324,44 +335,56 @@ public final class MusicSystemManager {
      * Logout or world leave. Stops playback, resets to {@code IDLE}, and clears
      * session state. Repeated calls while the session is already ended do nothing.
      */
-    public synchronized void onClientSessionEnded() {
-        if (clientSessionEnded) {
-            return;
-        }
-        clientSessionEnded = true;
-        clientSessionActive = false;
-        if (director == null) {
-            return;
-        }
+    public void onClientSessionEnded() {
+        sessionLock.lock();
         try {
-            director.endSession();
-        } catch (RuntimeException ex) {
-            LOGGER.error("Could not end director session: {}", ex.getMessage(), ex);
+            if (clientSessionEnded) {
+                return;
+            }
+            clientSessionEnded = true;
+            clientSessionActive = false;
+            if (director == null) {
+                return;
+            }
+            try {
+                director.endSession();
+            } catch (RuntimeException ex) {
+                LOGGER.error("Could not end director session: {}", ex.getMessage(), ex);
+            }
+            if (productionRuntime != null) {
+                productionRuntime.endSession();
+                return;
+            }
+            persistLibrarySessionOnce();
+        } finally {
+            sessionLock.unlock();
         }
-        if (productionRuntime != null) {
-            productionRuntime.endSession();
-            return;
-        }
-        persistLibrarySessionOnce();
     }
 
     /**
      * World join or session start. Reloads YAML connection mode and starts
      * remote work for Hosted and BYOK. {@code LOCAL_ONLY} stays offline.
      */
-    public synchronized void onClientSessionStarted() {
-        if (isShutdown) {
+    public void onClientSessionStarted() {
+        if (!sessionLock.tryLock()) {
             return;
         }
-        if (clientSessionActive) {
-            return;
-        }
-        clientSessionActive = true;
-        clientSessionEnded = false;
-        librarySessionEnded = false;
-        if (productionRuntime != null) {
-            productionRuntime.startSession();
-            rebindDirectorIfPortsChanged();
+        try {
+            if (isShutdown) {
+                return;
+            }
+            if (clientSessionActive) {
+                return;
+            }
+            clientSessionActive = true;
+            clientSessionEnded = false;
+            librarySessionEnded = false;
+            if (productionRuntime != null) {
+                productionRuntime.startSession();
+                rebindDirectorIfPortsChanged();
+            }
+        } finally {
+            sessionLock.unlock();
         }
     }
 
@@ -369,69 +392,80 @@ public final class MusicSystemManager {
      * Reloads the hosted account token after a credentials save or clear.
      *
      * An active Hosted session ends and starts again so the production runtime
-     * uses the new token and fetches account status. With no session, or in
-     * BYOK or Local Only, only the credentials snapshot is reloaded and no
-     * hosted call is made. Title Screen sign-in with no world uses that
-     * snapshot on the next join.
+     * uses the new token and fetches account status. Ending the session closes
+     * the previous hosted transport, so in-flight bearer requests cannot
+     * continue after a clear. With no session, or in BYOK or Local Only, only
+     * the credentials snapshot is reloaded and no hosted call is made. Title
+     * Screen sign-in with no world uses that snapshot on the next join.
      */
-    public synchronized void reloadHostedCredentials() {
-        if (isShutdown || productionRuntime == null) {
-            return;
-        }
+    public void reloadHostedCredentials() {
+        sessionLock.lock();
         try {
-            if (clientSessionActive
-                    && productionRuntime.sessionActive()
-                    && productionRuntime.mode() == ConnectionMode.HOSTED) {
-                productionRuntime.endSession();
-                productionRuntime.startSession();
-                rebindDirectorIfPortsChanged();
+            if (isShutdown || productionRuntime == null) {
                 return;
             }
-            productionRuntime.reloadHostedCredentialsSnapshot();
-            rebindDirectorIfPortsChanged();
-        } catch (RuntimeException ex) {
-            LOGGER.error("Could not reload hosted credentials: {}", ex.getMessage(), ex);
+            try {
+                if (clientSessionActive
+                        && productionRuntime.sessionActive()
+                        && productionRuntime.mode() == ConnectionMode.HOSTED) {
+                    productionRuntime.endSession();
+                    productionRuntime.startSession();
+                    rebindDirectorIfPortsChanged();
+                    return;
+                }
+                productionRuntime.reloadHostedCredentialsSnapshot();
+                rebindDirectorIfPortsChanged();
+            } catch (RuntimeException ex) {
+                LOGGER.error("Could not reload hosted credentials: {}", ex.getMessage(), ex);
+            }
+        } finally {
+            sessionLock.unlock();
         }
     }
 
     /**
      * Shuts down the music system and releases all resources.
      */
-    public synchronized void shutdown() {
-        if (isShutdown) {
-            return;
-        }
-
-        LOGGER.info("=== AImbient Music System Shutdown Started ===");
-
+    public void shutdown() {
+        sessionLock.lock();
         try {
-            onClientSessionEnded();
-            awaitLibraryDiskWork();
-            closePlayback();
-            if (productionRuntime != null) {
-                productionRuntime.close();
-                productionRuntime = null;
-            } else {
-                closeLibrary();
-            }
-            shutdownLibraryDiskExecutor();
-
-            if (eventBus != null) {
-                LOGGER.info("Shutting down event bus...");
-                eventBus.shutdown();
-                LOGGER.info("✓ Event bus shutdown complete");
+            if (isShutdown) {
+                return;
             }
 
-            if (configManager instanceof YamlConfigurationManager yamlManager) {
-                LOGGER.info("Configuration manager cleanup...");
-                yamlManager.shutdown();
-                LOGGER.info("✓ Configuration cleanup complete");
-            }
+            LOGGER.info("=== AImbient Music System Shutdown Started ===");
 
-            isShutdown = true;
-            LOGGER.info("=== AImbient Music System Shutdown Complete ===");
-        } catch (Exception e) {
-            LOGGER.error("Error during system shutdown", e);
+            try {
+                onClientSessionEnded();
+                awaitLibraryDiskWork();
+                closePlayback();
+                if (productionRuntime != null) {
+                    productionRuntime.close();
+                    productionRuntime = null;
+                } else {
+                    closeLibrary();
+                }
+                shutdownLibraryDiskExecutor();
+
+                if (eventBus != null) {
+                    LOGGER.info("Shutting down event bus...");
+                    eventBus.shutdown();
+                    LOGGER.info("✓ Event bus shutdown complete");
+                }
+
+                if (configManager instanceof YamlConfigurationManager yamlManager) {
+                    LOGGER.info("Configuration manager cleanup...");
+                    yamlManager.shutdown();
+                    LOGGER.info("✓ Configuration cleanup complete");
+                }
+
+                isShutdown = true;
+                LOGGER.info("=== AImbient Music System Shutdown Complete ===");
+            } catch (Exception e) {
+                LOGGER.error("Error during system shutdown", e);
+            }
+        } finally {
+            sessionLock.unlock();
         }
     }
 
@@ -754,11 +788,16 @@ public final class MusicSystemManager {
      * catalog work for the current session.
      */
     public void acceptFreePackDownload() {
-        if (productionRuntime == null) {
-            return;
+        sessionLock.lock();
+        try {
+            if (productionRuntime == null) {
+                return;
+            }
+            productionRuntime.acceptFreePackDownload();
+            rebindDirectorIfPortsChanged();
+        } finally {
+            sessionLock.unlock();
         }
-        productionRuntime.acceptFreePackDownload();
-        rebindDirectorIfPortsChanged();
     }
 
     /**
@@ -766,11 +805,16 @@ public final class MusicSystemManager {
      * {@code LOCAL_ONLY} so no runtime file download begins.
      */
     public void declineFreePackDownload() {
-        if (productionRuntime == null) {
-            return;
+        sessionLock.lock();
+        try {
+            if (productionRuntime == null) {
+                return;
+            }
+            productionRuntime.declineFreePackDownload();
+            rebindDirectorIfPortsChanged();
+        } finally {
+            sessionLock.unlock();
         }
-        productionRuntime.declineFreePackDownload();
-        rebindDirectorIfPortsChanged();
     }
 
     ProductionMusicRuntime productionRuntime() {

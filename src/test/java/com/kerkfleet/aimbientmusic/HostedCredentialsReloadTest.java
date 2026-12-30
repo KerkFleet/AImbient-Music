@@ -21,12 +21,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -42,6 +44,8 @@ import com.kerkfleet.aimbientmusic.client.gui.AccountSignInView;
 import com.kerkfleet.aimbientmusic.configuration.ConnectionMode;
 import com.kerkfleet.aimbientmusic.configuration.CredentialsFile;
 import com.kerkfleet.aimbientmusic.configuration.CredentialsWriter;
+import com.kerkfleet.aimbientmusic.configuration.LogCapture;
+import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
 import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
@@ -111,6 +115,65 @@ class HostedCredentialsReloadTest {
     }
 
     @Test
+    @DisplayName("Director ticks during a mid-session Hosted reload keep the session and use the new token")
+    void ticksDuringHostedReloadKeepSessionAndUseNewToken() throws Exception {
+        try (HostedMockServer server = HostedMockServer.start();
+                LogCapture logs = LogCapture.attach(MusicSystemManager.class)) {
+            writeHostedConfig(server, OLD_TOKEN, "accepted");
+            MusicSystemManager manager = startManager();
+            AtomicBoolean ticking = new AtomicBoolean(true);
+            AtomicInteger ticks = new AtomicInteger();
+            AtomicReference<Throwable> tickError = new AtomicReference<>();
+            Thread ticker = new Thread(() -> {
+                while (ticking.get()) {
+                    try {
+                        manager.onTick(plains());
+                        ticks.incrementAndGet();
+                    } catch (Throwable failure) {
+                        tickError.compareAndSet(null, failure);
+                    }
+                }
+            }, "hosted-reload-tick");
+            ticker.setDaemon(true);
+            try {
+                manager.onClientSessionStarted();
+                waitForStatusBearer(server, "Bearer " + OLD_TOKEN);
+                waitForRemoteRefreshSettled(manager);
+                ticker.start();
+                long tickDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (ticks.get() < 1 && System.nanoTime() < tickDeadline) {
+                    Thread.sleep(10L);
+                }
+                assertTrue(ticks.get() >= 1, "director ticks must run before reload");
+
+                CredentialsWriter.Result saved =
+                        CredentialsWriter.writeHostedAccountToken(tempDir, NEW_TOKEN);
+                assertTrue(saved.success());
+                for (int i = 0; i < 8; i++) {
+                    manager.reloadHostedCredentials();
+                    waitForStatusBearer(server, "Bearer " + NEW_TOKEN);
+                    waitForRemoteRefreshSettled(manager);
+                }
+
+                ticking.set(false);
+                ticker.join(TimeUnit.SECONDS.toMillis(5));
+                assertFalse(ticker.isAlive(), "tick thread must finish");
+                assertEquals(null, tickError.get());
+                assertTrue(ticks.get() > 8, "ticks must continue during reload");
+                assertTrue(manager.productionRuntime().sessionActive());
+                assertTrue(manager.productionRuntime().hostedGeneration().accounts().hasToken());
+                assertEquals("Bearer " + NEW_TOKEN, server.lastStatusAuthorization());
+                assertFalse(logs.joined().contains("Error during director tick processing"),
+                        logs.joined());
+            } finally {
+                ticking.set(false);
+                ticker.join(TimeUnit.SECONDS.toMillis(5));
+                manager.shutdown();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Clearing the token drops the bearer and returns Free Music Pack")
     void clearMidSessionDropsBearerAndShowsFreeMusicPack() throws Exception {
         try (HostedMockServer server = HostedMockServer.start()) {
@@ -119,12 +182,14 @@ class HostedCredentialsReloadTest {
             try {
                 manager.onClientSessionStarted();
                 waitForStatusBearer(server, "Bearer " + OLD_TOKEN);
+                waitForRemoteRefreshSettled(manager);
                 int requestsAfterStart = server.requests.size();
 
                 CredentialsWriter.Result cleared = CredentialsWriter.clearHostedAccountToken(tempDir);
                 assertTrue(cleared.success());
                 manager.reloadHostedCredentials();
                 waitForCatalogAfter(server, requestsAfterStart);
+                waitForRemoteRefreshSettled(manager);
                 waitForModeLine(manager, "Mode: Hosted (Free Music Pack)");
 
                 assertFalse(CredentialsFile.load(tempDir).hasHostedAccountToken());
@@ -350,6 +415,47 @@ class HostedCredentialsReloadTest {
         }
         assertTrue(server.requests.size() > previousCount,
                 "expected a hosted request after clearing the token");
+    }
+
+    private static ContextSnapshot plains() {
+        return new ContextSnapshot(
+                "session-reload",
+                "overworld",
+                "minecraft:plains",
+                Set.of("minecraft:is_overworld"),
+                64,
+                15,
+                true,
+                false,
+                "day",
+                "clear",
+                "exploring",
+                false,
+                false,
+                20.0f,
+                -1L,
+                -1L,
+                0,
+                Double.POSITIVE_INFINITY,
+                false,
+                false,
+                List.of(),
+                true,
+                false);
+    }
+
+    private static void waitForRemoteRefreshSettled(MusicSystemManager manager) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            ProductionMusicRuntime runtime = manager.productionRuntime();
+            if (runtime != null && runtime.remoteRefreshSettled()) {
+                return;
+            }
+            Thread.sleep(20L);
+        }
+        ProductionMusicRuntime runtime = manager.productionRuntime();
+        assertTrue(runtime != null && runtime.remoteRefreshSettled(),
+                "hosted remote refresh did not settle");
     }
 
     private static void waitForModeLine(MusicSystemManager manager, String expected) throws Exception {
