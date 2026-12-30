@@ -19,6 +19,7 @@ public final class AccountSignInCopy {
     public static final String OPEN_ACCOUNT_PAGE = "aimbientmusic.account.openAccountPage";
     public static final String SIGN_IN_AGAIN = "aimbientmusic.account.signInAgain";
     public static final String SIGN_OUT = "aimbientmusic.account.signOut";
+    public static final String SIGNED_OUT = "aimbientmusic.account.signedOut";
     public static final String SIGNED_OUT_INTRO = "aimbientmusic.account.signedOut.intro";
     public static final String SIGNED_OUT_BYOK = "aimbientmusic.account.signedOut.byok";
     public static final String SIGNED_OUT_BYOK_REST = "aimbientmusic.account.signedOut.byokRest";

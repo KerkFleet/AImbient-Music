@@ -76,6 +76,7 @@
     "aimbientmusic.account.openAccountPage": "Open Account Page",
     "aimbientmusic.account.signInAgain": "Sign In Again",
     "aimbientmusic.account.signOut": "Sign Out",
+    "aimbientmusic.account.signedOut": "Signed out",
     "aimbientmusic.account.signedOut.intro": "Sign in through your browser to link your optional hosted account.",
     "aimbientmusic.account.signedOut.byok": "Free Music Pack, Local, and Bring Your Own Keys (BYOK)",
     "aimbientmusic.account.signedOut.byokRest": "work without an account.",

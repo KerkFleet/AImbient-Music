@@ -29,6 +29,10 @@ final class HostedUris {
         return resolve(serverUrl, "/v1/auth/device/poll");
     }
 
+    static URI tokenRevoke(URI serverUrl) {
+        return resolve(serverUrl, "/v1/auth/token/revoke");
+    }
+
     static URI parseAllowed(String raw) {
         return ConnectionUrls.parse(raw).orElse(null);
     }

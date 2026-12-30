@@ -95,7 +95,11 @@ public class AccountSignInScreen extends Screen {
     public void removed() {
         session.cancel();
         session.close();
-        transport.close();
+        if (session.signOutInFlight()) {
+            session.whenSignOutFinished(transport::close);
+        } else {
+            transport.close();
+        }
         super.removed();
     }
 
@@ -161,7 +165,7 @@ public class AccountSignInScreen extends Screen {
                             AccountSignInCopy.SIGN_IN_AGAIN, button -> session.startSignIn());
                 }
                 addButton(buttonX, layout.signOutY(), buttonWidth, buttonHeight,
-                        AccountSignInCopy.SIGN_OUT, button -> session.signOutPlaceholder());
+                        AccountSignInCopy.SIGN_OUT, button -> session.signOut());
                 addButton(buttonX, layout.backY(), buttonWidth, buttonHeight,
                         AccountSignInCopy.BACK, button -> leaveToParent());
             }
@@ -230,7 +234,11 @@ public class AccountSignInScreen extends Screen {
 
     private List<AccountSignInLayout.PlacedLine> signedOutLines() {
         String hostedOnly = session.snapshot().hostedMode() ? "" : lang(AccountSignInCopy.HOSTED_ONLY);
+        String notice = AccountSignInSession.SIGNED_OUT_NOTICE.equals(session.snapshot().statusText())
+                ? lang(AccountSignInCopy.SIGNED_OUT)
+                : "";
         return AccountSignInLayout.signedOutLines(
+                notice,
                 lang(AccountSignInCopy.SIGNED_OUT_INTRO),
                 lang(AccountSignInCopy.SIGNED_OUT_BYOK),
                 lang(AccountSignInCopy.SIGNED_OUT_BYOK_REST),

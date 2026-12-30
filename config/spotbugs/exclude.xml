@@ -83,6 +83,7 @@
             <Class name="com.kerkfleet.aimbientmusic.FreePackDownloadConsentTest"/>
             <Class name="com.kerkfleet.aimbientmusic.HostedLimitNoticeSessionRegressionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.HostedCredentialsReloadTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.HostedSignOutTest"/>
             <Class name="com.kerkfleet.aimbientmusic.LibraryIndexIdleMenuRegressionTest"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
@@ -203,6 +204,7 @@
             <Class name="com.kerkfleet.aimbientmusic.HostedLimitNoticeSessionRegressionTest$HostedSessionServer"/>
             <Class name="com.kerkfleet.aimbientmusic.HostedCredentialsReloadTest$HostedMockServer"/>
             <Class name="com.kerkfleet.aimbientmusic.HostedCredentialsReloadTest$CountingServer"/>
+            <Class name="com.kerkfleet.aimbientmusic.HostedSignOutTest$RevokeServer"/>
         </Or>
         <Bug pattern="UNENCRYPTED_SERVER_SOCKET"/>
     </Match>
