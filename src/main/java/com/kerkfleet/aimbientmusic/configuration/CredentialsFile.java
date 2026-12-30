@@ -75,6 +75,20 @@ public final class CredentialsFile {
         return readExisting(file);
     }
 
+    /**
+     * Writes the empty credentials template when the file is missing.
+     *
+     * @param file credentials path
+     * @return true when the file exists afterward
+     */
+    static boolean createTemplateIfMissing(Path file) {
+        Objects.requireNonNull(file, "file cannot be null");
+        if (Files.exists(file)) {
+            return true;
+        }
+        return createTemplate(file);
+    }
+
     public String hostedAccountToken() {
         return hostedAccountToken;
     }
