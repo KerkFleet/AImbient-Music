@@ -26,13 +26,10 @@ import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
@@ -42,7 +39,6 @@ import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -235,23 +231,6 @@ public class ClientEvents {
             endDirectorSession(AImbientMusic.getSystemManager());
         } catch (Exception failure) {
             AImbientMusic.LOGGER.error("Error stopping playback on {}", reason, failure);
-        }
-    }
-
-    @SubscribeEvent
-    public static void onPauseScreenInit(ScreenEvent.Init.Post event) {
-        try {
-            if (!(event.getScreen() instanceof PauseScreen pause)) {
-                return;
-            }
-            event.addListener(Button.builder(Component.translatable("aimbientmusic.config.title"), button -> {
-                Minecraft minecraft = Minecraft.getInstance();
-                if (minecraft != null) {
-                    minecraft.setScreen(new AimbientStatusScreen(pause));
-                }
-            }).bounds(pause.width / 2 - 100, Math.max(pause.height - 28, 0), 200, 20).build());
-        } catch (Exception failure) {
-            AImbientMusic.LOGGER.error("Could not add AImbient Music status button", failure);
         }
     }
 

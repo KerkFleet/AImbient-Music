@@ -14,12 +14,17 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
 
 /**
  * Status screen. It reads config and can open the config folder.
  * The music pipeline does not depend on this screen being opened.
  * Cycle buttons persist the player settings to YAML immediately.
+ * Title Screen has no world, so init, render, and refresh never read a player
+ * or level. Done and Esc return to the parent screen.
  */
+@OnlyIn(Dist.CLIENT)
 public class AimbientStatusScreen extends Screen {
 
     private final Screen parent;
@@ -33,6 +38,16 @@ public class AimbientStatusScreen extends Screen {
     public AimbientStatusScreen(Screen parent) {
         super(Component.translatable("aimbientmusic.config.title"));
         this.parent = parent;
+    }
+
+    /**
+     * Parent screen restored on Done or Esc. {@code null} when opened by the
+     * in-world keybind.
+     *
+     * @return parent screen, or {@code null}
+     */
+    Screen parentScreen() {
+        return parent;
     }
 
     @Override
@@ -133,34 +148,9 @@ public class AimbientStatusScreen extends Screen {
     }
 
     private void refresh() {
-        try {
-            MusicSystemManager manager = AImbientMusic.getSystemManager();
-            IConfigurationManager config = null;
-            boolean ready = false;
-            if (manager != null) {
-                ready = manager.isInitialized();
-                config = manager.getConfigManager();
-            }
-            ClientMusicShell shell = ClientMusicShell.get();
-            String modeLine = manager == null
-                    ? "Mode: Hosted (Free Music Pack)"
-                    : manager.statusModeLine();
-            boolean ownsMusic = shell.ownsMusic()
-                    && manager != null
-                    && manager.hasPlayableMusic();
-            boolean hourlyCapped = manager != null && manager.byokGenerationCapped();
-            boolean generationPaused = manager != null && manager.byokGenerationPaused();
-            boolean hostedRateLimited = manager != null && manager.hostedRateLimited();
-            boolean hostedSpendCapReached = manager != null && manager.hostedSpendCapReached();
-            snapshot = StatusSnapshot.read(config, ready, shell.knownMusicModLoaded(),
-                    shell.yieldPreference().hasOptedOut(), modeLine, ownsMusic,
-                    hourlyCapped, generationPaused, hostedRateLimited, hostedSpendCapReached);
-            playerSettings = PlayerSettings.load(config);
-        } catch (Exception failure) {
-            AImbientMusic.LOGGER.warn("Status screen refresh failed: {}", failure.getMessage());
-            snapshot = StatusSnapshot.read(null, false, false, false);
-            playerSettings = PlayerSettings.defaults();
-        }
+        StatusScreenRefresh.Result result = StatusScreenRefresh.read();
+        snapshot = result.snapshot();
+        playerSettings = result.playerSettings();
     }
 
     private IConfigurationManager configManager() {

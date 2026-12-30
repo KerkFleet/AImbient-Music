@@ -8,13 +8,16 @@ import com.kerkfleet.aimbientmusic.MusicSystemManager;
 import com.kerkfleet.aimbientmusic.client.audio.BundledSoundCatalog;
 import com.kerkfleet.aimbientmusic.client.audio.openal.ClientAudioPlaybackFactory;
 import com.kerkfleet.aimbientmusic.client.events.ClientEvents;
+import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
 import com.kerkfleet.aimbientmusic.client.modpack.ForgeModListProbe;
 import com.kerkfleet.aimbientmusic.client.modpack.YieldPreference;
 
+import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 /**
@@ -32,6 +35,29 @@ public final class ClientModLifecycle {
         }
         modEventBus.addListener(ClientModLifecycle::onRegisterKeys);
         modEventBus.addListener(ClientModLifecycle::onClientSetup);
+        registerConfigScreen();
+    }
+
+    /**
+     * Forge {@code Mods → AImbient Music → Config} opens the status screen.
+     * Registered only from this client-only lifecycle so a dedicated server
+     * never loads the factory.
+     */
+    static void registerConfigScreen() {
+        ModLoadingContext.get().registerExtensionPoint(
+                ConfigScreenHandler.ConfigScreenFactory.class,
+                ClientModLifecycle::configScreenFactory);
+    }
+
+    /**
+     * Factory used by Forge's Mods list. The parent is the Mods screen when
+     * opened from Title Screen or Pause Menu.
+     *
+     * @return config screen factory
+     */
+    public static ConfigScreenHandler.ConfigScreenFactory configScreenFactory() {
+        return new ConfigScreenHandler.ConfigScreenFactory(
+                (client, parent) -> new AimbientStatusScreen(parent));
     }
 
     private static void onRegisterKeys(RegisterKeyMappingsEvent event) {

@@ -4,12 +4,13 @@ Minecraft-specific code for the modpack shell. This is not a sixth architecture 
 
 ## What lives here
 
-- `events/ClientEvents` — client tick, logout, and the pause-screen status button
+- `events/ClientEvents` — client tick, logout, and the in-world status keybind
 - `modpack/` — known music-mod ids and the yield / stop decision for `SoundSource.MUSIC`
 - `shell/` — tick plan and client-only startup (`DistExecutor` is the only caller)
 - `audio/VanillaMusicSilencer` — stops `SoundSource.MUSIC` on the live client
 - `audio/BundledSoundCatalog` — does not register `SoundEvent`s when the ogg is missing
 - `gui/` — status screen that reads config and opens the config folder
+- `shell/ClientModLifecycle` — registers Forge Mods → Config so the status screen opens from the Title Screen and Pause Menu
 - `MinecraftGameStateGatherer` — raw client state for the pipeline
 
 The music pipeline still starts through `MusicSystemManager`. This package calls `getConfigManager`, `onGameTick`, `isInitialized`, and `shutdown`.
