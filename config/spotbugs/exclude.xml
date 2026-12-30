@@ -146,6 +146,7 @@
     <Match>
         <Or>
             <Class name="com.kerkfleet.aimbientmusic.configuration.CredentialsFileTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.configuration.CredentialsWriterPosixTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClientTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.FreePackTrackCacheTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.GeneratedTrackPersistenceTest"/>
