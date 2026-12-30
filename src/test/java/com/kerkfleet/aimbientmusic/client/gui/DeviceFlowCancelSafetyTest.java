@@ -1,0 +1,212 @@
+package com.kerkfleet.aimbientmusic.client.gui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.kerkfleet.aimbientmusic.configuration.CredentialsFile;
+import com.kerkfleet.aimbientmusic.configuration.CredentialsWriter;
+import com.kerkfleet.aimbientmusic.configuration.LogCapture;
+import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
+
+/**
+ * Cancel, back, and Esc stop polls, drop a late approved result, write nothing,
+ * leave no live device-flow thread, and keep a single session.
+ */
+class DeviceFlowCancelSafetyTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    @DisplayName("Cancel stops polls, drops a late approved result, and writes nothing")
+    void cancelDropsLateApprovedAndWritesNothing() throws Exception {
+        assertCancelPath("cancel");
+    }
+
+    @Test
+    @DisplayName("Back and Esc use the same cancel path as Cancel")
+    void backAndEscCancelTheSession() throws Exception {
+        String screen = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/gui/AccountSignInScreen.java"));
+        assertTrue(screen.contains("session.cancel()"));
+        assertTrue(screen.contains("leaveToParent()"));
+        assertTrue(screen.contains("public void onClose()"));
+        assertTrue(screen.contains("public void removed()"));
+        assertCancelPath("back");
+        assertCancelPath("esc");
+    }
+
+    @Test
+    @DisplayName("Cancel leaves no live device-flow thread")
+    void cancelStopsPollThread() throws Exception {
+        try (AccountSignInTestSupport.LoopbackServer server =
+                AccountSignInTestSupport.LoopbackServer.start()) {
+            server.json("/v1/auth/device/start", 200, AccountSignInTestSupport.startBody(server.baseUrl()));
+            server.json("/v1/auth/device/poll", 200,
+                    AccountSignInTestSupport.fixture("device-poll.pending.json"));
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            AccountSignInTestSupport.FakeClock clock =
+                    new AccountSignInTestSupport.FakeClock(1_700_000_000_000L);
+            AccountSignInSession session = AccountSignInTestSupport.session(
+                    transport, server.baseUrl(), clock, tempDir, true);
+            try {
+                session.open();
+                AccountSignInTestSupport.await(session.startSignIn());
+                assertTrue(session.hasLivePollThread());
+                session.cancel();
+                assertFalse(session.hasLivePollThread());
+                assertFalse(AccountSignInTestSupport.liveDeviceFlowThread());
+            } finally {
+                session.close();
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Only one device-flow session is active at a time")
+    void onlyOneSessionIsActive() throws Exception {
+        try (AccountSignInTestSupport.LoopbackServer server =
+                AccountSignInTestSupport.LoopbackServer.start()) {
+            AtomicInteger starts = new AtomicInteger();
+            server.on("/v1/auth/device/start", exchange -> {
+                starts.incrementAndGet();
+                AccountSignInTestSupport.LoopbackServer.write(
+                        exchange, 200, AccountSignInTestSupport.startBody(server.baseUrl()));
+            });
+            server.json("/v1/auth/device/poll", 200,
+                    AccountSignInTestSupport.fixture("device-poll.pending.json"));
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            AccountSignInTestSupport.FakeClock clock =
+                    new AccountSignInTestSupport.FakeClock(1_700_000_000_000L);
+            AccountSignInSession session = AccountSignInTestSupport.session(
+                    transport, server.baseUrl(), clock, tempDir, false);
+            try {
+                session.open();
+                AccountSignInSnapshot first = AccountSignInTestSupport.await(session.startSignIn());
+                AccountSignInSnapshot second = AccountSignInTestSupport.await(session.startSignIn());
+                assertEquals(AccountSignInView.AUTHORIZING, first.view());
+                assertEquals(AccountSignInView.AUTHORIZING, second.view());
+                assertEquals(2, starts.get());
+                clock.advanceMillis(5_000L);
+                AccountSignInTestSupport.await(session.tickFuture());
+                assertEquals(1, server.pollRequests.get());
+                session.cancel();
+                clock.advanceMillis(5_000L);
+                AccountSignInTestSupport.await(session.tickFuture());
+                assertEquals(1, server.pollRequests.get());
+            } finally {
+                session.close();
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Approved save writes the token and screen text never shows secrets")
+    void approvedSaveOmitsSecretsFromScreenAndLogs() throws Exception {
+        try (AccountSignInTestSupport.LoopbackServer server =
+                AccountSignInTestSupport.LoopbackServer.start();
+                LogCapture sessionLogs = LogCapture.attach(AccountSignInSession.class);
+                LogCapture writerLogs = LogCapture.attach(CredentialsWriter.class)) {
+            server.json("/v1/auth/device/start", 200, AccountSignInTestSupport.startBody(server.baseUrl()));
+            server.json("/v1/auth/device/poll", 200,
+                    AccountSignInTestSupport.fixture("device-poll.approved.json"));
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            AccountSignInTestSupport.FakeClock clock =
+                    new AccountSignInTestSupport.FakeClock(1_700_000_000_000L);
+            AccountSignInSession session = AccountSignInTestSupport.session(
+                    transport, server.baseUrl(), clock, tempDir, false);
+            try {
+                session.open();
+                AccountSignInSnapshot authorizing = AccountSignInTestSupport.await(session.startSignIn());
+                clock.advanceMillis(5_000L);
+                AccountSignInTestSupport.await(session.tickFuture());
+                AccountSignInSnapshot saved = AccountSignInTestSupport.await(session.tickFuture());
+                assertEquals(AccountSignInView.SUCCESS, saved.view());
+                assertTrue(CredentialsFile.load(tempDir).hasHostedAccountToken());
+                String visible = authorizing.visibleText() + "\n" + saved.visibleText()
+                        + "\n" + sessionLogs.joined() + "\n" + writerLogs.joined()
+                        + "\n" + saved;
+                assertFalse(visible.contains(AccountSignInTestSupport.TOKEN));
+                assertFalse(visible.contains(AccountSignInTestSupport.DEVICE_CODE));
+            } finally {
+                session.close();
+                transport.close();
+            }
+        }
+    }
+
+    private void assertCancelPath(String path) throws Exception {
+        CountDownLatch pollArrived = new CountDownLatch(1);
+        CountDownLatch releasePoll = new CountDownLatch(1);
+        try (AccountSignInTestSupport.LoopbackServer server =
+                AccountSignInTestSupport.LoopbackServer.start()) {
+            server.json("/v1/auth/device/start", 200, AccountSignInTestSupport.startBody(server.baseUrl()));
+            server.on("/v1/auth/device/poll", exchange -> {
+                pollArrived.countDown();
+                try {
+                    if (!releasePoll.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("poll was not released");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("poll wait interrupted", interrupted);
+                }
+                AccountSignInTestSupport.LoopbackServer.write(
+                        exchange, 200, AccountSignInTestSupport.fixture("device-poll.approved.json"));
+            });
+            Path credentials = tempDir.resolve(path);
+            Files.createDirectories(credentials);
+            String original = """
+                    # Keep this file private. Never share it or include it in modpack exports.
+                    hosted_account_token: ""
+                    stability_api_key: "keep-me"
+                    llm_api_key: ""
+                    """;
+            Files.writeString(credentials.resolve(CredentialsFile.FILE_NAME), original,
+                    StandardCharsets.UTF_8);
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            AccountSignInTestSupport.FakeClock clock =
+                    new AccountSignInTestSupport.FakeClock(1_700_000_000_000L);
+            AccountSignInSession session = AccountSignInTestSupport.session(
+                    transport, server.baseUrl(), clock, credentials, false);
+            try {
+                session.open();
+                AccountSignInTestSupport.await(session.startSignIn());
+                clock.advanceMillis(5_000L);
+                var pendingPoll = session.tickFuture();
+                assertTrue(pollArrived.await(5, TimeUnit.SECONDS));
+                session.cancel();
+                releasePoll.countDown();
+                AccountSignInTestSupport.await(pendingPoll);
+                clock.advanceMillis(5_000L);
+                AccountSignInTestSupport.await(session.tickFuture());
+                assertEquals(1, server.pollRequests.get());
+                assertEquals(AccountSignInView.SIGNED_OUT, session.snapshot().view());
+                assertEquals(original, Files.readString(
+                        credentials.resolve(CredentialsFile.FILE_NAME), StandardCharsets.UTF_8));
+                assertFalse(CredentialsFile.load(credentials).hasHostedAccountToken());
+                String visible = session.snapshot().visibleText();
+                assertFalse(visible.contains(AccountSignInTestSupport.TOKEN));
+                assertFalse(visible.contains(AccountSignInTestSupport.DEVICE_CODE));
+            } finally {
+                releasePoll.countDown();
+                session.close();
+                transport.close();
+            }
+        }
+    }
+}

@@ -151,7 +151,9 @@ public final class HostedDeviceFlowClient implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        closed = true;
+        if (closed) {
+            return;
+        }
         cancel();
         closed = true;
     }
