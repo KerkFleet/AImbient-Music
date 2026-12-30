@@ -19,6 +19,7 @@ import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.configuration.CombatGenerationWait;
 import com.kerkfleet.aimbientmusic.configuration.CombatLoopLimits;
+import com.kerkfleet.aimbientmusic.configuration.ConnectionMode;
 import com.kerkfleet.aimbientmusic.configuration.FadeOutDuration;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
@@ -323,7 +324,7 @@ public final class MusicSystemManager {
      * Logout or world leave. Stops playback, resets to {@code IDLE}, and clears
      * session state. Repeated calls while the session is already ended do nothing.
      */
-    public void onClientSessionEnded() {
+    public synchronized void onClientSessionEnded() {
         if (clientSessionEnded) {
             return;
         }
@@ -348,7 +349,7 @@ public final class MusicSystemManager {
      * World join or session start. Reloads YAML connection mode and starts
      * remote work for Hosted and BYOK. {@code LOCAL_ONLY} stays offline.
      */
-    public void onClientSessionStarted() {
+    public synchronized void onClientSessionStarted() {
         if (isShutdown) {
             return;
         }
@@ -365,9 +366,38 @@ public final class MusicSystemManager {
     }
 
     /**
+     * Reloads the hosted account token after a credentials save or clear.
+     *
+     * An active Hosted session ends and starts again so the production runtime
+     * uses the new token and fetches account status. With no session, or in
+     * BYOK or Local Only, only the credentials snapshot is reloaded and no
+     * hosted call is made. Title Screen sign-in with no world uses that
+     * snapshot on the next join.
+     */
+    public synchronized void reloadHostedCredentials() {
+        if (isShutdown || productionRuntime == null) {
+            return;
+        }
+        try {
+            if (clientSessionActive
+                    && productionRuntime.sessionActive()
+                    && productionRuntime.mode() == ConnectionMode.HOSTED) {
+                productionRuntime.endSession();
+                productionRuntime.startSession();
+                rebindDirectorIfPortsChanged();
+                return;
+            }
+            productionRuntime.reloadHostedCredentialsSnapshot();
+            rebindDirectorIfPortsChanged();
+        } catch (RuntimeException ex) {
+            LOGGER.error("Could not reload hosted credentials: {}", ex.getMessage(), ex);
+        }
+    }
+
+    /**
      * Shuts down the music system and releases all resources.
      */
-    public void shutdown() {
+    public synchronized void shutdown() {
         if (isShutdown) {
             return;
         }
