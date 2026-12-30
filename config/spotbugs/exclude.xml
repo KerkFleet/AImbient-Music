@@ -175,6 +175,10 @@
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerateContractTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.EffectiveGenerationClampTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.GeneratedTrackPersistenceTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowStartParseTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowPollStateTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowTimingErrorTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.DeviceFlowSecretRedactionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityHttpFixture"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPortTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.ByokLlmDirectorTest"/>

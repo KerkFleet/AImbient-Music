@@ -21,6 +21,14 @@ final class HostedUris {
         return resolve(serverUrl, "/v1/generate");
     }
 
+    static URI deviceStart(URI serverUrl) {
+        return resolve(serverUrl, "/v1/auth/device/start");
+    }
+
+    static URI devicePoll(URI serverUrl) {
+        return resolve(serverUrl, "/v1/auth/device/poll");
+    }
+
     static URI parseAllowed(String raw) {
         return ConnectionUrls.parse(raw).orElse(null);
     }

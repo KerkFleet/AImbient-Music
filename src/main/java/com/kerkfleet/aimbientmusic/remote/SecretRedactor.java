@@ -7,7 +7,7 @@ import java.util.List;
 import com.kerkfleet.aimbientmusic.domain.AsciiText;
 
 /**
- * Removes Authorization headers, bearer tokens, and API keys from text.
+ * Removes Authorization headers, bearer tokens, API keys, and device codes from text.
  */
 public final class SecretRedactor {
 
@@ -52,6 +52,8 @@ public final class SecretRedactor {
         redacted = redactPrefixedValue(redacted, "llm_api_key");
         redacted = redactPrefixedValue(redacted, "llm-api-key");
         redacted = redactPrefixedValue(redacted, "access_token");
+        redacted = redactPrefixedValue(redacted, "device_code");
+        redacted = redactPrefixedValue(redacted, "device-code");
         return redacted;
     }
 
@@ -107,6 +109,9 @@ public final class SecretRedactor {
             }
             int afterLabel = found + label.length();
             int cursor = afterLabel;
+            if (cursor < text.length() && text.charAt(cursor) == '"') {
+                cursor++;
+            }
             while (cursor < text.length() && Character.isWhitespace(text.charAt(cursor))) {
                 cursor++;
             }
@@ -119,12 +124,26 @@ public final class SecretRedactor {
             while (cursor < text.length() && Character.isWhitespace(text.charAt(cursor))) {
                 cursor++;
             }
+            boolean quoted = cursor < text.length() && text.charAt(cursor) == '"';
+            if (quoted) {
+                cursor++;
+            }
             int valueEnd = cursor;
-            while (valueEnd < text.length()
-                    && !Character.isWhitespace(text.charAt(valueEnd))
-                    && text.charAt(valueEnd) != ','
-                    && text.charAt(valueEnd) != ';') {
-                valueEnd++;
+            if (quoted) {
+                while (valueEnd < text.length() && text.charAt(valueEnd) != '"') {
+                    if (text.charAt(valueEnd) == '\\' && valueEnd + 1 < text.length()) {
+                        valueEnd += 2;
+                    } else {
+                        valueEnd++;
+                    }
+                }
+            } else {
+                while (valueEnd < text.length()
+                        && !Character.isWhitespace(text.charAt(valueEnd))
+                        && text.charAt(valueEnd) != ','
+                        && text.charAt(valueEnd) != ';') {
+                    valueEnd++;
+                }
             }
             if ("authorization".equals(label) && valueEnd < text.length()
                     && Character.isWhitespace(text.charAt(valueEnd))) {
