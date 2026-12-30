@@ -78,6 +78,124 @@ class DeviceFlowCancelSafetyTest {
     }
 
     @Test
+    @DisplayName("Client-thread cancel returns without a long wait and leaves no live thread")
+    void clientThreadCancelReturnsWithoutLongWait() throws Exception {
+        CountDownLatch lockHeld = new CountDownLatch(1);
+        CountDownLatch releaseLock = new CountDownLatch(1);
+        try (AccountSignInTestSupport.LoopbackServer server =
+                AccountSignInTestSupport.LoopbackServer.start()) {
+            server.json("/v1/auth/device/start", 200, AccountSignInTestSupport.startBody(server.baseUrl()));
+            server.json("/v1/auth/device/poll", 200,
+                    AccountSignInTestSupport.fixture("device-poll.pending.json"));
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            AccountSignInTestSupport.FakeClock clock =
+                    new AccountSignInTestSupport.FakeClock(1_700_000_000_000L);
+            AccountSignInSession session = AccountSignInTestSupport.session(
+                    transport, server.baseUrl(), clock, tempDir, true);
+            Thread holder = new Thread(() -> {
+                synchronized (session) {
+                    lockHeld.countDown();
+                    try {
+                        if (!releaseLock.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("session lock was not released");
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }, "session-lock-holder");
+            try {
+                session.open();
+                AccountSignInTestSupport.await(session.startSignIn());
+                assertTrue(session.hasLivePollThread());
+                holder.start();
+                assertTrue(lockHeld.await(5, TimeUnit.SECONDS));
+                CountDownLatch cancelReturned = new CountDownLatch(1);
+                AtomicInteger cancelMillis = new AtomicInteger(-1);
+                Thread client = new Thread(() -> {
+                    long started = System.nanoTime();
+                    session.cancel();
+                    cancelMillis.set((int) TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+                    cancelReturned.countDown();
+                }, "Render thread");
+                client.start();
+                assertTrue(cancelReturned.await(1, TimeUnit.SECONDS));
+                assertTrue(cancelMillis.get() >= 0 && cancelMillis.get() < 1_000);
+                assertEquals(AccountSignInView.SIGNED_OUT, session.snapshot().view());
+                if (AccountSignInTestSupport.liveDeviceFlowThread()) {
+                    assertTrue(session.hasLivePollThread());
+                }
+                releaseLock.countDown();
+                client.join(TimeUnit.SECONDS.toMillis(5));
+                holder.join(TimeUnit.SECONDS.toMillis(5));
+                awaitNoLiveDeviceFlowThread();
+                assertFalse(session.hasLivePollThread());
+                assertFalse(AccountSignInTestSupport.liveDeviceFlowThread());
+            } finally {
+                releaseLock.countDown();
+                session.close();
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("A stopping poll thread is still reported live until it dies")
+    void stoppingPollThreadStaysLiveUntilDead() throws Exception {
+        CountDownLatch lockHeld = new CountDownLatch(1);
+        CountDownLatch releaseLock = new CountDownLatch(1);
+        try (AccountSignInTestSupport.LoopbackServer server =
+                AccountSignInTestSupport.LoopbackServer.start()) {
+            server.json("/v1/auth/device/start", 200, AccountSignInTestSupport.startBody(server.baseUrl()));
+            server.json("/v1/auth/device/poll", 200,
+                    AccountSignInTestSupport.fixture("device-poll.pending.json"));
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            AccountSignInTestSupport.FakeClock clock =
+                    new AccountSignInTestSupport.FakeClock(1_700_000_000_000L);
+            AccountSignInSession session = AccountSignInTestSupport.session(
+                    transport, server.baseUrl(), clock, tempDir, true);
+            Thread holder = new Thread(() -> {
+                synchronized (session) {
+                    lockHeld.countDown();
+                    try {
+                        if (!releaseLock.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("session lock was not released");
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }, "session-lock-holder");
+            try {
+                session.open();
+                AccountSignInTestSupport.await(session.startSignIn());
+                holder.start();
+                assertTrue(lockHeld.await(5, TimeUnit.SECONDS));
+                awaitBlockedPollThread();
+                CountDownLatch cancelReturned = new CountDownLatch(1);
+                Thread client = new Thread(() -> {
+                    session.cancel();
+                    cancelReturned.countDown();
+                }, "Render thread");
+                client.start();
+                assertTrue(cancelReturned.await(1, TimeUnit.SECONDS));
+                assertTrue(AccountSignInTestSupport.liveDeviceFlowThread());
+                assertTrue(session.hasLivePollThread());
+                releaseLock.countDown();
+                client.join(TimeUnit.SECONDS.toMillis(5));
+                holder.join(TimeUnit.SECONDS.toMillis(5));
+                awaitNoLiveDeviceFlowThread();
+                assertFalse(session.hasLivePollThread());
+                assertFalse(AccountSignInTestSupport.liveDeviceFlowThread());
+            } finally {
+                releaseLock.countDown();
+                session.close();
+                transport.close();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Only one device-flow session is active at a time")
     void onlyOneSessionIsActive() throws Exception {
         try (AccountSignInTestSupport.LoopbackServer server =
@@ -340,5 +458,42 @@ class DeviceFlowCancelSafetyTest {
                 transport.close();
             }
         }
+    }
+
+    private static void awaitNoLiveDeviceFlowThread() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (AccountSignInTestSupport.liveDeviceFlowThread()) {
+            if (System.nanoTime() >= deadline) {
+                throw new IllegalStateException("device-flow thread still alive");
+            }
+            CountDownLatch pause = new CountDownLatch(1);
+            if (!pause.await(10, TimeUnit.MILLISECONDS)) {
+                continue;
+            }
+        }
+    }
+
+    private static void awaitBlockedPollThread() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!pollThreadBlocked()) {
+            if (System.nanoTime() >= deadline) {
+                throw new IllegalStateException("poll thread did not block on the session lock");
+            }
+            CountDownLatch pause = new CountDownLatch(1);
+            if (!pause.await(10, TimeUnit.MILLISECONDS)) {
+                continue;
+            }
+        }
+    }
+
+    private static boolean pollThreadBlocked() {
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (thread.isAlive()
+                    && AccountSignInSession.POLL_THREAD_NAME.equals(thread.getName())
+                    && thread.getState() == Thread.State.BLOCKED) {
+                return true;
+            }
+        }
+        return false;
     }
 }
