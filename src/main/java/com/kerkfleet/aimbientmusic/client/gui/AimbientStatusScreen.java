@@ -6,6 +6,7 @@ import com.kerkfleet.aimbientmusic.AImbientMusic;
 import com.kerkfleet.aimbientmusic.MusicSystemManager;
 import com.kerkfleet.aimbientmusic.client.modpack.YieldPreference;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
+import com.kerkfleet.aimbientmusic.configuration.CredentialsFile;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.PlayerSettings;
 
@@ -18,11 +19,11 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
 /**
- * Status screen. It reads config and can open the config folder.
- * The music pipeline does not depend on this screen being opened.
- * Cycle buttons persist the player settings to YAML immediately.
- * Title Screen has no world, so init, render, and refresh never read a player
- * or level. Done and Esc return to the parent screen.
+ * Status screen. It reads config, can open the config folder, and can open
+ * the account sign-in screen. The music pipeline does not depend on this
+ * screen being opened. Cycle buttons persist the player settings to YAML
+ * immediately. Title Screen has no world, so init, render, and refresh never
+ * read a player or level. Done and Esc return to the parent screen.
  */
 @OnlyIn(Dist.CLIENT)
 public class AimbientStatusScreen extends Screen {
@@ -75,10 +76,14 @@ public class AimbientStatusScreen extends Screen {
                         buttonWidth, buttonHeight)
                 .build();
         addRenderableWidget(yieldButton);
+        int splitY = StatusScreenLayout.buttonY(messages, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        int splitWidth = StatusScreenLayout.splitButtonWidth();
         addRenderableWidget(Button.builder(Component.translatable("aimbientmusic.config.openFolder"),
                 button -> onOpenFolder())
-                .bounds(buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX),
-                        buttonWidth, buttonHeight)
+                .bounds(StatusScreenLayout.splitLeftX(this.width), splitY, splitWidth, buttonHeight)
+                .build());
+        addRenderableWidget(Button.builder(accountButtonLabel(), button -> onOpenAccount())
+                .bounds(StatusScreenLayout.splitRightX(this.width), splitY, splitWidth, buttonHeight)
                 .build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
                 .bounds(buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.DONE_BUTTON_INDEX),
@@ -145,6 +150,32 @@ public class AimbientStatusScreen extends Screen {
         ConfigFolderOpener.open(Path.of(ConfigFolderOpener.CONFIG_DIRECTORY), path -> {
             Util.getPlatform().openFile(path.toFile());
         });
+    }
+
+    private void onOpenAccount() {
+        if (this.minecraft != null) {
+            this.minecraft.setScreen(new AccountSignInScreen(this));
+        }
+    }
+
+    private Component accountButtonLabel() {
+        return Component.translatable(StatusScreenLayout.accountButtonLangKey(hasSavedAccountToken()));
+    }
+
+    /**
+     * Saved-token presence from the credentials file. Init re-reads this after
+     * Back or Done returns from the account screen. Title Screen has no world,
+     * so this path never reads a player or level.
+     *
+     * @return true when a hosted account token is saved
+     */
+    private boolean hasSavedAccountToken() {
+        try {
+            return CredentialsFile.load(Path.of(ConfigFolderOpener.CONFIG_DIRECTORY)).hasHostedAccountToken();
+        } catch (Exception failure) {
+            AImbientMusic.LOGGER.warn("Could not read saved account token: {}", failure.getMessage());
+            return false;
+        }
     }
 
     private void refresh() {

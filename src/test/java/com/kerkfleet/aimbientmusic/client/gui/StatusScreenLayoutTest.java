@@ -90,6 +90,65 @@ class StatusScreenLayoutTest {
     }
 
     @Test
+    @DisplayName("Config row splits into two 108-wide buttons with a 4 px gap")
+    void configRowSplitsIntoOpenFolderAndAccountButtons() throws Exception {
+        assertEquals(6, StatusScreenLayout.BUTTON_COUNT);
+        assertEquals(4, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        assertEquals(StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX, StatusScreenLayout.ACCOUNT_BUTTON_INDEX);
+        assertEquals(108, StatusScreenLayout.splitButtonWidth());
+        assertEquals(4, StatusScreenLayout.splitButtonGap());
+        assertEquals(104, StatusScreenLayout.splitButtonInnerWidth());
+        assertEquals(StatusScreenLayout.BUTTON_WIDTH,
+                StatusScreenLayout.splitButtonWidth()
+                        + StatusScreenLayout.splitButtonGap()
+                        + StatusScreenLayout.splitButtonWidth());
+
+        int screenWidth = 320;
+        int leftX = StatusScreenLayout.splitLeftX(screenWidth);
+        int rightX = StatusScreenLayout.splitRightX(screenWidth);
+        assertEquals(StatusScreenLayout.buttonX(screenWidth), leftX);
+        assertEquals(leftX + StatusScreenLayout.splitButtonWidth() + 4, rightX);
+        assertEquals(4, rightX - (leftX + StatusScreenLayout.splitButtonWidth()));
+
+        int messages = StatusScreenLayout.MAX_STATUS_MESSAGES;
+        int splitY = StatusScreenLayout.buttonY(messages, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        assertEquals(splitY, StatusScreenLayout.buttonY(messages, StatusScreenLayout.ACCOUNT_BUTTON_INDEX));
+        assertEquals(230, StatusScreenLayout.doneBottom(5));
+        assertTrue(StatusScreenLayout.doneBottom(5) <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);
+        assertEquals(218, StatusScreenLayout.doneBottom(4));
+
+        int inner = StatusScreenLayout.splitButtonInnerWidth();
+        String openFolder = langValue("aimbientmusic.config.openFolder");
+        String signIn = langValue("aimbientmusic.account.signIn");
+        String account = langValue("aimbientmusic.account.account");
+        assertEquals("Open Config Folder", openFolder);
+        assertEquals("Sign In", signIn);
+        assertEquals("Account", account);
+        assertTrue(minecraftAsciiWidth(openFolder) <= inner,
+                "Open Config Folder width " + minecraftAsciiWidth(openFolder) + " clips inner " + inner);
+        assertTrue(minecraftAsciiWidth(signIn) <= inner,
+                "Sign In width " + minecraftAsciiWidth(signIn) + " clips inner " + inner);
+        assertTrue(minecraftAsciiWidth(account) <= inner,
+                "Account width " + minecraftAsciiWidth(account) + " clips inner " + inner);
+
+        assertEquals("aimbientmusic.account.signIn", StatusScreenLayout.accountButtonLangKey(false));
+        assertEquals("aimbientmusic.account.account", StatusScreenLayout.accountButtonLangKey(true));
+
+        String screen = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/gui/AimbientStatusScreen.java"));
+        assertTrue(screen.contains("splitLeftX"));
+        assertTrue(screen.contains("splitRightX"));
+        assertTrue(screen.contains("splitButtonWidth"));
+        assertTrue(screen.contains("CONFIG_FOLDER_BUTTON_INDEX"));
+        assertTrue(screen.contains("new AccountSignInScreen(this)"));
+        assertTrue(screen.contains("CredentialsFile.load"));
+        assertTrue(screen.contains("accountButtonLangKey"));
+        assertFalse(screen.contains("ConnectionMode"));
+        assertFalse(screen.contains("buttonY(messages, 6)"));
+        assertEquals(230, StatusScreenLayout.doneBottom(StatusScreenLayout.MAX_STATUS_MESSAGES));
+    }
+
+    @Test
     @DisplayName("Status screen uses the shared layout bounds")
     void screenUsesSharedLayout() throws Exception {
         String screen = Files.readString(Path.of(
