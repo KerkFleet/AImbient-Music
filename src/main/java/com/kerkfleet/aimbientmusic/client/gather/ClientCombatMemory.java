@@ -19,6 +19,8 @@ public final class ClientCombatMemory {
     private long lastDamageTakenAtMillis = -1L;
     private long lastDamageDealtAtMillis = -1L;
     private final Map<Integer, Float> hostileHealth = new HashMap<>();
+    private final Map<Integer, Long> damageTradedAt = new HashMap<>();
+    private final Map<Integer, Long> hitPlayerAt = new HashMap<>();
 
     /**
      * Records player health, the client last-damage source, and any hurt
@@ -64,7 +66,52 @@ public final class ClientCombatMemory {
         Float previous = hostileHealth.put(entityId, health);
         if (previous != null && health + 0.001f < previous) {
             lastDamageDealtAtMillis = nowMillis;
+            damageTradedAt.put(entityId, nowMillis);
         }
+    }
+
+    /**
+     * Records damage traded with one mob, including a hit on the player.
+     *
+     * @param nowMillis current clock millis
+     * @param entityId  client entity id
+     * @param hitPlayer true when that mob hit the player
+     */
+    public void observeDamageTraded(long nowMillis, int entityId, boolean hitPlayer) {
+        if (entityId < 0) {
+            return;
+        }
+        damageTradedAt.put(entityId, nowMillis);
+        if (hitPlayer) {
+            hitPlayerAt.put(entityId, nowMillis);
+            lastDamageTakenAtMillis = nowMillis;
+        } else {
+            lastDamageDealtAtMillis = nowMillis;
+        }
+    }
+
+    /**
+     * Milliseconds since damage was traded with one mob.
+     *
+     * @param entityId  client entity id
+     * @param nowMillis current clock millis
+     * @return age in milliseconds, or {@code -1} when none
+     */
+    public long millisSinceDamageTraded(int entityId, long nowMillis) {
+        Long stamped = damageTradedAt.get(entityId);
+        return stamped == null ? -1L : age(stamped, nowMillis);
+    }
+
+    /**
+     * Milliseconds since one mob last hit the player.
+     *
+     * @param entityId  client entity id
+     * @param nowMillis current clock millis
+     * @return age in milliseconds, or {@code -1} when none
+     */
+    public long millisSinceHitPlayer(int entityId, long nowMillis) {
+        Long stamped = hitPlayerAt.get(entityId);
+        return stamped == null ? -1L : age(stamped, nowMillis);
     }
 
     /**
@@ -108,6 +155,8 @@ public final class ClientCombatMemory {
         lastDamageTakenAtMillis = -1L;
         lastDamageDealtAtMillis = -1L;
         hostileHealth.clear();
+        damageTradedAt.clear();
+        hitPlayerAt.clear();
     }
 
     /**
