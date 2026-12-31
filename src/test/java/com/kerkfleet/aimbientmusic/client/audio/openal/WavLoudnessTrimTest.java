@@ -8,9 +8,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import com.kerkfleet.aimbientmusic.library.WavLoudnessTrim;
 
 /**
  * Synthetic WAV fixtures are trimmed toward vanilla loudness without clipping.
@@ -27,6 +31,16 @@ class WavLoudnessTrimTest {
 
     @TempDir
     Path tempDir;
+
+    @BeforeEach
+    void resetLoudnessCache() {
+        WavLoudnessTrim.resetCache();
+    }
+
+    @AfterEach
+    void clearLoudnessCache() {
+        WavLoudnessTrim.resetCache();
+    }
 
     @Test
     @DisplayName("Loud (-10 dBFS) and quiet (-24 dBFS) WAVs land near -22 dBFS without clipping")
@@ -54,6 +68,7 @@ class WavLoudnessTrimTest {
             harness.playback.play(
                     PlaybackHarness.track("quiet-boost", "quiet-boost.wav", quiet.file()),
                     PlaybackHarness.start(0L, 0L, false));
+            awaitLoudness(quiet.file());
             harness.playback.pump();
 
             float trim = harness.playback.slotTrimGain(0);
@@ -115,6 +130,7 @@ class WavLoudnessTrimTest {
             harness.playback.play(
                     PlaybackHarness.track("loud-attenuate", "loud-attenuate.wav", loud.file()),
                     PlaybackHarness.start(0L, 0L, false));
+            awaitLoudness(loud.file());
             harness.playback.pump();
 
             float trim = harness.playback.slotTrimGain(0);
@@ -135,6 +151,7 @@ class WavLoudnessTrimTest {
             harness.playback.play(
                     PlaybackHarness.track("quiet-duck", "quiet-duck.wav", quiet.file()),
                     PlaybackHarness.start(0L, 0L, true));
+            awaitLoudness(quiet.file());
             harness.playback.pump();
             assertTrue(harness.playback.slotTrimGain(0) > 1.0f);
             assertEquals(1.0f, harness.al.maxGain(), 0.0001f);
@@ -166,6 +183,7 @@ class WavLoudnessTrimTest {
         harness.playback.play(
                 PlaybackHarness.track(id, id + ".wav", fixture.file()),
                 PlaybackHarness.start(0L, 0L, false));
+        awaitLoudness(fixture.file());
         harness.playback.pump();
         float trim = harness.playback.slotTrimGain(0);
         float shared = harness.playback.sharedGain();
@@ -179,6 +197,10 @@ class WavLoudnessTrimTest {
 
     private static PlaybackHarness wavHarness() {
         return new PlaybackHarness(StreamingSettings.defaults(), FormatSelectingDecoder.factory());
+    }
+
+    private static void awaitLoudness(Path file) {
+        assertTrue(WavLoudnessTrim.awaitPrepare(file, 5_000L), "off-path loudness measure finishes");
     }
 
     private static Fixture sine(Path file, double rmsDbfs) throws IOException {
