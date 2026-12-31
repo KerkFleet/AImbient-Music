@@ -220,6 +220,7 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
                 startPendingIfReady();
                 advanceFades();
                 pumpSlots();
+                startBufferedSlots();
             } catch (RuntimeException ex) {
                 LOGGER.warn("OpenAL streaming pump failed: {}", ex.toString());
             }
@@ -410,6 +411,7 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
             // Start path reads stored or cached gain only. Full-file measure stays off this path.
             float trim = WavLoudnessTrim.gainForPlayback(request.track.file());
             slot.prepare(request.track.id(), decoder, loop, trim, request.track.file());
+            slot.prebuffer();
             LOGGER.info(
                     "Playback start track={} gain={}",
                     LogSanitizer.sanitize(request.track.id()),
@@ -426,8 +428,7 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
         fadeStartedEffective = effectiveNow();
         if (current != null) {
             current.setFadeGain(fadeDurationMillis <= 0L ? 1.0f : 0.0f);
-            current.startSource();
-            notifyStarted(current.trackId());
+            startWhenBuffered(current);
         }
     }
 
@@ -436,8 +437,7 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
         fadeStartedEffective = effectiveNow();
         if (incoming != null) {
             incoming.setFadeGain(fadeDurationMillis <= 0L ? 1.0f : 0.0f);
-            incoming.startSource();
-            notifyStarted(incoming.trackId());
+            startWhenBuffered(incoming);
         }
         if (fadeDurationMillis <= 0L && current != null) {
             current.release();
@@ -501,6 +501,29 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
     private void pumpSlots() {
         pumpSlot(current);
         pumpSlot(incoming);
+    }
+
+    private void startBufferedSlots() {
+        if (waitingDelay) {
+            return;
+        }
+        if (crossfading) {
+            startWhenBuffered(incoming);
+            return;
+        }
+        if (!fadingOut) {
+            startWhenBuffered(current);
+        }
+    }
+
+    private void startWhenBuffered(PlaybackSlot slot) {
+        if (slot == null || !slot.occupied() || slot.started()) {
+            return;
+        }
+        slot.startSource();
+        if (slot.started()) {
+            notifyStarted(slot.trackId());
+        }
     }
 
     private void pumpSlot(PlaybackSlot slot) {
