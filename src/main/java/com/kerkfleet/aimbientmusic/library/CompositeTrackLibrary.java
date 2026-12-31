@@ -267,6 +267,26 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
         this.flaggedTracks = index == null ? new FlaggedTrackIndex() : index;
     }
 
+    /**
+     * True when {@code trackId} is a catalog candidate, free-pack cache entry,
+     * or Library Pass session-cache entry.
+     *
+     * @param trackId library track id
+     * @return catalog or cache origin
+     */
+    public synchronized boolean catalogOrCacheOwns(String trackId) {
+        if (trackId == null || trackId.isBlank()) {
+            return false;
+        }
+        if (catalog.containsKey(trackId)) {
+            return true;
+        }
+        if (freePack.findTrack(trackId).isPresent()) {
+            return true;
+        }
+        return session.findTrack(trackId).isPresent();
+    }
+
     @Override
     public synchronized Optional<String> sha256Of(String trackId) {
         if (trackId == null || trackId.isBlank()) {

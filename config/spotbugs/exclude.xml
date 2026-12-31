@@ -19,6 +19,7 @@
             <Class name="com.kerkfleet.aimbientmusic.processing.pipeline.PipelineContext"/>
             <Class name="com.kerkfleet.aimbientmusic.processing.stages.TrackSelectionStage"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerationPort"/>
+            <Class name="com.kerkfleet.aimbientmusic.remote.hosted.HostedFlagReporter"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort"/>
             <Class name="com.kerkfleet.aimbientmusic.ProductionMusicRuntime"/>
         </Or>
@@ -92,6 +93,9 @@
             <Class name="com.kerkfleet.aimbientmusic.ToggleHotkeyTest$Harness"/>
             <Class name="com.kerkfleet.aimbientmusic.FlagSkipHotkeyTest"/>
             <Class name="com.kerkfleet.aimbientmusic.FlagSkipHotkeyTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.HostedFlagReportTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.HostedFlagReportTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.HostedFlagReportTest$FlagServer"/>
             <Class name="com.kerkfleet.aimbientmusic.FadeInWiringTest"/>
             <Class name="com.kerkfleet.aimbientmusic.FadeInWiringTest$Harness"/>
             <Class name="com.kerkfleet.aimbientmusic.RemovedConfigKeysTest"/>

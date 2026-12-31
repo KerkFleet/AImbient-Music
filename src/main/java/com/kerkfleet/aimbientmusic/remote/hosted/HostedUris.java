@@ -33,6 +33,10 @@ final class HostedUris {
         return resolve(serverUrl, "/v1/auth/token/revoke");
     }
 
+    static URI flag(URI serverUrl, String trackId) {
+        return resolve(serverUrl, "/v1/tracks/" + trackId + "/flag");
+    }
+
     static URI parseAllowed(String raw) {
         return ConnectionUrls.parse(raw).orElse(null);
     }

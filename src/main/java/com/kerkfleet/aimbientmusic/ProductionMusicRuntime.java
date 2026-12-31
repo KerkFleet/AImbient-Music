@@ -42,6 +42,8 @@ import com.kerkfleet.aimbientmusic.remote.catalog.CatalogFetchResult;
 import com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClient;
 import com.kerkfleet.aimbientmusic.remote.hosted.EffectiveGenerationClamp;
 import com.kerkfleet.aimbientmusic.remote.hosted.HostedAccountSnapshot;
+import com.kerkfleet.aimbientmusic.remote.hosted.HostedFlagReporter;
+import com.kerkfleet.aimbientmusic.remote.hosted.HostedGeneratedIndex;
 import com.kerkfleet.aimbientmusic.remote.hosted.HostedGenerationPort;
 import com.kerkfleet.aimbientmusic.remote.llm.LlmDirector;
 import com.kerkfleet.aimbientmusic.remote.stability.StabilityGenerationPort;
@@ -77,6 +79,8 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     private RemoteHttpTransport transport;
     private FreePackCatalogClient catalogClient;
     private HostedGenerationPort hostedGeneration;
+    private HostedGeneratedIndex hostedGenerated;
+    private HostedFlagReporter hostedFlagReporter;
     private StabilityGenerationPort stabilityGeneration;
     private ByokHourlyGenerationCap byokHourlyCap;
     private GenerationBudgetGate budgetGate;
@@ -142,6 +146,44 @@ public final class ProductionMusicRuntime implements AutoCloseable {
 
     HostedGenerationPort hostedGeneration() {
         return hostedGeneration;
+    }
+
+    /**
+     * Queues a hosted flag report after a local flag. Never blocks the caller.
+     *
+     * @param trackId flagged track id
+     */
+    void reportHostedFlag(String trackId) {
+        HostedFlagReporter reporter = hostedFlagReporter;
+        if (reporter != null) {
+            reporter.reportAfterLocalFlag(trackId);
+        }
+    }
+
+    /**
+     * True when no hosted flag report is queued or in flight.
+     *
+     * @return idle state
+     */
+    boolean hostedFlagReportsIdle() {
+        HostedFlagReporter reporter = hostedFlagReporter;
+        return reporter == null || reporter.idle();
+    }
+
+    /**
+     * Reloads hosted-generated origin ids off the caller thread.
+     */
+    private void queueHostedGeneratedLoad() {
+        HostedGeneratedIndex index = hostedGenerated;
+        RemoteHttpTransport current = transport;
+        if (index == null || current == null) {
+            return;
+        }
+        try {
+            current.execute(index::load);
+        } catch (RuntimeException ex) {
+            LOGGER.debug("Could not queue hosted-generated origin load: {}", ex.getMessage());
+        }
     }
 
     GenerationBudgetGate budgetGate() {
@@ -219,6 +261,10 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         sessionActive = true;
         catalogOffline = connection.treatedAsOffline();
         catalogRefreshSucceeded = false;
+        queueHostedGeneratedLoad();
+        if (hostedFlagReporter != null) {
+            hostedFlagReporter.endSession();
+        }
         logByokLlmDirectorStatus();
         ensureLibraryScanners();
         if (compositeLibrary != null) {
@@ -241,6 +287,9 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         }
         sessionActive = false;
         cancelGeneration();
+        if (hostedFlagReporter != null) {
+            hostedFlagReporter.endSession();
+        }
         hostedGeneration = null;
         persistCaches();
         closeRemote();
@@ -369,12 +418,14 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         credentials = CredentialsFile.load(configDirectory);
         Path tracks = configDirectory.resolve("aimbient-music").resolve("tracks");
         localLibrary = MusicSystemManager.startProductionLibrary(configManager, tracks);
+        hostedGenerated = new HostedGeneratedIndex(configDirectory, tracks);
         catalogOffline = connection.treatedAsOffline();
         if (connection.mode() == ConnectionMode.LOCAL_ONLY) {
             lastSelectLibrary = new LastSelectLibrary(localLibrary);
             library = lastSelectLibrary;
             generation = new NoGeneration();
             budgetGate = null;
+            hostedFlagReporter = null;
             return;
         }
         freePackCache = new FreePackTrackCache(
@@ -399,6 +450,23 @@ public final class ProductionMusicRuntime implements AutoCloseable {
         if (budgetGate != null) {
             lastSelectLibrary.setTrackStartedListener(budgetGate::noteTrackStarted);
         }
+        hostedFlagReporter = new HostedFlagReporter(
+                transport,
+                hostedGenerated,
+                () -> connection.mode(),
+                () -> credentials.hostedAccountToken(),
+                () -> connection.serverUrl().orElse(null),
+                new HostedFlagReporter.OriginProbe() {
+                    @Override
+                    public boolean savedInTracks(String trackId) {
+                        return localLibrary != null && localLibrary.findTrack(trackId).isPresent();
+                    }
+
+                    @Override
+                    public boolean catalogOrCacheOwns(String trackId) {
+                        return compositeLibrary != null && compositeLibrary.catalogOrCacheOwns(trackId);
+                    }
+                });
     }
 
     /**
@@ -446,6 +514,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                     localLibrary,
                     nanoTime,
                     clock);
+            hostedGeneration.setGeneratedIndex(hostedGenerated);
             inner = hostedGeneration;
         } else {
             inner = new NoGeneration();
@@ -823,6 +892,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
             hostedGeneration.close();
             hostedGeneration = null;
         }
+        hostedFlagReporter = null;
         if (stabilityGeneration != null) {
             stabilityGeneration.close();
             stabilityGeneration = null;

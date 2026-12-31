@@ -51,6 +51,7 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
     private final HostedAccountStatusClient accounts;
     private final HostedTrackStore store;
     private final LocalTrackLibrary library;
+    private volatile HostedGeneratedIndex generatedIndex;
     private final LongSupplier nanoTime;
     private final Clock wallClock;
     private final RemoteBackoff backoff;
@@ -108,6 +109,15 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
         this.store = new HostedTrackStore(tracksDirectory);
         this.library = library;
         this.backoff = new RemoteBackoff(nanoTime);
+    }
+
+    /**
+     * Records generate-response ids after a successful save.
+     *
+     * @param generatedIndex origin index, or null to skip recording
+     */
+    public void setGeneratedIndex(HostedGeneratedIndex generatedIndex) {
+        this.generatedIndex = generatedIndex;
     }
 
     /**
@@ -411,8 +421,14 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
                 deleteQuietly(destination);
                 return;
             }
-            if (store.persistSidecar(destination, parsed.fingerprint()) && library != null) {
-                library.scanNow();
+            if (store.persistSidecar(destination, parsed.fingerprint())) {
+                HostedGeneratedIndex index = generatedIndex;
+                if (index != null) {
+                    index.record(parsed.trackId());
+                }
+                if (library != null) {
+                    library.scanNow();
+                }
             }
         } finally {
             complete(requestId, completion);
