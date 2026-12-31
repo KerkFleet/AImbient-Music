@@ -61,6 +61,8 @@ public final class ClientModLifecycle {
     }
 
     private static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+        event.register(AimbientKeyMappings.TOGGLE);
+        event.register(AimbientKeyMappings.FLAG_SKIP);
         event.register(AimbientKeyMappings.OPEN_STATUS);
     }
 

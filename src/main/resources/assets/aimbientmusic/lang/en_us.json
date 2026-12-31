@@ -105,5 +105,7 @@
     "aimbientmusic.account.accountPageHelp": "Opens in your browser. If the page is unavailable, manage your account on the AImbient Music website.",
     "aimbientmusic.account.browserFailed": "Could not open a browser. Use Copy Link instead.",
     "key.categories.aimbientmusic": "AImbient Music",
-    "key.aimbientmusic.open_status": "Open AImbient Music Status"
+    "key.aimbientmusic.toggle": "Toggle AImbient Music On/Off",
+    "key.aimbientmusic.flag_skip": "Flag & Skip Track",
+    "key.aimbientmusic.open_status": "Open Config Screen"
 }
