@@ -490,6 +490,24 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     /**
+     * Returns whether gated combat is active.
+     *
+     * @return true when combat is active
+     */
+    public boolean inCombat() {
+        return stabilizer.inCombat();
+    }
+
+    /**
+     * Returns whether combat music may start or continue.
+     *
+     * @return true when a threat row has been met during this fight
+     */
+    public boolean combatMusicReady() {
+        return stabilizer.combatMusicReady();
+    }
+
+    /**
      * Settings currently in effect. Queued updates apply at the next transition,
      * except a Music Frequency change during cooldown.
      *
@@ -1589,6 +1607,8 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void handleDeath() {
+        stabilizer.resetCombat();
+        combatOrBossActive = stabilizer.nearBoss();
         if (dead) {
             return;
         }
@@ -1605,6 +1625,7 @@ public final class MusicDirector implements PlaybackListener {
         looping = false;
         audio.setLooping(false);
         resetCombatPacing();
+        currentPriority = PlaybackPriority.AMBIENT;
         state = MusicDirectorState.IDLE;
         ambientArmed = false;
     }
