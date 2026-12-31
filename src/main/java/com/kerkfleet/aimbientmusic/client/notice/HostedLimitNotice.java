@@ -2,8 +2,8 @@ package com.kerkfleet.aimbientmusic.client.notice;
 
 /**
  * Posts exactly one client notice when Hosted generation is refused by the
- * rate limit or the monthly spend cap. Later observations of the same trip
- * post nothing. When a flag clears, a later trip can post again.
+ * rate limit or the monthly spend cap. Later observations, world rejoin,
+ * and a later trip in the same game session post nothing.
  */
 public final class HostedLimitNotice {
 
@@ -25,22 +25,18 @@ public final class HostedLimitNotice {
      * @param sink            notice sink, or null to skip posting
      */
     public void observe(boolean rateLimited, boolean spendCapReached, NoticeSink sink) {
-        if (!rateLimited) {
-            rateLimitedNotified = false;
-        } else if (!rateLimitedNotified) {
+        if (rateLimited && !rateLimitedNotified) {
             post(sink, RATE_LIMITED_KEY);
             rateLimitedNotified = true;
         }
-        if (!spendCapReached) {
-            spendCapNotified = false;
-        } else if (!spendCapNotified) {
+        if (spendCapReached && !spendCapNotified) {
             post(sink, SPEND_CAP_KEY);
             spendCapNotified = true;
         }
     }
 
     /**
-     * Clears trip memory so a new world session can post one notice again.
+     * Clears trip memory so a new game session can post one notice again.
      */
     public void reset() {
         rateLimitedNotified = false;

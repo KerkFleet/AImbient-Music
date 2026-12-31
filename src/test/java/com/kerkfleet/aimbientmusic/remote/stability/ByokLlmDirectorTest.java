@@ -155,7 +155,7 @@ class ByokLlmDirectorTest {
     @Test
     @DisplayName("HTTP 4xx falls back to the cleaned prompt and BYOK still succeeds")
     void http4xxFallsBackAndGenerationSucceeds() throws Exception {
-        assertFallback("http_error", llm -> llm.raw(401, "{\"error\":\"denied\"}"), Duration.ofSeconds(2));
+        assertFallback("http_error", llm -> llm.raw(400, "{\"error\":\"denied\"}"), Duration.ofSeconds(2));
     }
 
     @Test
