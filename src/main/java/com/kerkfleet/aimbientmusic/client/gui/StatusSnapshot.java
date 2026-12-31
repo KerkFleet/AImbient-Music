@@ -6,6 +6,7 @@ import java.util.List;
 import com.kerkfleet.aimbientmusic.AImbientMusic;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
+import com.kerkfleet.aimbientmusic.configuration.PlayerSettings;
 import com.kerkfleet.aimbientmusic.client.modpack.MusicChannelAction;
 import com.kerkfleet.aimbientmusic.client.modpack.MusicChannelPolicy;
 
@@ -28,6 +29,7 @@ public final class StatusSnapshot {
     private final boolean generationPaused;
     private final boolean hostedRateLimited;
     private final boolean hostedSpendCapReached;
+    private final boolean playerEnabled;
 
     private StatusSnapshot(boolean systemReady, boolean configAvailable, boolean disableVanillaMusic,
             boolean debugLogging, boolean knownMusicModLoaded, boolean optedOutOfYielding,
@@ -50,6 +52,16 @@ public final class StatusSnapshot {
             MusicChannelAction channelAction, String modeLine, boolean ownsMusic,
             boolean hourlyCapped, boolean generationPaused,
             boolean hostedRateLimited, boolean hostedSpendCapReached) {
+        this(systemReady, configAvailable, disableVanillaMusic, debugLogging, knownMusicModLoaded,
+                optedOutOfYielding, channelAction, modeLine, ownsMusic, hourlyCapped, generationPaused,
+                hostedRateLimited, hostedSpendCapReached, true);
+    }
+
+    private StatusSnapshot(boolean systemReady, boolean configAvailable, boolean disableVanillaMusic,
+            boolean debugLogging, boolean knownMusicModLoaded, boolean optedOutOfYielding,
+            MusicChannelAction channelAction, String modeLine, boolean ownsMusic,
+            boolean hourlyCapped, boolean generationPaused,
+            boolean hostedRateLimited, boolean hostedSpendCapReached, boolean playerEnabled) {
         this.systemReady = systemReady;
         this.configAvailable = configAvailable;
         this.disableVanillaMusic = disableVanillaMusic;
@@ -65,6 +77,7 @@ public final class StatusSnapshot {
         this.generationPaused = generationPaused;
         this.hostedRateLimited = hostedRateLimited;
         this.hostedSpendCapReached = hostedSpendCapReached;
+        this.playerEnabled = playerEnabled;
     }
 
     public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
@@ -93,8 +106,10 @@ public final class StatusSnapshot {
         if (modeLine != null && modeLine.contains("vanilla music active")) {
             ownsMusic = false;
         }
+        boolean playerEnabled = PlayerSettings.load(config).enabled();
         return new StatusSnapshot(systemReady, configAvailable, disableVanilla, debug,
-                knownMusicModLoaded, optedOutOfYielding, action, modeLine, ownsMusic);
+                knownMusicModLoaded, optedOutOfYielding, action, modeLine, ownsMusic,
+                false, false, false, false, playerEnabled);
     }
 
     public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
@@ -102,7 +117,8 @@ public final class StatusSnapshot {
         StatusSnapshot snapshot = read(config, systemReady, knownMusicModLoaded, optedOutOfYielding, modeLine);
         return new StatusSnapshot(snapshot.systemReady, snapshot.configAvailable, snapshot.disableVanillaMusic,
                 snapshot.debugLogging, snapshot.knownMusicModLoaded, snapshot.optedOutOfYielding,
-                snapshot.channelAction, snapshot.modeLine, ownsMusic);
+                snapshot.channelAction, snapshot.modeLine, ownsMusic, false, false, false, false,
+                snapshot.playerEnabled);
     }
 
     /**
@@ -120,7 +136,8 @@ public final class StatusSnapshot {
                 modeLine, ownsMusic);
         return new StatusSnapshot(snapshot.systemReady, snapshot.configAvailable, snapshot.disableVanillaMusic,
                 snapshot.debugLogging, snapshot.knownMusicModLoaded, snapshot.optedOutOfYielding,
-                snapshot.channelAction, snapshot.modeLine, ownsMusic, hourlyCapped, generationPaused);
+                snapshot.channelAction, snapshot.modeLine, ownsMusic, hourlyCapped, generationPaused,
+                false, false, snapshot.playerEnabled);
     }
 
     /**
@@ -142,7 +159,7 @@ public final class StatusSnapshot {
         return new StatusSnapshot(snapshot.systemReady, snapshot.configAvailable, snapshot.disableVanillaMusic,
                 snapshot.debugLogging, snapshot.knownMusicModLoaded, snapshot.optedOutOfYielding,
                 snapshot.channelAction, snapshot.modeLine, ownsMusic, hourlyCapped, generationPaused,
-                hostedRateLimited, hostedSpendCapReached);
+                hostedRateLimited, hostedSpendCapReached, snapshot.playerEnabled);
     }
 
     public boolean systemReady() {
@@ -179,7 +196,11 @@ public final class StatusSnapshot {
 
     public List<String> messageKeys() {
         List<String> keys = new ArrayList<>();
-        keys.add(systemReady ? "aimbientmusic.status.systemReady" : "aimbientmusic.status.systemNotReady");
+        if (!playerEnabled) {
+            keys.add("aimbientmusic.status.disabled");
+        } else {
+            keys.add(systemReady ? "aimbientmusic.status.systemReady" : "aimbientmusic.status.systemNotReady");
+        }
         if (!configAvailable) {
             keys.add("aimbientmusic.status.configMissing");
         } else {

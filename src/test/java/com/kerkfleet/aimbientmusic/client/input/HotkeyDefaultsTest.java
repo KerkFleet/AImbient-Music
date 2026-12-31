@@ -116,7 +116,7 @@ class HotkeyDefaultsTest {
         assertFalse(mod.contains("RegisterKeyMappingsEvent"));
         assertFalse(mod.contains("AimbientKeyMappings"));
         assertTrue(keys.contains("package com.kerkfleet.aimbientmusic.client.input;"));
-        assertFalse(events.contains("AimbientKeyMappings.TOGGLE"));
+        assertTrue(events.contains("AimbientKeyMappings.TOGGLE.consumeClick()"));
         assertFalse(events.contains("AimbientKeyMappings.FLAG_SKIP"));
     }
 

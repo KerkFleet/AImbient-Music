@@ -13,6 +13,7 @@ import com.kerkfleet.aimbientmusic.client.gather.StructureSightingCollector;
 import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
 import com.kerkfleet.aimbientmusic.client.gui.FreePackConsentScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
+import com.kerkfleet.aimbientmusic.client.input.ToggleHotkey;
 import com.kerkfleet.aimbientmusic.client.notice.ByokPauseNotice;
 import com.kerkfleet.aimbientmusic.client.notice.ClientChatNoticeSink;
 import com.kerkfleet.aimbientmusic.client.notice.FreePackConsentNotice;
@@ -28,6 +29,7 @@ import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -93,6 +95,7 @@ public class ClientEvents {
             }
             observeActivity(minecraft);
             openStatusScreenIfRequested(minecraft);
+            toggleMusicIfRequested(minecraft);
             boolean playerPresent = minecraft.player != null;
             boolean levelPresent = minecraft.level != null;
             long gameTime = levelPresent ? minecraft.level.getGameTime() : 0L;
@@ -102,7 +105,8 @@ public class ClientEvents {
             }
             boolean systemReady = systemManager != null
                     && systemManager.isInitialized()
-                    && systemManager.hasPlayableMusic();
+                    && systemManager.hasPlayableMusic()
+                    && systemManager.playerEnabled();
             if (playerPresent && levelPresent) {
                 observeByokPauseNotice(systemManager);
                 observeHostedLimitNotice(systemManager);
@@ -270,6 +274,26 @@ public class ClientEvents {
             }
         } catch (Exception failure) {
             AImbientMusic.LOGGER.error("Could not open AImbient Music status screen", failure);
+        }
+    }
+
+    private static void toggleMusicIfRequested(Minecraft minecraft) {
+        try {
+            boolean clicked = AimbientKeyMappings.TOGGLE.consumeClick();
+            boolean inWorld = minecraft.player != null && minecraft.level != null;
+            boolean screenOpen = minecraft.screen != null;
+            MusicSystemManager systemManager = AImbientMusic.getSystemManager();
+            boolean handled = ToggleHotkey.handle(clicked, inWorld, screenOpen, systemManager, langKey -> {
+                LocalPlayer player = minecraft.player;
+                if (player != null) {
+                    player.displayClientMessage(Component.translatable(langKey), true);
+                }
+            });
+            if (handled && systemManager != null && !systemManager.playerEnabled()) {
+                ClientMusicShell.get().releasePlayerDisabled();
+            }
+        } catch (Exception failure) {
+            AImbientMusic.LOGGER.error("Could not toggle AImbient Music", failure);
         }
     }
 

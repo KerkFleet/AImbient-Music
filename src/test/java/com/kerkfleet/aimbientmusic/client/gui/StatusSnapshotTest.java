@@ -61,6 +61,22 @@ class StatusSnapshotTest {
     }
 
     @Test
+    @DisplayName("Player toggle off shows the existing disabled status line")
+    void playerDisabledShowsDisabledStatusLine() {
+        IConfigurationManager config = mock(IConfigurationManager.class);
+        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
+        when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
+        when(config.getConfig(org.mockito.ArgumentMatchers.argThat(
+                path -> path != null && "music_system.player_settings.enabled".equals(path.getPath()))))
+                .thenReturn(Boolean.FALSE);
+
+        StatusSnapshot snapshot = StatusSnapshot.read(config, true, false, false);
+
+        assertTrue(snapshot.messageKeys().contains("aimbientmusic.status.disabled"));
+        assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.systemReady"));
+    }
+
+    @Test
     @DisplayName("Empty-tracks fallback summary says vanilla music is left running")
     void fallbackSummarySaysVanillaMusicLeftRunning() {
         IConfigurationManager config = mock(IConfigurationManager.class);

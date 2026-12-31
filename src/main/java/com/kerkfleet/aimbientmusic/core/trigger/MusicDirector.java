@@ -68,6 +68,7 @@ public final class MusicDirector implements PlaybackListener {
     static final long BOSS_INTERRUPT_FADE_MAX_MILLIS = 1_500L;
     static final long AMBIENT_MIN_PLAY_MILLIS = 50_000L;
     static final long DEATH_FADE_MILLIS = 1_000L;
+    static final long PLAYER_TOGGLE_FADE_MILLIS = 2_000L;
     static final long COMBAT_LOOP_BREATHER_MILLIS = 4_000L;
     static final long BOSS_LOOP_BREATHER_MILLIS = 2_500L;
 
@@ -151,6 +152,7 @@ public final class MusicDirector implements PlaybackListener {
     private LibraryTrack lastLaneTrack;
     private PlaybackPriority rotationLane;
     private String nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
+    private boolean playerEnabled = true;
 
     /**
      * Creates a director with injected collaborators.
@@ -249,20 +251,60 @@ public final class MusicDirector implements PlaybackListener {
             ambientArmed = true;
         }
 
-        if (state == MusicDirectorState.LOADING_OR_GENERATING && !hasHardStart(tick)) {
+        if (playerEnabled && state == MusicDirectorState.LOADING_OR_GENERATING && !hasHardStart(tick)) {
             handleLoadingTick();
         }
         if (state == MusicDirectorState.COOLDOWN && cooldownTimer.hasReached(cooldownDurationMillis)) {
             enterIdle();
         }
 
-        evaluateTriggers(tick);
-        maybeCompleteDeferredUndergroundFade(snapshot);
-        recoverActiveCombatPlayback(tick);
-        maybeAmbientNudge();
-        maybeAmbientIdleStart();
-        maybeNoMatchRetry();
+        if (playerEnabled) {
+            evaluateTriggers(tick);
+            maybeCompleteDeferredUndergroundFade(snapshot);
+            recoverActiveCombatPlayback(tick);
+            maybeAmbientNudge();
+            maybeAmbientIdleStart();
+            maybeNoMatchRetry();
+        }
         previousSettled = settled;
+    }
+
+    /**
+     * Turns playback, selection, and new generation on or off. Context tracking
+     * continues while off. Turning off fades the current track over 2 s.
+     * Turning on does not replay the faded track.
+     *
+     * @param enabled true to allow the normal director path
+     */
+    public void applyPlayerEnabled(boolean enabled) {
+        if (playerEnabled == enabled) {
+            return;
+        }
+        playerEnabled = enabled;
+        if (enabled) {
+            if (warmupComplete()) {
+                ambientArmed = true;
+            }
+            return;
+        }
+        pendingStart = null;
+        looping = false;
+        audio.setLooping(false);
+        fadeOutAndStop(PLAYER_TOGGLE_FADE_MILLIS, FadeReason.SOFT_INTERRUPT, "player_toggle_off");
+        currentTrack = null;
+        if (state == MusicDirectorState.PLAYING || state == MusicDirectorState.COOLDOWN) {
+            state = MusicDirectorState.IDLE;
+        }
+        ambientArmed = false;
+    }
+
+    /**
+     * Whether the player toggle currently allows playback.
+     *
+     * @return true when AImbient Music is on
+     */
+    public boolean playerEnabled() {
+        return playerEnabled;
     }
 
     /**
@@ -602,6 +644,14 @@ public final class MusicDirector implements PlaybackListener {
         if (currentTrack == null || trackId == null || !trackId.equals(currentTrack.id())) {
             return;
         }
+        if (!playerEnabled) {
+            currentTrack = null;
+            pendingStart = null;
+            if (state == MusicDirectorState.PLAYING) {
+                state = MusicDirectorState.IDLE;
+            }
+            return;
+        }
         if (reason == PlaybackEndReason.FAILED) {
             handleFailedPlayback();
             return;
@@ -635,6 +685,11 @@ public final class MusicDirector implements PlaybackListener {
         }
         if (completedPlays >= settings.combatLoopCap() || finishLoopForRotation) {
             beginLoopRotationBreather();
+            return;
+        }
+        if (!playerEnabled) {
+            currentTrack = null;
+            state = MusicDirectorState.IDLE;
             return;
         }
         if (combatOrBossActive && lastLaneTrack != null) {
@@ -928,6 +983,9 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void startTrack(PlaybackPriority priority, boolean loop, boolean hard, TransitionMode mode) {
+        if (!playerEnabled) {
+            return;
+        }
         applyPendingSettings();
         TrackRequest request = buildRequest(priority, loop);
         pendingRequest = request;
@@ -963,6 +1021,9 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void schedulePlay(LibraryTrack track, TrackRequest request, boolean hard, TransitionMode mode) {
+        if (!playerEnabled) {
+            return;
+        }
         PlaybackOptions options = drawPlaybackOptions(request.priority(), hard, request.loop(), mode);
         entryDelayDurationMillis = options.entryDelayMillis();
         entryDelayTimer.reset();
@@ -977,7 +1038,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void commitPendingStart() {
-        if (pendingStart == null) {
+        if (!playerEnabled || pendingStart == null) {
             return;
         }
         PendingStart start = pendingStart;
@@ -1044,7 +1105,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void maybeRequestGeneration(TrackRequest request) {
-        if (!canGenerate()) {
+        if (!playerEnabled || !canGenerate()) {
             return;
         }
         generationRequestId = nextRequestId();
@@ -1057,6 +1118,9 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void enterLoading(TrackRequest request) {
+        if (!playerEnabled) {
+            return;
+        }
         pendingRequest = request;
         generationRequestId = nextRequestId();
         generation.requestAsync(request, generationRequestId);
@@ -1635,6 +1699,9 @@ public final class MusicDirector implements PlaybackListener {
         if (!loopBreatherActive || !loopBreatherTimer.hasReached(loopBreatherDurationMillis)) {
             return;
         }
+        if (!playerEnabled) {
+            return;
+        }
         loopBreatherActive = false;
         if (!combatOrBossActive || rotationLane == null) {
             rotationLane = null;
@@ -1794,6 +1861,9 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void startRotatedLaneTrack(PlaybackPriority lane) {
+        if (!playerEnabled) {
+            return;
+        }
         applyPendingSettings();
         TrackRequest request = buildRequest(lane, true);
         pendingRequest = request;

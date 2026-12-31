@@ -5,6 +5,8 @@
 music_system:
   # Player-facing settings. Editable in-game on the AImbient Music status screen.
   player_settings:
+    # true or false. false turns AImbient Music off until it is turned on again.
+    enabled: true
     # sparse, balanced, frequent, continuous
     music_frequency: balanced
     # short, dynamic, long

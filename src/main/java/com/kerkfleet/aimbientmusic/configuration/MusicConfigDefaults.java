@@ -1397,6 +1397,15 @@ public final class MusicConfigDefaults {
          */
         public static final class Player {
 
+                /**
+                 * Whether AImbient Music is on. Missing or invalid values mean on.
+                 */
+                public static final ConfigPath<Boolean> ENABLED = ConfigPath.of(
+                                "music_system.player_settings.enabled",
+                                Boolean.class,
+                                true,
+                                "Enable AImbient Music");
+
                 /** How often ambient music plays. */
                 public static final ConfigPath<String> MUSIC_FREQUENCY = ConfigPath.of(
                                 "music_system.player_settings.music_frequency",

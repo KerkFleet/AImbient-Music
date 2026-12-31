@@ -26,6 +26,9 @@ public final class PlayerSettings {
     static final int MIN_GENERATION_FREQUENCY = 0;
     static final int MAX_GENERATION_FREQUENCY = 100;
     static final int GENERATION_SCREEN_STEP = 25;
+    static final boolean DEFAULT_ENABLED = true;
+    private static final ConfigPath<Object> ENABLED_RAW = ConfigPath.of(
+            MusicConfigDefaults.Player.ENABLED.getPath(), Object.class);
 
     private static final List<String> OLD_PIPELINE_KEYS = List.of(
             "music_system.algorithm.pipeline.enabled_stages",
@@ -35,24 +38,27 @@ public final class PlayerSettings {
 
     private static final AtomicBoolean OLD_PIPELINE_KEYS_LOGGED = new AtomicBoolean(false);
 
+    private final boolean enabled;
     private final MusicFrequency musicFrequency;
     private final TrackLengthPreference trackLength;
     private final int generationFrequency;
 
-    private PlayerSettings(MusicFrequency musicFrequency, TrackLengthPreference trackLength,
+    private PlayerSettings(boolean enabled, MusicFrequency musicFrequency, TrackLengthPreference trackLength,
             int generationFrequency) {
+        this.enabled = enabled;
         this.musicFrequency = musicFrequency;
         this.trackLength = trackLength;
         this.generationFrequency = generationFrequency;
     }
 
     /**
-     * Defaults: Balanced, Dynamic, and Generation Frequency 100%.
+     * Defaults: enabled, Balanced, Dynamic, and Generation Frequency 100%.
      *
      * @return default player settings
      */
     public static PlayerSettings defaults() {
         return new PlayerSettings(
+                DEFAULT_ENABLED,
                 MusicFrequency.BALANCED,
                 TrackLengthPreference.DYNAMIC,
                 DEFAULT_GENERATION_FREQUENCY);
@@ -70,6 +76,7 @@ public final class PlayerSettings {
         }
         logOldPipelineKeysOnce(config);
         return new PlayerSettings(
+                readEnabled(config),
                 readMusicFrequency(config),
                 readTrackLength(config),
                 readGenerationFrequency(config));
@@ -82,6 +89,15 @@ public final class PlayerSettings {
      */
     static List<String> ignoredLegacyKeys() {
         return OLD_PIPELINE_KEYS;
+    }
+
+    /**
+     * Whether AImbient Music is on. Missing or invalid YAML means on.
+     *
+     * @return true when playback, selection, and generation may run
+     */
+    public boolean enabled() {
+        return enabled;
     }
 
     public MusicFrequency musicFrequency() {
@@ -145,6 +161,19 @@ public final class PlayerSettings {
         return load(config);
     }
 
+    /**
+     * Persists {@code music_system.player_settings.enabled} through {@code updateConfig}.
+     *
+     * @param config  configuration manager
+     * @param enabled true to turn AImbient Music on
+     * @return settings after the write
+     */
+    public static PlayerSettings writeEnabled(IConfigurationManager config, boolean enabled) {
+        Objects.requireNonNull(config, "config cannot be null");
+        config.updateConfig(MusicConfigDefaults.Player.ENABLED, enabled);
+        return load(config);
+    }
+
     static int nextGenerationScreenStep(int current) {
         int stepped = ((current / GENERATION_SCREEN_STEP) + 1) * GENERATION_SCREEN_STEP;
         if (stepped > MAX_GENERATION_FREQUENCY) {
@@ -155,6 +184,33 @@ public final class PlayerSettings {
 
     static void resetOldPipelineLogForTests() {
         OLD_PIPELINE_KEYS_LOGGED.set(false);
+    }
+
+    private static boolean readEnabled(IConfigurationManager config) {
+        Object raw;
+        try {
+            raw = config.getConfig(ENABLED_RAW);
+        } catch (Exception failure) {
+            LOGGER.warn("Could not read {}: {}", ENABLED_RAW.getPath(), failure.getMessage());
+            return DEFAULT_ENABLED;
+        }
+        if (raw == null) {
+            return DEFAULT_ENABLED;
+        }
+        if (raw instanceof Boolean flag) {
+            return flag;
+        }
+        if (raw instanceof String text) {
+            String trimmed = text.trim();
+            if (AsciiText.equalsIgnoreCase("true", trimmed)) {
+                return true;
+            }
+            if (AsciiText.equalsIgnoreCase("false", trimmed)) {
+                return false;
+            }
+        }
+        warnInvalid(MusicConfigDefaults.Player.ENABLED.getPath(), raw, DEFAULT_ENABLED);
+        return DEFAULT_ENABLED;
     }
 
     private static MusicFrequency readMusicFrequency(IConfigurationManager config) {
