@@ -63,8 +63,8 @@ class ByokPauseNoticeTest {
     }
 
     @Test
-    @DisplayName("After the rolling hour slides, a new cap trip posts one more notice")
-    void newHourlyCapTripPostsAgain() {
+    @DisplayName("After the rolling hour slides, a new cap trip still posts nothing in the same game session")
+    void newHourlyCapTripDoesNotPostAgain() {
         FakeClock clock = new FakeClock();
         FakeGeneration inner = new FakeGeneration();
         ByokHourlyGenerationCap cap = new ByokHourlyGenerationCap(inner, clock, () -> 1);
@@ -82,7 +82,7 @@ class ByokPauseNoticeTest {
 
         cap.requestAsync(request(), "req-2");
         notice.observe(cap.capped(), false, sink);
-        assertEquals(List.of(ByokPauseNotice.HOURLY_CAP_KEY, ByokPauseNotice.HOURLY_CAP_KEY), sink.keys);
+        assertEquals(List.of(ByokPauseNotice.HOURLY_CAP_KEY), sink.keys);
     }
 
     @Test
@@ -103,7 +103,7 @@ class ByokPauseNoticeTest {
     }
 
     @Test
-    @DisplayName("A session reset allows one notice on the next trip")
+    @DisplayName("A game-session reset allows one notice on the next trip")
     void sessionResetAllowsANewNotice() {
         ByokPauseNotice notice = new ByokPauseNotice();
         RecordingSink sink = new RecordingSink();

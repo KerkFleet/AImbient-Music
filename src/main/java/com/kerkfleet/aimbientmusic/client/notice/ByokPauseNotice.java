@@ -2,8 +2,8 @@ package com.kerkfleet.aimbientmusic.client.notice;
 
 /**
  * Posts exactly one client notice when the BYOK hourly cap or the
- * consecutive-failure breaker trips. Later observations of the same trip
- * post nothing. When a flag clears, a later trip can post again.
+ * consecutive-failure breaker trips. Later observations, world rejoin,
+ * and a later trip in the same game session post nothing.
  */
 public final class ByokPauseNotice {
 
@@ -25,22 +25,18 @@ public final class ByokPauseNotice {
      * @param sink              notice sink, or null to skip posting
      */
     public void observe(boolean hourlyCapped, boolean generationPaused, NoticeSink sink) {
-        if (!hourlyCapped) {
-            hourlyCapNotified = false;
-        } else if (!hourlyCapNotified) {
+        if (hourlyCapped && !hourlyCapNotified) {
             post(sink, HOURLY_CAP_KEY);
             hourlyCapNotified = true;
         }
-        if (!generationPaused) {
-            pausedNotified = false;
-        } else if (!pausedNotified) {
+        if (generationPaused && !pausedNotified) {
             post(sink, PAUSED_KEY);
             pausedNotified = true;
         }
     }
 
     /**
-     * Clears trip memory so a new world session can post one notice again.
+     * Clears trip memory so a new game session can post one notice again.
      */
     public void reset() {
         hourlyCapNotified = false;

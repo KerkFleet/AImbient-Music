@@ -16,6 +16,7 @@ import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.contract.v1.ContractJson;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.library.WavLoudnessTrim;
 import com.kerkfleet.aimbientmusic.library.WavPcmHeader;
@@ -34,6 +35,7 @@ public final class StabilityTrackStore {
     private final Path tracksDirectory;
     private final AtomicBoolean warnedReadOnly = new AtomicBoolean(false);
     private final AtomicBoolean warnedInvalidWav = new AtomicBoolean(false);
+    private volatile SessionErrorHub sessionErrors;
 
     /**
      * @param tracksDirectory {@code config/aimbient-music/tracks/}
@@ -42,6 +44,15 @@ public final class StabilityTrackStore {
         this.tracksDirectory = Objects.requireNonNull(tracksDirectory, "tracksDirectory cannot be null")
                 .toAbsolutePath()
                 .normalize();
+    }
+
+    /**
+     * Game-session error memory for save failures.
+     *
+     * @param sessionErrors shared hub, or null to skip notices
+     */
+    public void setSessionErrors(SessionErrorHub sessionErrors) {
+        this.sessionErrors = sessionErrors;
     }
 
     /**
@@ -176,6 +187,10 @@ public final class StabilityTrackStore {
     }
 
     private void warnReadOnly() {
+        SessionErrorHub hub = sessionErrors;
+        if (hub != null) {
+            hub.markSaveFailed();
+        }
         if (warnedReadOnly.compareAndSet(false, true)) {
             LOGGER.warn("Generated track could not be saved; tracks directory is not writable");
         }

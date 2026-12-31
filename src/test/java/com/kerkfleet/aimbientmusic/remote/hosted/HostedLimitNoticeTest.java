@@ -74,8 +74,8 @@ class HostedLimitNoticeTest {
     }
 
     @Test
-    @DisplayName("After Retry-After clears, a new 429 trip posts one more notice")
-    void rateLimitedClearAndRetripPostsAgain() throws Exception {
+    @DisplayName("After Retry-After clears, a new 429 trip still posts nothing in the same game session")
+    void rateLimitedClearAndRetripDoesNotPostAgain() throws Exception {
         try (HostedHttpFixture server = HostedHttpFixture.start()) {
             server.json("/v1/account/status", 200, HostedTestSupport.libraryPassStatus(server.url("/pass.json")));
             server.json("/v1/generate", 429, HostedTestSupport.fixture(
@@ -98,9 +98,7 @@ class HostedLimitNoticeTest {
                 harness.port.requestAsync(HostedTestSupport.canonicalRequest(), "req-429-retrip");
                 HostedTestSupport.await(harness.port, "req-429-retrip");
                 notice.observe(harness.port.rateLimited(), harness.port.spendCapReached(), sink);
-                assertEquals(
-                        List.of(HostedLimitNotice.RATE_LIMITED_KEY, HostedLimitNotice.RATE_LIMITED_KEY),
-                        sink.keys);
+                assertEquals(List.of(HostedLimitNotice.RATE_LIMITED_KEY), sink.keys);
             } finally {
                 harness.close();
             }
@@ -142,8 +140,8 @@ class HostedLimitNoticeTest {
     }
 
     @Test
-    @DisplayName("After month rollover clears the spend cap, a new trip posts one more notice")
-    void spendCapMonthRolloverAndRetripPostsAgain() throws Exception {
+    @DisplayName("After month rollover clears the spend cap, a new trip still posts nothing in the same game session")
+    void spendCapMonthRolloverAndRetripDoesNotPostAgain() throws Exception {
         try (HostedHttpFixture server = HostedHttpFixture.start()) {
             AtomicBoolean capped = new AtomicBoolean(false);
             serveSpendCapStatus(server, capped);
@@ -174,9 +172,7 @@ class HostedLimitNoticeTest {
                 HostedTestSupport.await(harness.port, "req-cap-retrip");
                 harness.port.accounts().refreshAfterPaymentRequired().orTimeout(5, TimeUnit.SECONDS).join();
                 notice.observe(harness.port.rateLimited(), harness.port.spendCapReached(), sink);
-                assertEquals(
-                        List.of(HostedLimitNotice.SPEND_CAP_KEY, HostedLimitNotice.SPEND_CAP_KEY),
-                        sink.keys);
+                assertEquals(List.of(HostedLimitNotice.SPEND_CAP_KEY), sink.keys);
             } finally {
                 harness.close();
             }
