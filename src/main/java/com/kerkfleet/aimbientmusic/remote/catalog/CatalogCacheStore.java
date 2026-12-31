@@ -53,7 +53,7 @@ final class CatalogCacheStore {
             String json = Files.readString(cacheFile, StandardCharsets.UTF_8);
             Optional<CatalogV1> catalog = CatalogParse.parse(json);
             if (catalog.isEmpty()) {
-                LOGGER.debug("Ignoring unreadable Free Music Pack catalog cache");
+                LOGGER.debug("Ignoring unreadable Creator-Funded Catalog catalog cache");
                 return Optional.empty();
             }
             String etag = null;
@@ -69,7 +69,7 @@ final class CatalogCacheStore {
             }
             return Optional.of(new CachedCatalog(catalog.get(), etag, fetchedAt));
         } catch (IOException | RuntimeException ex) {
-            LOGGER.debug("Could not read Free Music Pack catalog cache: {}", ex.getMessage());
+            LOGGER.debug("Could not read Creator-Funded Catalog catalog cache: {}", ex.getMessage());
             return Optional.empty();
         }
     }
@@ -112,7 +112,7 @@ final class CatalogCacheStore {
 
     private void warnReadOnly() {
         if (warnedReadOnly.compareAndSet(false, true)) {
-            LOGGER.warn("Free Music Pack catalog caching disabled; config directory is not writable");
+            LOGGER.warn("Creator-Funded Catalog catalog caching disabled; config directory is not writable");
         }
     }
 

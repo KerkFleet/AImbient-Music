@@ -2,8 +2,10 @@ package com.kerkfleet.aimbientmusic.remote.stability;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -121,6 +123,76 @@ public final class StabilityTrackStore {
             deleteQuietly(audio);
             deleteQuietly(sidecar);
             return null;
+        }
+    }
+
+    /**
+     * Temp path for a streamed generation body. The file is not created yet.
+     *
+     * @return {@code .part} path under {@code tracks/}, or null when unwritable
+     */
+    public Path incomingTempFile() {
+        if (!writable()) {
+            return null;
+        }
+        Path temp = tracksDirectory.resolve(".incoming-" + UUID.randomUUID() + ".part").normalize();
+        if (!temp.startsWith(tracksDirectory)) {
+            return null;
+        }
+        return temp;
+    }
+
+    /**
+     * Moves a validated streamed WAV into {@code tracks/} and writes the sidecar.
+     *
+     * Invalid files and leftover temps are deleted. Nothing is indexed here.
+     *
+     * @param wavFile     streamed WAV temp file
+     * @param fingerprint request fingerprint
+     * @param bucket      recorded length bucket, or null to omit
+     * @return saved {@code .wav} path, or null when nothing was kept
+     */
+    public Path persist(Path wavFile, ContextFingerprint fingerprint, TrackLengthBucket bucket) {
+        if (wavFile == null || !WavPcmHeader.isValidPcmWav(wavFile)) {
+            warnInvalidWav();
+            if (wavFile != null) {
+                deleteQuietly(wavFile);
+            }
+            return null;
+        }
+        if (!writable()) {
+            deleteQuietly(wavFile);
+            return null;
+        }
+        String id = "byok-" + UUID.randomUUID().toString().replace("-", "");
+        Path audio = tracksDirectory.resolve(id + ".wav").normalize();
+        if (!audio.startsWith(tracksDirectory)) {
+            deleteQuietly(wavFile);
+            return null;
+        }
+        Path sidecar = audio.resolveSibling(id + ".json");
+        try {
+            moveAtomically(wavFile, audio);
+            float loudnessGain = WavLoudnessTrim.gainFor(audio);
+            Files.writeString(
+                    sidecar,
+                    sidecarJson(fingerprint, bucket, loudnessGain, audio),
+                    StandardCharsets.UTF_8);
+            return audio;
+        } catch (IOException | RuntimeException ex) {
+            warnReadOnly();
+            deleteQuietly(wavFile);
+            deleteQuietly(audio);
+            deleteQuietly(sidecar);
+            return null;
+        }
+    }
+
+    private static void moveAtomically(Path source, Path destination) throws IOException {
+        try {
+            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ex) {
+            Files.move(source, destination);
         }
     }
 
