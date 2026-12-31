@@ -137,7 +137,8 @@ public final class ClientContextAdapter {
                 observation.visibleHostileCountWithin12(),
                 observation.countingAggroMobCount(),
                 observation.combatThreatMobs(),
-                observation.recentMobDamageHp());
+                observation.recentMobDamageHp(),
+                EntityTickTimes.absoluteTimestamp(now, observation.timeSinceLastCombatDamage()));
     }
 
     private static List<StructureSighting> copyStructures(List<StructureSighting> structures) {

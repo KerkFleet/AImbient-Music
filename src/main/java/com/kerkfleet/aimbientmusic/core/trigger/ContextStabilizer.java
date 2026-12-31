@@ -73,6 +73,7 @@ public final class ContextStabilizer {
     private DwellCandidate activityCandidate;
     private boolean inCombat;
     private boolean combatMusicReady;
+    private boolean combatHoldActive;
     private boolean nearBoss;
     private final CombatIntensity combatIntensity;
     private final Map<Integer, PauseAwareTimer> engagementTimers = new HashMap<>();
@@ -194,12 +195,24 @@ public final class ContextStabilizer {
     }
 
     /**
-     * Clears combat state, combat-music readiness, engagement timers, and the
-     * quiet-wait clock. Death and respawn start the next fight from zero.
+     * Marks whether the director is still holding a combat-end fade.
+     * Cancel-eligible damage may resume combat only while that hold is active.
+     *
+     * @param active true while the minimum-play hold is pending
+     */
+    public void setCombatHoldActive(boolean active) {
+        this.combatHoldActive = active;
+    }
+
+    /**
+     * Clears combat state, combat-music readiness, engagement timers, the
+     * quiet-wait clock, and the combat-end hold. Death and respawn start the
+     * next fight from zero.
      */
     public void resetCombat() {
         inCombat = false;
         combatMusicReady = false;
+        combatHoldActive = false;
         engagementTimers.clear();
         combatQuietTimer.reset();
     }
@@ -219,6 +232,7 @@ public final class ContextStabilizer {
         activityCandidate = null;
         inCombat = false;
         combatMusicReady = false;
+        combatHoldActive = false;
         nearBoss = false;
         engagementTimers.clear();
         structureTriggersEnabled = snapshot.structureDataAvailable();
@@ -324,7 +338,8 @@ public final class ContextStabilizer {
     private void updateCombat(
             ContextSnapshot snapshot, boolean paused, List<StabilizedTrigger> triggers) {
         boolean countingAggro = snapshot.countingAggroPresent();
-        boolean damagedRecently = damagedWithinWindow(snapshot);
+        boolean combatDamagedRecently = snapshot.combatDamageWithin(
+                clock.millis(), COMBAT_DAMAGE_WINDOW_MILLIS);
         boolean suppressed = combatSuppressed(snapshot);
 
         if (suppressed) {
@@ -334,19 +349,26 @@ public final class ContextStabilizer {
         }
 
         if (!inCombat) {
-            if (!paused && countingAggro && !suppressed) {
+            boolean holdResume = combatHoldActive && combatDamagedRecently;
+            boolean reengaged = countingAggro || holdResume;
+            if (!paused && reengaged && !suppressed) {
                 inCombat = true;
                 combatQuietTimer.reset();
                 triggers.add(StabilizedTrigger.COMBAT_START);
                 LOGGER.debug("inCombat flipped true");
-                maybeReadyCombatMusic(snapshot);
+                if (combatHoldActive) {
+                    // Cancel during the hold resumes the fight already in progress.
+                    combatMusicReady = true;
+                } else {
+                    maybeReadyCombatMusic(snapshot);
+                }
             }
             return;
         }
 
         maybeReadyCombatMusic(snapshot);
 
-        boolean quiet = !damagedRecently && !countingAggro;
+        boolean quiet = !combatDamagedRecently && !countingAggro;
         if (quiet) {
             combatQuietTimer.tick(paused);
             if (!paused && combatQuietTimer.hasReached(COMBAT_EXIT_QUIET_MILLIS)) {
@@ -521,20 +543,6 @@ public final class ContextStabilizer {
     private long drawInclusive(long minMillis, long maxMillis) {
         int span = (int) (maxMillis - minMillis);
         return minMillis + random.nextInt(span + 1);
-    }
-
-    private boolean damagedWithinWindow(ContextSnapshot snapshot) {
-        long now = clock.millis();
-        return timestampWithinWindow(snapshot.lastDamageTakenMillis(), now)
-                || timestampWithinWindow(snapshot.lastDamageDealtMillis(), now);
-    }
-
-    private static boolean timestampWithinWindow(long timestampMillis, long nowMillis) {
-        if (timestampMillis < 0L) {
-            return false;
-        }
-        long age = nowMillis - timestampMillis;
-        return age >= 0L && age <= COMBAT_DAMAGE_WINDOW_MILLIS;
     }
 
     private void logMissingStructureData() {

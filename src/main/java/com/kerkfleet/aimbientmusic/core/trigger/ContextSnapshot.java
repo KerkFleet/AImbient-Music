@@ -19,6 +19,9 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * engaged aggro. Distance alone does not populate this value.
  * {@code combatThreatMobs} lists those counting mobs for the threat table.
  * {@code recentMobDamageHp} is mob damage taken within 5 s.
+ * {@code lastCombatDamageMillis} is the last cancel-eligible combat damage
+ * trade. Fall, lava, fire, drowning, and hits on passives or unprovoked
+ * neutrals do not populate this value.
  * {@code structureDataAvailable} is false when the client
  * level exposes no structure starts.
  *
@@ -65,7 +68,8 @@ public record ContextSnapshot(
         int visibleHostileCountWithin12,
         int countingAggroMobCount,
         List<CombatThreatMob> combatThreatMobs,
-        float recentMobDamageHp) {
+        float recentMobDamageHp,
+        long lastCombatDamageMillis) {
 
     /**
      * Copies collections and rejects missing identity fields.
@@ -94,6 +98,9 @@ public record ContextSnapshot(
         combatThreatMobs = combatThreatMobs == null ? List.of() : List.copyOf(combatThreatMobs);
         if (recentMobDamageHp < 0.0f || Float.isNaN(recentMobDamageHp)) {
             recentMobDamageHp = 0.0f;
+        }
+        if (lastCombatDamageMillis < 0L) {
+            lastCombatDamageMillis = -1L;
         }
         if (Double.isNaN(nearestHostileDistance) || nearestHostileDistance < 0.0) {
             nearestHostileDistance = Double.POSITIVE_INFINITY;
@@ -248,7 +255,8 @@ public record ContextSnapshot(
                 0,
                 0,
                 List.of(),
-                0.0f);
+                0.0f,
+                -1L);
     }
 
     /**
@@ -328,7 +336,8 @@ public record ContextSnapshot(
                 visibleHostileCountWithin12,
                 0,
                 List.of(),
-                0.0f);
+                0.0f,
+                -1L);
     }
 
     /**
@@ -409,7 +418,183 @@ public record ContextSnapshot(
                 visibleHostileCountWithin12,
                 countingAggroMobCount,
                 List.of(),
-                0.0f);
+                0.0f,
+                -1L);
+    }
+
+    /**
+     * Builds a snapshot with settlement defaults, a visible-hostile count,
+     * a counting-aggro count, threat rows, recent mob damage, and a
+     * combat-damage timestamp.
+     */
+    public ContextSnapshot(
+            String sessionId,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            String timeOfDay,
+            String weather,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            float maxHealth,
+            long lastDamageTakenMillis,
+            long lastDamageDealtMillis,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused,
+            String environment,
+            String bossEntityId,
+            float biomeTemperature,
+            String biomePrecipitation,
+            boolean highAltitude,
+            boolean sheltered,
+            boolean deepUnderground,
+            int visibleHostileCountWithin12,
+            int countingAggroMobCount,
+            List<CombatThreatMob> combatThreatMobs,
+            float recentMobDamageHp,
+            long lastCombatDamageMillis) {
+        this(
+                sessionId,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                timeOfDay,
+                weather,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                maxHealth,
+                lastDamageTakenMillis,
+                lastDamageDealtMillis,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                environment,
+                bossEntityId,
+                biomeTemperature,
+                biomePrecipitation,
+                highAltitude,
+                sheltered,
+                deepUnderground,
+                false,
+                false,
+                false,
+                "",
+                null,
+                visibleHostileCountWithin12,
+                countingAggroMobCount,
+                combatThreatMobs,
+                recentMobDamageHp,
+                lastCombatDamageMillis);
+    }
+
+    /**
+     * Builds a snapshot with threat rows and recent mob damage. Combat-damage
+     * time defaults to none.
+     */
+    public ContextSnapshot(
+            String sessionId,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            String timeOfDay,
+            String weather,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            float maxHealth,
+            long lastDamageTakenMillis,
+            long lastDamageDealtMillis,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused,
+            String environment,
+            String bossEntityId,
+            float biomeTemperature,
+            String biomePrecipitation,
+            boolean highAltitude,
+            boolean sheltered,
+            boolean deepUnderground,
+            boolean nearSettlement,
+            boolean raidActive,
+            boolean inDanger,
+            String dangerReason,
+            Integer moonPhase,
+            int visibleHostileCountWithin12,
+            int countingAggroMobCount,
+            List<CombatThreatMob> combatThreatMobs,
+            float recentMobDamageHp) {
+        this(
+                sessionId,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                timeOfDay,
+                weather,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                maxHealth,
+                lastDamageTakenMillis,
+                lastDamageDealtMillis,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                environment,
+                bossEntityId,
+                biomeTemperature,
+                biomePrecipitation,
+                highAltitude,
+                sheltered,
+                deepUnderground,
+                nearSettlement,
+                raidActive,
+                inDanger,
+                dangerReason,
+                moonPhase,
+                visibleHostileCountWithin12,
+                countingAggroMobCount,
+                combatThreatMobs,
+                recentMobDamageHp,
+                -1L);
     }
 
     /**
@@ -460,6 +645,21 @@ public record ContextSnapshot(
      */
     public boolean countingAggroPresent() {
         return countingAggroMobCount > 0;
+    }
+
+    /**
+     * Returns true when cancel-eligible combat damage was traded recently.
+     *
+     * @param nowMillis    current clock millis
+     * @param windowMillis inclusive damage window
+     * @return true when combat damage is inside the window
+     */
+    public boolean combatDamageWithin(long nowMillis, long windowMillis) {
+        if (lastCombatDamageMillis < 0L) {
+            return false;
+        }
+        long age = nowMillis - lastCombatDamageMillis;
+        return age >= 0L && age <= windowMillis;
     }
 
     /**
