@@ -169,6 +169,65 @@ class MusicDirectorDeathRespawnResetTest {
         assertFalse(stabilizer.stabilizer.inCombat());
     }
 
+    @Test
+    @DisplayName("Die during the min-play hold then respawn does not resume leftover combat")
+    void dieDuringMinPlayHoldThenRespawnDoesNotResumeLeftoverCombat() {
+        StabilizerHarness stabilizer = new StabilizerHarness(SEED, CombatIntensity.NORMAL);
+        stabilizer.observe(Snapshots.plains());
+        ContextSnapshot fight = Snapshots.builder().combatMusic().build();
+        stabilizer.observe(fight);
+        stabilizer.hold(fight, 5_000L);
+        stabilizer.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        assertFalse(stabilizer.stabilizer.inCombat());
+        stabilizer.stabilizer.setCombatHoldActive(true);
+
+        stabilizer.observe(deadSnapshot(Snapshots.plains()));
+        assertFalse(stabilizer.stabilizer.inCombat());
+        assertFalse(stabilizer.stabilizer.combatMusicReady());
+
+        ContextSnapshot leftoverCombatDamage = Snapshots.builder()
+                .noHostile()
+                .combatDamage(stabilizer.clock.millis())
+                .build();
+        stabilizer.observe(leftoverCombatDamage);
+        assertFalse(stabilizer.stabilizer.inCombat());
+        assertFalse(stabilizer.stabilizer.combatMusicReady());
+
+        FakeGenerationPort generation = new FakeGenerationPort();
+        generation.availability = GenerationAvailability.AVAILABLE;
+        DirectorHarness harness = playingCombat(generation);
+        harness.hold(countingAggro(), 5_000L);
+        harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        assertEquals(MusicDirectorState.PLAYING, harness.director.state());
+        assertEquals(PlaybackPriority.COMBAT, harness.director.currentPriority());
+        assertTrue(harness.audio.fades.isEmpty());
+        assertFalse(harness.director.looping());
+        assertFalse(harness.director.inCombat());
+        assertTrue(harness.director.combatPlayElapsedMillis()
+                < DirectorSettings.DEFAULT_COMBAT_MIN_PLAY_MILLIS);
+
+        int generationBeforeDeath = combatGenerationCount(generation);
+        int combatPlaysBeforeDeath = combatPlayCount(harness);
+
+        harness.observe(deadSnapshot(harness.current));
+        assertEquals(MusicDirectorState.IDLE, harness.director.state());
+        assertFalse(harness.director.inCombat());
+
+        ContextSnapshot respawnLeftoverDamage = Snapshots.builder()
+                .noHostile()
+                .combatDamage(harness.clock.millis())
+                .build();
+        harness.observe(respawnLeftoverDamage);
+        harness.hold(respawnLeftoverDamage, 2_000L);
+
+        assertFalse(harness.director.inCombat());
+        assertFalse(harness.director.combatMusicReady());
+        assertNotEquals(PlaybackPriority.COMBAT, harness.director.currentPriority());
+        assertEquals(combatPlaysBeforeDeath, combatPlayCount(harness));
+        assertEquals(generationBeforeDeath, combatGenerationCount(generation));
+        assertFalse(hasCombatPlayAfter(harness, combatPlaysBeforeDeath));
+    }
+
     private static DirectorHarness playingCombat(FakeGenerationPort generation) {
         DirectorHarness harness = new DirectorHarness(
                 SEED,
@@ -209,7 +268,12 @@ class MusicDirectorDeathRespawnResetTest {
                 .combatThreatMobs(living.combatThreatMobs().toArray(CombatThreatMob[]::new))
                 .recentMobDamageHp(living.recentMobDamageHp())
                 .lastDamageTakenMillis(living.lastDamageTakenMillis())
+                .combatDamage(living.lastCombatDamageMillis())
                 .build();
+    }
+
+    private static ContextSnapshot countingAggro() {
+        return Snapshots.builder().countingAggroMobs(1).hostileNearby().build();
     }
 
     private static int combatGenerationCount(FakeGenerationPort generation) {
