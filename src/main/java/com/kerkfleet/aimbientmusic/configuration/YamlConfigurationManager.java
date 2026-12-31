@@ -164,6 +164,17 @@ public final class YamlConfigurationManager implements IConfigurationManager {
      * @param values path-to-value map
      */
     void persistLoadedValues(Map<String, Object> values) {
+        replaceLoadedValues(values);
+        source.save();
+    }
+
+    /**
+     * Writes user-file values in memory without saving. The next normal save
+     * writes them to disk.
+     *
+     * @param values path-to-value map
+     */
+    void replaceLoadedValues(Map<String, Object> values) {
         Objects.requireNonNull(values, "values cannot be null");
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             source.setLoadedValue(entry.getKey(), entry.getValue());
@@ -171,7 +182,6 @@ public final class YamlConfigurationManager implements IConfigurationManager {
                 configCache.put(entry.getKey(), entry.getValue());
             }
         }
-        source.save();
     }
 
     @Override

@@ -57,7 +57,6 @@ class StatusScreenModeLineTest {
     @DisplayName("Mode line replaces debug logging and keeps at most four status lines")
     void modeLineReplacesDebugAndKeepsFourLines() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(true);
 
         StatusSnapshot snapshot = StatusSnapshot.read(

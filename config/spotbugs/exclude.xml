@@ -92,6 +92,11 @@
             <Class name="com.kerkfleet.aimbientmusic.ToggleHotkeyTest$Harness"/>
             <Class name="com.kerkfleet.aimbientmusic.FlagSkipHotkeyTest"/>
             <Class name="com.kerkfleet.aimbientmusic.FlagSkipHotkeyTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.FadeInWiringTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.FadeInWiringTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.RemovedConfigKeysTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.configuration.SupportedConfigKeysTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.select.CustomBiomeTagsTest"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>

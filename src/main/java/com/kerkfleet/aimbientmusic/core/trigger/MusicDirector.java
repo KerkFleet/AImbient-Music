@@ -1247,9 +1247,12 @@ public final class MusicDirector implements PlaybackListener {
                     0L,
                     loop);
         }
+        long fadeIn = settings.fadeInAuto()
+                ? drawInclusive(AMBIENT_FADE_MIN_MILLIS, AMBIENT_FADE_MAX_MILLIS)
+                : settings.fadeInMillis();
         return new PlaybackOptions(
                 TransitionMode.START,
-                drawInclusive(AMBIENT_FADE_MIN_MILLIS, AMBIENT_FADE_MAX_MILLIS),
+                fadeIn,
                 drawInclusive(AMBIENT_DELAY_MIN_MILLIS, AMBIENT_DELAY_MAX_MILLIS),
                 loop);
     }

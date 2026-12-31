@@ -125,6 +125,7 @@ jacoco {
 test {
     useJUnitPlatform()
     systemProperty 'aimbientmusic.allowLoopback', 'true'
+    dependsOn tasks.named('jarJar')
     finalizedBy jacocoTestReport
 }
 

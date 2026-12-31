@@ -21,6 +21,8 @@ import org.apache.logging.log4j.Logger;
 import com.kerkfleet.aimbientmusic.configuration.CombatGenerationWait;
 import com.kerkfleet.aimbientmusic.configuration.CombatLoopLimits;
 import com.kerkfleet.aimbientmusic.configuration.ConnectionMode;
+import com.kerkfleet.aimbientmusic.configuration.CustomBiomeTags;
+import com.kerkfleet.aimbientmusic.configuration.FadeInDuration;
 import com.kerkfleet.aimbientmusic.configuration.FadeOutDuration;
 import com.kerkfleet.aimbientmusic.configuration.FlaggedTracksStore;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
@@ -257,6 +259,10 @@ public final class MusicSystemManager {
             this.random = Objects.requireNonNull(random, "random cannot be null");
             this.configDirectory = configDirectory == null ? CONFIG_DIRECTORY : configDirectory;
             this.configManager = loadYaml ? initializeConfiguration() : configManager;
+            if (!loadYaml) {
+                FadeInDuration.load(this.configManager);
+                CustomBiomeTags.load(this.configManager);
+            }
             if (loadYaml) {
                 this.productionRuntime = new ProductionMusicRuntime(
                         this.configDirectory,
@@ -329,8 +335,9 @@ public final class MusicSystemManager {
             boolean debugEnabled = manager.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING);
             LOGGER.info("Debug logging: {}", debugEnabled ? "ENABLED" : "DISABLED");
 
-            boolean disableVanilla = manager.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC);
-            LOGGER.info("Vanilla music override: {}", disableVanilla ? "ENABLED" : "DISABLED");
+            FadeInDuration.load(manager);
+            CustomBiomeTags.load(manager);
+            LOGGER.info("Vanilla music is stopped while AImbient owns music");
 
             return manager;
         } catch (Exception e) {
@@ -439,6 +446,8 @@ public final class MusicSystemManager {
             clientSessionActive = true;
             clientSessionEnded = false;
             librarySessionEnded = false;
+            FadeInDuration.load(configManager);
+            CustomBiomeTags.load(configManager);
             if (productionRuntime != null) {
                 productionRuntime.startSession();
                 rebindDirectorIfPortsChanged();
@@ -576,6 +585,7 @@ public final class MusicSystemManager {
         Double fadeOutSeconds = configManager == null
                 ? null
                 : configManager.getConfig(MusicConfigDefaults.Audio.PLAYBACK_FADE_OUT_DURATION);
+        FadeInDuration fadeIn = FadeInDuration.load(configManager);
         Double combatWaitSeconds = configManager == null
                 ? null
                 : configManager.getConfig(MusicConfigDefaults.CombatDetection.GENERATION_WAIT_SECONDS);
@@ -608,7 +618,8 @@ public final class MusicSystemManager {
                 CombatLoopLimits.loopCap(loopCap),
                 CombatLoopLimits.reentryCooldownMillis(reentrySeconds),
                 CombatLoopLimits.marathonMillis(marathonSeconds),
-                CombatLoopLimits.marathonBreatherMillis(marathonBreatherSeconds));
+                CombatLoopLimits.marathonBreatherMillis(marathonBreatherSeconds),
+                fadeIn.autoFade() ? DirectorSettings.AUTO_FADE_IN_MILLIS : fadeIn.millis());
     }
 
     private void logSystemStatus() {

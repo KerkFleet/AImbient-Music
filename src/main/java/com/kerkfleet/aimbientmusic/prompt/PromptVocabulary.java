@@ -4,9 +4,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import com.kerkfleet.aimbientmusic.contract.v1.BiomeCategoryTable;
 import com.kerkfleet.aimbientmusic.domain.AsciiText;
 import com.kerkfleet.aimbientmusic.domain.models.BiomeCategory;
+import com.kerkfleet.aimbientmusic.domain.models.CustomBiomeTagMapping;
 
 /**
  * Fixed BYOK prompt phrases and the biome fallback ladder.
@@ -15,6 +19,8 @@ import com.kerkfleet.aimbientmusic.domain.models.BiomeCategory;
  * used as a phrase.
  */
 final class PromptVocabulary {
+
+    private static final Logger LOGGER = LogManager.getLogger(PromptVocabulary.class);
 
     static final Map<String, String> DIMENSIONS = Map.of(
             "overworld", "overworld landscape",
@@ -364,7 +370,25 @@ final class PromptVocabulary {
     }
 
     static BiomeCategory categoryOf(String biomeId, Set<String> tags) {
-        return BiomeCategoryTable.categoryOf(biomeId, tags);
+        BiomeCategory fromCustom = CustomBiomeTagMapping.current().categoryOf(tags);
+        if (fromCustom != BiomeCategory.UNKNOWN) {
+            logChoice(biomeId, fromCustom, true);
+            return fromCustom;
+        }
+        BiomeCategory fromTable = BiomeCategoryTable.categoryOf(biomeId, tags);
+        logChoice(biomeId, fromTable, false);
+        return fromTable;
+    }
+
+    private static void logChoice(String biomeId, BiomeCategory category, boolean custom) {
+        if (!CustomBiomeTagMapping.debugLogging()) {
+            return;
+        }
+        LOGGER.debug(
+                "Biome category {} for {} from {} rule",
+                category,
+                biomeId,
+                custom ? "custom" : "built-in");
     }
 
     static String biomePhrase(String biomeId, Set<String> tags, String dimensionPhrase) {

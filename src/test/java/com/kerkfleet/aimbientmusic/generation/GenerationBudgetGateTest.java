@@ -369,7 +369,8 @@ class GenerationBudgetGateTest {
                 3,
                 60_000L,
                 420_000L,
-                150_000L);
+                150_000L,
+                DirectorSettings.AUTO_FADE_IN_MILLIS);
         MusicDirector director = new MusicDirector(
                 clock,
                 seeded(DIRECTOR_SEED),

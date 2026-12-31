@@ -13,6 +13,7 @@ import com.kerkfleet.aimbientmusic.configuration.PlayerSettings;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
@@ -23,7 +24,8 @@ import net.minecraftforge.api.distmarker.OnlyIn;
  * the account sign-in screen. The music pipeline does not depend on this
  * screen being opened. Cycle buttons persist the player settings to YAML
  * immediately. Title Screen has no world, so init, render, and refresh never
- * read a player or level. Done and Esc return to the parent screen.
+ * read a player or level. Docs opens a confirm screen for the hardcoded docs
+ * URL. Done and Esc return to the parent screen.
  */
 @OnlyIn(Dist.CLIENT)
 public class AimbientStatusScreen extends Screen {
@@ -85,9 +87,13 @@ public class AimbientStatusScreen extends Screen {
         addRenderableWidget(Button.builder(accountButtonLabel(), button -> onOpenAccount())
                 .bounds(StatusScreenLayout.splitRightX(this.width), splitY, splitWidth, buttonHeight)
                 .build());
+        int doneY = StatusScreenLayout.buttonY(messages, StatusScreenLayout.DONE_BUTTON_INDEX);
+        addRenderableWidget(Button.builder(Component.translatable(StatusScreenLayout.DOCS_LANG_KEY),
+                button -> onOpenDocs())
+                .bounds(StatusScreenLayout.splitLeftX(this.width), doneY, splitWidth, buttonHeight)
+                .build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> onClose())
-                .bounds(buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.DONE_BUTTON_INDEX),
-                        buttonWidth, buttonHeight)
+                .bounds(StatusScreenLayout.splitRightX(this.width), doneY, splitWidth, buttonHeight)
                 .build());
     }
 
@@ -155,6 +161,37 @@ public class AimbientStatusScreen extends Screen {
     private void onOpenAccount() {
         if (this.minecraft != null) {
             this.minecraft.setScreen(new AccountSignInScreen(this));
+        }
+    }
+
+    /**
+     * Opens Minecraft's confirm-link screen for the hardcoded docs URL.
+     * Title Screen has no world, so this path never reads a player or level.
+     */
+    private void onOpenDocs() {
+        if (this.minecraft != null) {
+            this.minecraft.setScreen(new ConfirmLinkScreen(this::onDocsLinkClosed, DocsLink.URL, true));
+        }
+    }
+
+    /**
+     * Confirm opens the docs URL in the system browser. Cancel returns here.
+     * After either choice, the status screen is restored.
+     *
+     * @param confirmed true when the player chose Yes
+     */
+    private void onDocsLinkClosed(boolean confirmed) {
+        DocsLink.openIfConfirmed(confirmed, this::openDocsInBrowser);
+        if (this.minecraft != null) {
+            this.minecraft.setScreen(this);
+        }
+    }
+
+    private void openDocsInBrowser(String url) {
+        try {
+            Util.getPlatform().openUri(url);
+        } catch (RuntimeException failure) {
+            AImbientMusic.LOGGER.debug("Could not open a browser");
         }
     }
 

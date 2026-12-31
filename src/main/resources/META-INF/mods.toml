@@ -9,7 +9,7 @@ displayName="${mod_name}"
 description="${mod_description}"
 credits="Created with Minecraft Forge"
 authors="${mod_authors}"
-displayURL="https://github.com/KerkFleet/AImbient-Music"
+displayURL="https://aimbientmusic.com/docs"
 displayTest="IGNORE_ALL_VERSION"
 
 [[dependencies.${mod_id}]]
