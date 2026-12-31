@@ -222,7 +222,7 @@ public final class ClientCombatMemory {
     }
 
     /**
-     * Clears latched combat samples. Call on logout or world leave.
+     * Clears latched combat samples. Call on logout, world leave, or death.
      */
     public void reset() {
         lastHealth = Float.NaN;

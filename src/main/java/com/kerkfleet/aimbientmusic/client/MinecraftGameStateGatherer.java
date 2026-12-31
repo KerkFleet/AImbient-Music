@@ -21,6 +21,7 @@ import com.kerkfleet.aimbientmusic.client.gather.ClientHostileLos;
 import com.kerkfleet.aimbientmusic.client.gather.CombatQuietCancel;
 import com.kerkfleet.aimbientmusic.client.gather.ClientNearbyMobScan;
 import com.kerkfleet.aimbientmusic.client.gather.CountingAggroMob;
+import com.kerkfleet.aimbientmusic.client.gather.DeathCombatReset;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
 import com.kerkfleet.aimbientmusic.core.trigger.CombatThreatMob;
 import com.kerkfleet.aimbientmusic.client.gather.SplitSlimeTracker;
@@ -120,6 +121,13 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 throw new GameStateGatheringException("Player or level is null, cannot gather state");
             }
 
+            DeathCombatReset.resetIfDead(
+                    player.getHealth(),
+                    player.isAlive(),
+                    combatMemory,
+                    aggroCounting,
+                    splitSlimeTracker);
+
             // Create implementation of IGameState with raw game data
             IGameState state = new MinecraftGameState(
                     minecraft,
@@ -172,7 +180,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
     }
 
     /**
-     * Clears latched client combat samples after logout or world leave.
+     * Clears latched client combat samples after logout, world leave, or death.
      */
     public void resetCombatMemory() {
         combatMemory.reset();
@@ -400,7 +408,10 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             // === PLAYER DATA ===
             this.health = player.getHealth();
             this.maxHealth = player.getMaxHealth();
-            observePlayerCombat(memory, player, timestamp);
+            boolean dead = DeathCombatReset.playerDead(this.health, player.isAlive());
+            if (!dead) {
+                observePlayerCombat(memory, player, timestamp);
+            }
             this.isSneaking = player.isShiftKeyDown();
             this.isSprinting = player.isSprinting();
             this.isSwimming = player.isSwimming();
@@ -422,10 +433,12 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.spectator = spectatorMode(minecraft, player);
             this.creative = player.isCreative();
             this.peaceful = level.getDifficulty() == Difficulty.PEACEFUL;
-            observeAttributedDamage(memory, player, timestamp);
+            if (!dead) {
+                observeAttributedDamage(memory, player, timestamp);
+            }
             var mobData = calculateMobData(
                     player, level, configManager, memory, counting, splits, timestamp,
-                    spectator || creative || peaceful);
+                    dead || spectator || creative || peaceful);
             this.nearbyHostileMobCount = mobData.hostileCount;
             this.nearbyBossEntities = mobData.bossEntities;
             this.bossBarVisible = BossBarVisibility.isVisible(minecraft);
@@ -433,12 +446,12 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.raidActive = BossBarVisibility.raidActive(minecraft);
             this.distanceToNearestHostile = mobData.nearestHostileDistance;
             this.visibleHostileCountWithin12 = mobData.visibleHostileCountWithin12;
-            this.countingAggroMobCount = mobData.countingAggroMobCount;
-            this.combatThreatMobs = mobData.combatThreatMobs;
-            this.recentMobDamageHp = memory.recentMobDamageHp(timestamp);
-            this.timeSinceLastDamage = memory.millisSinceDamageTaken(timestamp);
-            this.timeSinceLastAttack = memory.millisSinceDamageDealt(timestamp);
-            this.timeSinceLastCombatDamage = memory.millisSinceCombatDamage(timestamp);
+            this.countingAggroMobCount = dead ? 0 : mobData.countingAggroMobCount;
+            this.combatThreatMobs = dead ? List.of() : mobData.combatThreatMobs;
+            this.recentMobDamageHp = dead ? 0.0f : memory.recentMobDamageHp(timestamp);
+            this.timeSinceLastDamage = dead ? -1L : memory.millisSinceDamageTaken(timestamp);
+            this.timeSinceLastAttack = dead ? -1L : memory.millisSinceDamageDealt(timestamp);
+            this.timeSinceLastCombatDamage = dead ? -1L : memory.millisSinceCombatDamage(timestamp);
 
             // === STRUCTURE DATA ===
             var structureData = calculateStructureData(minecraft, player, level);
