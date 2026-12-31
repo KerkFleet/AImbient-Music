@@ -4,10 +4,13 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
+
+import com.kerkfleet.aimbientmusic.library.WavLoudnessTrim;
 
 /**
  * One A/B OpenAL streaming slot: a source, a small buffer pool, and a decoder.
@@ -27,6 +30,7 @@ final class PlaybackSlot {
     private int[] buffers = new int[0];
     private VorbisDecoder decoder;
     private String trackId;
+    private Path trackFile;
     private boolean looping;
     private boolean decoderEnded;
     private boolean started;
@@ -58,6 +62,13 @@ final class PlaybackSlot {
 
     String trackId() {
         return trackId;
+    }
+
+    boolean matchesFile(Path file) {
+        if (file == null || trackFile == null) {
+            return false;
+        }
+        return trackFile.toAbsolutePath().normalize().equals(file.toAbsolutePath().normalize());
     }
 
     float fadeGain() {
@@ -115,11 +126,17 @@ final class PlaybackSlot {
 
     void prepare(String nextTrackId, VorbisDecoder nextDecoder, boolean loop, float trim)
             throws IOException {
+        prepare(nextTrackId, nextDecoder, loop, trim, null);
+    }
+
+    void prepare(String nextTrackId, VorbisDecoder nextDecoder, boolean loop, float trim, Path file)
+            throws IOException {
         release();
         if (source != 0) {
             throw new IOException("OpenAL source is still held");
         }
         this.trackId = nextTrackId;
+        this.trackFile = file;
         this.decoder = nextDecoder;
         this.looping = loop;
         this.channels = nextDecoder.channels();
@@ -240,6 +257,7 @@ final class PlaybackSlot {
         decoderEnded = false;
         decodeFailed = false;
         trackId = null;
+        trackFile = null;
         framesPlayed = 0L;
         completedLoops = 0;
         fadeGain = 1.0f;
