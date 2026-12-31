@@ -23,6 +23,7 @@ import com.kerkfleet.aimbientmusic.contract.v1.GenerateRequestV1;
 import com.kerkfleet.aimbientmusic.contract.v1.GenerateResponseV1;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
 import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
 import com.kerkfleet.aimbientmusic.remote.RemoteBackoff;
@@ -60,6 +61,7 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
     private volatile long retryAfterUntilNanos;
     private volatile boolean spendCapTripped;
     private volatile boolean closed;
+    private volatile SessionErrorHub sessionErrors;
     private volatile Consumer<String> finishedListener = requestId -> {
     };
 
@@ -109,6 +111,21 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
         this.store = new HostedTrackStore(tracksDirectory);
         this.library = library;
         this.backoff = new RemoteBackoff(nanoTime);
+    }
+
+    /**
+     * Game-session error memory for hosted auth, credits, save, and unreachable notices.
+     *
+     * @param sessionErrors shared hub, or null to skip notices
+     */
+    public void setSessionErrors(SessionErrorHub sessionErrors) {
+        this.sessionErrors = sessionErrors;
+        accounts.setSessionErrors(sessionErrors);
+        store.setSessionErrors(sessionErrors);
+        HostedAccountSnapshot snapshot = accounts.snapshot();
+        if (sessionErrors != null) {
+            sessionErrors.observeLibraryPass(snapshot.usesLibraryPassCatalog(), snapshot.tokenInvalid());
+        }
     }
 
     /**
@@ -318,7 +335,7 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
         }
         if (error != null || response == null) {
             LOGGER.debug("Hosted generate request failed: {}", SecretRedactor.redact(error));
-            backoff.recordFailure();
+            recordRetryableFailure();
             complete(requestId, completion);
             return;
         }
@@ -463,6 +480,11 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
             String line = "spend_cap_reached".equals(code) ? "spend cap reached" : "insufficient credits";
             if ("spend_cap_reached".equals(code)) {
                 spendCapTripped = true;
+            } else {
+                SessionErrorHub hub = sessionErrors;
+                if (hub != null) {
+                    hub.markHostedCreditsExhausted();
+                }
             }
             accounts.markPaymentRequired(line);
             accounts.refreshAfterPaymentRequired();
@@ -474,11 +496,23 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
             return;
         }
         if (status == 503) {
-            backoff.recordFailure();
+            recordRetryableFailure();
             return;
         }
         LOGGER.debug("Hosted generate returned HTTP {}", Integer.valueOf(status));
+        recordRetryableFailure();
+    }
+
+    private void recordRetryableFailure() {
+        boolean retriesAlreadyUsed = backoff.currentDelayMs() > 0L;
         backoff.recordFailure();
+        if (!retriesAlreadyUsed) {
+            return;
+        }
+        SessionErrorHub hub = sessionErrors;
+        if (hub != null) {
+            hub.markHostedUnreachable();
+        }
     }
 
     private boolean retryAllowed() {
