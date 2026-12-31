@@ -132,6 +132,19 @@ public final class ContextStabilizer {
             return result(triggers);
         }
 
+        if (playerDead(snapshot)) {
+            resetCombat();
+            settleImmediateFields(snapshot);
+            updateBiome(snapshot, paused, triggers);
+            updateUnderground(snapshot, paused, triggers);
+            updateActivity(snapshot, paused, triggers);
+            updateBoss(snapshot, paused, triggers);
+            updateStructures(snapshot, triggers);
+            commitSettledIfObservationMatches();
+            rememberSettledBiome();
+            return result(triggers);
+        }
+
         settleImmediateFields(snapshot);
         updateBiome(snapshot, paused, triggers);
         updateUnderground(snapshot, paused, triggers);
@@ -178,6 +191,17 @@ public final class ContextStabilizer {
      */
     public boolean nearBoss() {
         return nearBoss;
+    }
+
+    /**
+     * Clears combat state, combat-music readiness, engagement timers, and the
+     * quiet-wait clock. Death and respawn start the next fight from zero.
+     */
+    public void resetCombat() {
+        inCombat = false;
+        combatMusicReady = false;
+        engagementTimers.clear();
+        combatQuietTimer.reset();
     }
 
     private void beginSession(ContextSnapshot snapshot) {
@@ -380,7 +404,15 @@ public final class ContextStabilizer {
     }
 
     private static boolean combatSuppressed(ContextSnapshot snapshot) {
-        return "spectator".equals(snapshot.activity());
+        return "spectator".equals(snapshot.activity()) || playerDead(snapshot);
+    }
+
+    static boolean playerDead(ContextSnapshot snapshot) {
+        if (snapshot.health() <= 0.0f) {
+            return true;
+        }
+        String activity = snapshot.activity();
+        return "dead".equals(activity) || "dying".equals(activity);
     }
 
     private void updateBoss(
