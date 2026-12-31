@@ -145,7 +145,36 @@ public final class HostedTrackStore {
         json.put("inDanger", Boolean.valueOf(domain.inDanger()));
         json.put("dangerReason", domain.dangerReason());
         json.put("moonPhase", domain.moonPhase());
+        json.put("origin", ORIGIN_HOSTED);
         return ContractJson.stringify(json);
+    }
+
+    /**
+     * Sidecar origin written for tracks saved from a hosted generate response.
+     */
+    static final String ORIGIN_HOSTED = "hosted";
+
+    /**
+     * True when {@code sidecar} records hosted-generate origin.
+     *
+     * @param sidecar same-name JSON sidecar
+     * @return whether the sidecar marks a hosted-generated track
+     */
+    static boolean hostedOrigin(Path sidecar) {
+        if (sidecar == null || !Files.isRegularFile(sidecar)) {
+            return false;
+        }
+        try {
+            String text = Files.readString(sidecar, StandardCharsets.UTF_8);
+            Object parsed = ContractJson.parse(text);
+            if (!(parsed instanceof Map<?, ?> json)) {
+                return false;
+            }
+            Object origin = json.get("origin");
+            return ORIGIN_HOSTED.equals(origin);
+        } catch (IOException | RuntimeException ex) {
+            return false;
+        }
     }
 
     static boolean looksLikeOgg(Path audioFile) {

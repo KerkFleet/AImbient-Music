@@ -838,6 +838,9 @@ public final class MusicSystemManager {
         if (library != null) {
             library.setFlaggedTracks(flaggedIndex);
         }
+        if (productionRuntime != null) {
+            productionRuntime.reportHostedFlag(trackId);
+        }
         if (!director.skipPlayingTrack()) {
             return FlagSkipResult.NOTHING;
         }
@@ -881,6 +884,25 @@ public final class MusicSystemManager {
      */
     public void awaitFlagWrites() {
         awaitLibraryDiskWork();
+    }
+
+    /**
+     * Waits for a queued hosted flag report. Tests use this so assertions do
+     * not race the remote executor.
+     */
+    public void awaitFlagReports() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (System.nanoTime() < deadline) {
+            if (productionRuntime == null || productionRuntime.hostedFlagReportsIdle()) {
+                return;
+            }
+            try {
+                Thread.sleep(10L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
     }
 
     FlaggedTracksStore flaggedTracksStore() {
