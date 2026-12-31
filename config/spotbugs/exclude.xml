@@ -63,6 +63,9 @@
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest$Harness"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryFlagTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryFlagTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.LibraryScanPickerLockTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.LibraryScanPickerLockTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.LibraryScanPickerLockTest$TimingDirector"/>
             <Class name="com.kerkfleet.aimbientmusic.library.TransientDownloadRetryRegressionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.TransientDownloadRetryRegressionTest$Harness"/>
         </Or>

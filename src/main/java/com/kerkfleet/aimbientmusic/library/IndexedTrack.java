@@ -142,4 +142,20 @@ final class IndexedTrack {
                 playCount,
                 lastPlayedMillis);
     }
+
+    IndexedTrack withLiveStats(int livePlayCount, long liveLastPlayedMillis, boolean liveLocal,
+            boolean livePinned) {
+        return new IndexedTrack(
+                id,
+                file,
+                durationMillis,
+                bucket,
+                tags,
+                livePinned,
+                liveLocal,
+                sizeBytes,
+                modifiedMillis,
+                Math.max(playCount, livePlayCount),
+                Math.max(lastPlayedMillis, liveLastPlayedMillis));
+    }
 }
