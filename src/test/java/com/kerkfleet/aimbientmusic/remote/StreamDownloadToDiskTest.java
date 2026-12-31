@@ -212,6 +212,10 @@ class StreamDownloadToDiskTest {
                 assertTrue(port.await("stream-save", 15, TimeUnit.SECONDS));
                 Path saved = onlyWav(tracks);
                 assertArrayEquals(wav, Files.readAllBytes(saved));
+                Path savedName = saved.getFileName();
+                assertTrue(savedName != null);
+                Path sidecar = saved.resolveSibling(savedName.toString().replace(".wav", ".json"));
+                assertTrue(Files.readString(sidecar).contains("\"loudnessGain\""));
                 assertEquals(1, library.indexedTracks().size());
                 assertNoTempFiles(tracks);
                 long peak = RemoteHttpTransport.peakStreamHeldBytes();
