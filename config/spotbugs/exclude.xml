@@ -174,6 +174,7 @@
             <Class name="com.kerkfleet.aimbientmusic.remote.catalog.FreePackCatalogClientTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.FreePackTrackCacheTest"/>
             <Class name="com.kerkfleet.aimbientmusic.remote.hosted.GeneratedTrackPersistenceTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.client.audio.openal.LoudnessSidecarTest"/>
         </Or>
         <Bug pattern="OVERLY_PERMISSIVE_FILE_PERMISSION"/>
     </Match>
