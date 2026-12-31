@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.foundation.events.ConfigurationChangedEvent;
 import com.kerkfleet.aimbientmusic.foundation.events.MusicEvent;
 
 /**
@@ -74,7 +75,10 @@ public class ForgeEventBusAdapter implements IMusicEventBus {
             List<HandlerWrapper<?>> handlers = handlerMap.get(eventType);
 
             if (handlers == null || handlers.isEmpty()) {
-                LOGGER.debug("No handlers registered for event type: {}", eventType.getSimpleName());
+                // Configuration changes publish with no subscribers in production wiring.
+                if (!ConfigurationChangedEvent.class.equals(eventType)) {
+                    LOGGER.debug("No handlers registered for event type: {}", eventType.getSimpleName());
+                }
                 return;
             }
 
