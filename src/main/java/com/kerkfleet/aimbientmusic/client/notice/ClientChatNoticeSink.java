@@ -1,5 +1,7 @@
 package com.kerkfleet.aimbientmusic.client.notice;
 
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
@@ -22,6 +24,8 @@ public final class ClientChatNoticeSink implements NoticeSink {
         if (player == null) {
             return;
         }
-        player.displayClientMessage(Component.translatable(langKey), false);
+        player.displayClientMessage(
+                Component.literal(SessionErrorHub.CHAT_PREFIX).append(Component.translatable(langKey)),
+                false);
     }
 }

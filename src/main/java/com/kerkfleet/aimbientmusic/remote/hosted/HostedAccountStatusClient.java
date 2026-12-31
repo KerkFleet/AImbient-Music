@@ -16,6 +16,7 @@ import com.kerkfleet.aimbientmusic.contract.v1.AccountStatusV1;
 import com.kerkfleet.aimbientmusic.contract.v1.CatalogV1;
 import com.kerkfleet.aimbientmusic.contract.v1.ContractV1Codec;
 import com.kerkfleet.aimbientmusic.domain.AsciiText;
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
 import com.kerkfleet.aimbientmusic.remote.RemoteLimits;
 import com.kerkfleet.aimbientmusic.remote.RemoteRequest;
@@ -45,6 +46,7 @@ public final class HostedAccountStatusClient {
     private boolean started;
     private long refreshSeq;
     private long appliedSeq;
+    private volatile SessionErrorHub sessionErrors;
 
     /**
      * @param transport HTTP transport
@@ -112,11 +114,24 @@ public final class HostedAccountStatusClient {
     }
 
     /**
+     * Game-session error memory for hosted auth and Library Pass notices.
+     *
+     * @param sessionErrors shared hub, or null to skip notices
+     */
+    public void setSessionErrors(SessionErrorHub sessionErrors) {
+        this.sessionErrors = sessionErrors;
+    }
+
+    /**
      * Marks the session as an invalid token without another status call.
      */
     public synchronized void markInvalidToken() {
         snapshot = HostedAccountSnapshot.invalidToken();
         lastRefreshNanos = Long.valueOf(nanoTime.getAsLong());
+        SessionErrorHub hub = sessionErrors;
+        if (hub != null) {
+            hub.markHostedSignInExpired();
+        }
     }
 
     /**
@@ -186,7 +201,12 @@ public final class HostedAccountStatusClient {
         }
         int status = response.statusCode();
         if (status == 401) {
-            return store(seq, HostedAccountSnapshot.invalidToken());
+            HostedAccountSnapshot invalid = store(seq, HostedAccountSnapshot.invalidToken());
+            SessionErrorHub hub = sessionErrors;
+            if (hub != null) {
+                hub.markHostedSignInExpired();
+            }
+            return invalid;
         }
         if (status < 200 || status >= 300) {
             LOGGER.debug("Hosted account status returned HTTP {}", Integer.valueOf(status));
@@ -279,6 +299,10 @@ public final class HostedAccountStatusClient {
         appliedSeq = seq;
         lastRefreshNanos = Long.valueOf(nanoTime.getAsLong());
         started = true;
+        SessionErrorHub hub = sessionErrors;
+        if (hub != null) {
+            hub.observeLibraryPass(stored.usesLibraryPassCatalog(), stored.tokenInvalid());
+        }
         return snapshot;
     }
 

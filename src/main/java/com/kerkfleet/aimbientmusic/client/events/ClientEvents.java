@@ -19,6 +19,8 @@ import com.kerkfleet.aimbientmusic.client.notice.ByokPauseNotice;
 import com.kerkfleet.aimbientmusic.client.notice.ClientChatNoticeSink;
 import com.kerkfleet.aimbientmusic.client.notice.FreePackConsentNotice;
 import com.kerkfleet.aimbientmusic.client.notice.HostedLimitNotice;
+import com.kerkfleet.aimbientmusic.client.notice.NoticeSink;
+import com.kerkfleet.aimbientmusic.client.notice.SessionNoticePoster;
 import com.kerkfleet.aimbientmusic.client.shell.ClientMusicShell;
 import com.kerkfleet.aimbientmusic.client.trigger.ClientContextAdapter;
 import com.kerkfleet.aimbientmusic.client.trigger.MinecraftClientContextSource;
@@ -26,6 +28,7 @@ import com.kerkfleet.aimbientmusic.configuration.DebugLogFlags;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -112,7 +115,11 @@ public class ClientEvents {
             if (playerPresent && levelPresent) {
                 observeByokPauseNotice(systemManager);
                 observeHostedLimitNotice(systemManager);
+                observeLibraryPassNotice(systemManager);
+                flushSessionNotices(systemManager, true);
                 observeFreePackConsent(minecraft, systemManager);
+            } else {
+                flushSessionNotices(systemManager, false);
             }
             ClientMusicShell.get().acceptClientTick(
                     playerPresent,
@@ -383,8 +390,6 @@ public class ClientEvents {
         StructureSightingCollector.resetCachedScan();
         lastBreakPos = null;
         breakCounted = false;
-        BYOK_PAUSE_NOTICE.reset();
-        HOSTED_LIMIT_NOTICE.reset();
         FREE_PACK_CONSENT_NOTICE.reset();
         consentScreenOffered = false;
     }
@@ -393,20 +398,38 @@ public class ClientEvents {
         if (systemManager == null || !systemManager.isInitialized()) {
             return;
         }
+        SessionErrorHub hub = systemManager.sessionErrors();
+        NoticeSink sink = hub == null ? CLIENT_CHAT : SessionNoticePoster.existingAlertSink(hub);
         BYOK_PAUSE_NOTICE.observe(
                 systemManager.byokGenerationCapped(),
                 systemManager.byokGenerationPaused(),
-                CLIENT_CHAT);
+                sink);
     }
 
     private static void observeHostedLimitNotice(MusicSystemManager systemManager) {
         if (systemManager == null || !systemManager.isInitialized()) {
             return;
         }
+        SessionErrorHub hub = systemManager.sessionErrors();
+        NoticeSink sink = hub == null ? CLIENT_CHAT : SessionNoticePoster.existingAlertSink(hub);
         HOSTED_LIMIT_NOTICE.observe(
                 systemManager.hostedRateLimited(),
                 systemManager.hostedSpendCapReached(),
-                CLIENT_CHAT);
+                sink);
+    }
+
+    private static void observeLibraryPassNotice(MusicSystemManager systemManager) {
+        if (systemManager == null || !systemManager.isInitialized()) {
+            return;
+        }
+        systemManager.observeLibraryPassNotice();
+    }
+
+    private static void flushSessionNotices(MusicSystemManager systemManager, boolean playerInWorld) {
+        if (systemManager == null) {
+            return;
+        }
+        SessionNoticePoster.flush(systemManager.sessionErrors(), playerInWorld, CLIENT_CHAT);
     }
 
     private static void observeFreePackConsent(Minecraft minecraft, MusicSystemManager systemManager) {
