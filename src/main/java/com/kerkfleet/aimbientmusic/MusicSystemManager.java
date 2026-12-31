@@ -38,6 +38,7 @@ import com.kerkfleet.aimbientmusic.core.trigger.MusicDirectorState;
 import com.kerkfleet.aimbientmusic.domain.models.AudioPlaybackPort;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
 import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.ForgeEventBusAdapter;
 import com.kerkfleet.aimbientmusic.foundation.eventbus.IMusicEventBus;
@@ -1005,6 +1006,24 @@ public final class MusicSystemManager {
      */
     public boolean hostedSpendCapReached() {
         return productionRuntime != null && productionRuntime.hostedSpendCapReached();
+    }
+
+    /**
+     * Game-session error memory for once-per-session client notices.
+     *
+     * @return hub, or null when production wiring is absent
+     */
+    public SessionErrorHub sessionErrors() {
+        return productionRuntime == null ? null : productionRuntime.sessionErrors();
+    }
+
+    /**
+     * Observes Library Pass catalog use for the shared session notice hub.
+     */
+    public void observeLibraryPassNotice() {
+        if (productionRuntime != null) {
+            productionRuntime.observeLibraryPassNotice();
+        }
     }
 
     /**

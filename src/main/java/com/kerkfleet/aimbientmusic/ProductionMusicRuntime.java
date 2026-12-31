@@ -27,6 +27,7 @@ import com.kerkfleet.aimbientmusic.contract.v1.CatalogV1;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
 import com.kerkfleet.aimbientmusic.domain.models.NoGeneration;
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.generation.ByokHourlyGenerationCap;
 import com.kerkfleet.aimbientmusic.generation.CompletingGenerationPort;
@@ -68,6 +69,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
     private final Random gateRandom;
     private final URI stabilityBase;
     private final RemoteBackoff catalogBackoff;
+    private final SessionErrorHub sessionErrors = new SessionErrorHub();
 
     private ConnectionConfig connection;
     private CredentialsFile credentials;
@@ -495,6 +497,9 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                             connection.llmBaseUrl(),
                             connection.llmModel(),
                             credentials.llmApiKey());
+            if (director != null) {
+                director.setSessionErrors(sessionErrors);
+            }
             stabilityGeneration = new StabilityGenerationPort(
                     transport,
                     stabilityBase,
@@ -504,6 +509,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                     director,
                     connection.stabilityModel(),
                     configManager);
+            stabilityGeneration.setSessionErrors(sessionErrors);
             inner = byokCap(stabilityGeneration);
         } else if (connection.serverUrl().isPresent()) {
             hostedGeneration = new HostedGenerationPort(
@@ -515,6 +521,7 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                     nanoTime,
                     clock);
             hostedGeneration.setGeneratedIndex(hostedGenerated);
+            hostedGeneration.setSessionErrors(sessionErrors);
             inner = hostedGeneration;
         } else {
             inner = new NoGeneration();
@@ -616,6 +623,26 @@ public final class ProductionMusicRuntime implements AutoCloseable {
                 && connection.mode() == ConnectionMode.HOSTED
                 && hostedGeneration != null
                 && hostedGeneration.spendCapReached();
+    }
+
+    /**
+     * Game-session error memory. Survives world leave and rejoin.
+     *
+     * @return hub
+     */
+    SessionErrorHub sessionErrors() {
+        return sessionErrors;
+    }
+
+    /**
+     * Observes Library Pass catalog use so a later tier drop can raise a notice.
+     */
+    void observeLibraryPassNotice() {
+        if (connection == null || connection.mode() != ConnectionMode.HOSTED) {
+            return;
+        }
+        HostedAccountSnapshot snapshot = hostedSnapshot();
+        sessionErrors.observeLibraryPass(snapshot.usesLibraryPassCatalog(), snapshot.tokenInvalid());
     }
 
     private void releaseRefusedByokGenerations() {
