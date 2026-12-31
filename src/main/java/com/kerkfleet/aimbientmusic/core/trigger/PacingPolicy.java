@@ -89,6 +89,20 @@ public final class PacingPolicy {
         };
     }
 
+    /**
+     * Longest silence gap {@code frequency} can draw.
+     *
+     * @param frequency Music Frequency setting
+     * @return maximum gap in milliseconds
+     */
+    static long maximumGapMillis(MusicFrequency frequency) {
+        Objects.requireNonNull(frequency, "frequency cannot be null");
+        if (frequency == MusicFrequency.CONTINUOUS) {
+            return CONTINUOUS_MAX_MILLIS;
+        }
+        return scaleGap(LONG_QUIET_MAX_MILLIS, scaleFor(frequency));
+    }
+
     private long drawInclusive(long minMillis, long maxMillis) {
         int span = (int) (maxMillis - minMillis);
         return minMillis + random.nextInt(span + 1);

@@ -264,6 +264,7 @@ public final class MusicDirector implements PlaybackListener {
         if (playerEnabled && state == MusicDirectorState.LOADING_OR_GENERATING && !hasHardStart(tick)) {
             handleLoadingTick();
         }
+        maybeRetuneCooldownForFrequency();
         if (state == MusicDirectorState.COOLDOWN && cooldownTimer.hasReached(cooldownDurationMillis)) {
             enterIdle();
         }
@@ -396,7 +397,9 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     /**
-     * Queues settings. They apply at the next transition.
+     * Queues settings. Track length and generation settings apply at the next
+     * transition. A Music Frequency change during cooldown applies on the next
+     * tick and redraws the silence gap.
      *
      * @param next new settings
      */
@@ -444,7 +447,8 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     /**
-     * Settings currently in effect. Queued updates apply at the next transition.
+     * Settings currently in effect. Queued updates apply at the next transition,
+     * except a Music Frequency change during cooldown.
      *
      * @return active settings
      */
@@ -1559,6 +1563,30 @@ public final class MusicDirector implements PlaybackListener {
         }
         settings = pendingSettings;
         pendingSettings = null;
+    }
+
+    /**
+     * A frequency change during an in-progress silence gap must take effect
+     * immediately. Otherwise a sparse draw can outlast the frequent maximum
+     * after the player switches to frequent.
+     */
+    private void maybeRetuneCooldownForFrequency() {
+        if (state != MusicDirectorState.COOLDOWN || pendingSettings == null) {
+            return;
+        }
+        if (pendingSettings.musicFrequency() == settings.musicFrequency()) {
+            return;
+        }
+        applyPendingSettings();
+        if (combatOrBossActive) {
+            cooldownDurationMillis = 0L;
+            enterIdle();
+            return;
+        }
+        cooldownDurationMillis = pacingPolicy.drawSilenceGapMillis(settings.musicFrequency());
+        if (cooldownDurationMillis <= 0L || cooldownTimer.hasReached(cooldownDurationMillis)) {
+            enterIdle();
+        }
     }
 
     private boolean warmupComplete() {
