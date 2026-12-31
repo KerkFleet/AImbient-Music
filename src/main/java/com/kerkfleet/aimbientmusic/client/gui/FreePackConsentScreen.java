@@ -1,5 +1,7 @@
 package com.kerkfleet.aimbientmusic.client.gui;
 
+import java.util.List;
+
 import com.kerkfleet.aimbientmusic.AImbientMusic;
 import com.kerkfleet.aimbientmusic.MusicSystemManager;
 
@@ -7,6 +9,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
@@ -28,7 +31,7 @@ public class FreePackConsentScreen extends Screen {
     @Override
     protected void init() {
         int buttonX = this.width / 2 - BUTTON_WIDTH / 2;
-        int acceptY = this.height / 2 + 8;
+        int acceptY = FreePackConsentLayout.acceptY(this.height, bodyLines().size());
         addRenderableWidget(Button.builder(
                 Component.translatable("aimbientmusic.consent.accept"),
                 button -> onAccept())
@@ -44,18 +47,27 @@ public class FreePackConsentScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 48, 0xFFFFFF);
         graphics.drawCenteredString(
                 this.font,
-                Component.translatable("aimbientmusic.consent.body"),
+                this.title,
                 this.width / 2,
-                this.height / 2 - 28,
-                0xE0E0E0);
+                FreePackConsentLayout.titleY(this.height),
+                0xFFFFFF);
+        List<FormattedCharSequence> bodyLines = bodyLines();
+        int bodyY = FreePackConsentLayout.bodyY(this.height);
+        for (int i = 0; i < bodyLines.size(); i++) {
+            graphics.drawCenteredString(
+                    this.font,
+                    bodyLines.get(i),
+                    this.width / 2,
+                    bodyY + i * FreePackConsentLayout.LINE_HEIGHT,
+                    0xE0E0E0);
+        }
         graphics.drawCenteredString(
                 this.font,
                 Component.translatable("aimbientmusic.consent.declineHint"),
                 this.width / 2,
-                this.height / 2 - 16,
+                FreePackConsentLayout.hintY(this.height, bodyLines.size()),
                 0xE0E0E0);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
@@ -63,6 +75,12 @@ public class FreePackConsentScreen extends Screen {
     @Override
     public boolean shouldCloseOnEsc() {
         return true;
+    }
+
+    private List<FormattedCharSequence> bodyLines() {
+        return this.font.split(
+                Component.translatable("aimbientmusic.consent.body"),
+                FreePackConsentLayout.wrapWidth(this.width));
     }
 
     private void onAccept() {
