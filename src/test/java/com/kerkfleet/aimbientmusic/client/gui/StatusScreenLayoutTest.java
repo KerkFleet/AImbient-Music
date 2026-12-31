@@ -53,16 +53,21 @@ class StatusScreenLayoutTest {
                 "yield on label width " + minecraftAsciiWidth(yieldOn) + " clips inner " + inner);
         assertTrue(minecraftAsciiWidth(yieldOff) <= inner,
                 "yield off label width " + minecraftAsciiWidth(yieldOff) + " clips inner " + inner);
+
+        String intensity = langValue("aimbientmusic.status.combatIntensity").replace("%s", "Normal");
+        assertTrue(minecraftAsciiWidth(intensity) <= inner,
+                "combat intensity label width " + minecraftAsciiWidth(intensity) + " clips inner " + inner);
     }
 
     @Test
-    @DisplayName("Status controls are six contiguous buttons with no skipped rows")
-    void statusControlsUseSixContiguousButtons() throws Exception {
-        assertEquals(6, StatusScreenLayout.BUTTON_COUNT);
+    @DisplayName("Status controls are seven contiguous buttons with no skipped rows")
+    void statusControlsUseSevenContiguousButtons() throws Exception {
+        assertEquals(7, StatusScreenLayout.BUTTON_COUNT);
         assertEquals(2, StatusScreenLayout.GENERATION_FREQUENCY_BUTTON_INDEX);
-        assertEquals(3, StatusScreenLayout.YIELD_BUTTON_INDEX);
-        assertEquals(4, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
-        assertEquals(5, StatusScreenLayout.DONE_BUTTON_INDEX);
+        assertEquals(3, StatusScreenLayout.COMBAT_INTENSITY_BUTTON_INDEX);
+        assertEquals(4, StatusScreenLayout.YIELD_BUTTON_INDEX);
+        assertEquals(5, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        assertEquals(6, StatusScreenLayout.DONE_BUTTON_INDEX);
         assertEquals(StatusScreenLayout.BUTTON_COUNT - 1, StatusScreenLayout.DONE_BUTTON_INDEX);
         assertEquals(StatusScreenLayout.YIELD_BUTTON_INDEX + 1, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
         assertEquals(StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX + 1, StatusScreenLayout.DONE_BUTTON_INDEX);
@@ -76,12 +81,13 @@ class StatusScreenLayoutTest {
 
         String screen = Files.readString(Path.of(
                 "src/main/java/com/kerkfleet/aimbientmusic/client/gui/AimbientStatusScreen.java"));
-        assertEquals(3, countOccurrences(screen, "= cycleButton("));
+        assertEquals(4, countOccurrences(screen, "= cycleButton("));
         assertTrue(screen.contains("GENERATION_FREQUENCY_BUTTON_INDEX"));
+        assertTrue(screen.contains("COMBAT_INTENSITY_BUTTON_INDEX"));
         assertTrue(screen.contains("YIELD_BUTTON_INDEX"));
         assertTrue(screen.contains("CONFIG_FOLDER_BUTTON_INDEX"));
         assertTrue(screen.contains("DONE_BUTTON_INDEX"));
-        assertFalse(screen.contains("buttonY(messages, 6)"));
+        assertFalse(screen.contains("buttonY(messages, 7)"));
 
         String lang = Files.readString(LANG);
         assertFalse(lang.contains("Style: %s"));
@@ -92,8 +98,8 @@ class StatusScreenLayoutTest {
     @Test
     @DisplayName("Config row splits into two 108-wide buttons with a 4 px gap")
     void configRowSplitsIntoOpenFolderAndAccountButtons() throws Exception {
-        assertEquals(6, StatusScreenLayout.BUTTON_COUNT);
-        assertEquals(4, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        assertEquals(7, StatusScreenLayout.BUTTON_COUNT);
+        assertEquals(5, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
         assertEquals(StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX, StatusScreenLayout.ACCOUNT_BUTTON_INDEX);
         assertEquals(108, StatusScreenLayout.splitButtonWidth());
         assertEquals(4, StatusScreenLayout.splitButtonGap());
@@ -113,9 +119,9 @@ class StatusScreenLayoutTest {
         int messages = StatusScreenLayout.MAX_STATUS_MESSAGES;
         int splitY = StatusScreenLayout.buttonY(messages, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
         assertEquals(splitY, StatusScreenLayout.buttonY(messages, StatusScreenLayout.ACCOUNT_BUTTON_INDEX));
-        assertEquals(230, StatusScreenLayout.doneBottom(5));
+        assertEquals(240, StatusScreenLayout.doneBottom(5));
         assertTrue(StatusScreenLayout.doneBottom(5) <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);
-        assertEquals(218, StatusScreenLayout.doneBottom(4));
+        assertEquals(228, StatusScreenLayout.doneBottom(4));
 
         int inner = StatusScreenLayout.splitButtonInnerWidth();
         String openFolder = langValue("aimbientmusic.config.openFolder");
@@ -144,17 +150,17 @@ class StatusScreenLayoutTest {
         assertTrue(screen.contains("CredentialsFile.load"));
         assertTrue(screen.contains("accountButtonLangKey"));
         assertFalse(screen.contains("ConnectionMode"));
-        assertFalse(screen.contains("buttonY(messages, 6)"));
-        assertEquals(230, StatusScreenLayout.doneBottom(StatusScreenLayout.MAX_STATUS_MESSAGES));
+        assertFalse(screen.contains("buttonY(messages, 7)"));
+        assertEquals(240, StatusScreenLayout.doneBottom(StatusScreenLayout.MAX_STATUS_MESSAGES));
     }
 
     @Test
     @DisplayName("Done row splits into Docs left and Done right, 108 wide with a 4 px gap")
     void doneRowSplitsIntoDocsAndDoneButtons() throws Exception {
-        assertEquals(6, StatusScreenLayout.BUTTON_COUNT);
-        assertEquals(5, StatusScreenLayout.DONE_BUTTON_INDEX);
+        assertEquals(7, StatusScreenLayout.BUTTON_COUNT);
+        assertEquals(6, StatusScreenLayout.DONE_BUTTON_INDEX);
         assertEquals(StatusScreenLayout.DONE_BUTTON_INDEX, StatusScreenLayout.DOCS_BUTTON_INDEX);
-        assertEquals(4, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        assertEquals(5, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
         assertEquals(StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX, StatusScreenLayout.ACCOUNT_BUTTON_INDEX);
         assertEquals(108, StatusScreenLayout.splitButtonWidth());
         assertEquals(4, StatusScreenLayout.splitButtonGap());
@@ -163,7 +169,7 @@ class StatusScreenLayoutTest {
                 StatusScreenLayout.splitButtonWidth()
                         + StatusScreenLayout.splitButtonGap()
                         + StatusScreenLayout.splitButtonWidth());
-        assertEquals(230, StatusScreenLayout.doneBottom(5));
+        assertEquals(240, StatusScreenLayout.doneBottom(5));
         assertTrue(StatusScreenLayout.doneBottom(5) <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);
 
         int screenWidth = 320;
@@ -196,7 +202,7 @@ class StatusScreenLayoutTest {
         assertTrue(screen.contains("splitLeftX(this.width), doneY"));
         assertTrue(screen.contains("splitRightX(this.width), doneY"));
         assertTrue(screen.contains("CONFIG_FOLDER_BUTTON_INDEX"));
-        assertFalse(screen.contains("buttonY(messages, 6)"));
+        assertFalse(screen.contains("buttonY(messages, 7)"));
         assertFalse(screen.contains(
                 "buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.DONE_BUTTON_INDEX)"));
     }

@@ -27,8 +27,12 @@ public final class PlayerSettings {
     static final int MAX_GENERATION_FREQUENCY = 100;
     static final int GENERATION_SCREEN_STEP = 25;
     static final boolean DEFAULT_ENABLED = true;
+    static final String DEFAULT_COMBAT_INTENSITY = "normal";
+    private static final List<String> COMBAT_INTENSITY_VALUES = List.of("low", "normal", "high");
     private static final ConfigPath<Object> ENABLED_RAW = ConfigPath.of(
             MusicConfigDefaults.Player.ENABLED.getPath(), Object.class);
+    private static final ConfigPath<Object> COMBAT_INTENSITY_RAW = ConfigPath.of(
+            MusicConfigDefaults.Player.COMBAT_INTENSITY.getPath(), Object.class);
 
     private static final List<String> OLD_PIPELINE_KEYS = List.of(
             "music_system.algorithm.pipeline.enabled_stages",
@@ -37,22 +41,26 @@ public final class PlayerSettings {
             "music_system.player_settings.interruption_style");
 
     private static final AtomicBoolean OLD_PIPELINE_KEYS_LOGGED = new AtomicBoolean(false);
+    private static final AtomicBoolean INVALID_COMBAT_INTENSITY_WARNED = new AtomicBoolean(false);
 
     private final boolean enabled;
     private final MusicFrequency musicFrequency;
     private final TrackLengthPreference trackLength;
     private final int generationFrequency;
+    private final String combatIntensity;
 
     private PlayerSettings(boolean enabled, MusicFrequency musicFrequency, TrackLengthPreference trackLength,
-            int generationFrequency) {
+            int generationFrequency, String combatIntensity) {
         this.enabled = enabled;
         this.musicFrequency = musicFrequency;
         this.trackLength = trackLength;
         this.generationFrequency = generationFrequency;
+        this.combatIntensity = combatIntensity;
     }
 
     /**
-     * Defaults: enabled, Balanced, Dynamic, and Generation Frequency 100%.
+     * Defaults: enabled, Balanced, Dynamic, Generation Frequency 100%, and
+     * Combat Intensity normal.
      *
      * @return default player settings
      */
@@ -61,7 +69,8 @@ public final class PlayerSettings {
                 DEFAULT_ENABLED,
                 MusicFrequency.BALANCED,
                 TrackLengthPreference.DYNAMIC,
-                DEFAULT_GENERATION_FREQUENCY);
+                DEFAULT_GENERATION_FREQUENCY,
+                DEFAULT_COMBAT_INTENSITY);
     }
 
     /**
@@ -79,7 +88,8 @@ public final class PlayerSettings {
                 readEnabled(config),
                 readMusicFrequency(config),
                 readTrackLength(config),
-                readGenerationFrequency(config));
+                readGenerationFrequency(config),
+                readCombatIntensity(config));
     }
 
     /**
@@ -110,6 +120,15 @@ public final class PlayerSettings {
 
     public int generationFrequency() {
         return generationFrequency;
+    }
+
+    /**
+     * Combat Intensity YAML value: {@code low}, {@code normal}, or {@code high}.
+     *
+     * @return lowercase intensity
+     */
+    public String combatIntensity() {
+        return combatIntensity;
     }
 
     /**
@@ -162,6 +181,19 @@ public final class PlayerSettings {
     }
 
     /**
+     * Cycles Combat Intensity and persists the new value.
+     *
+     * @param config configuration manager
+     * @return settings after the cycle
+     */
+    public static PlayerSettings cycleCombatIntensity(IConfigurationManager config) {
+        Objects.requireNonNull(config, "config cannot be null");
+        String next = nextCombatIntensity(load(config).combatIntensity);
+        config.updateConfig(MusicConfigDefaults.Player.COMBAT_INTENSITY, next);
+        return load(config);
+    }
+
+    /**
      * Persists {@code music_system.player_settings.enabled} through {@code updateConfig}.
      *
      * @param config  configuration manager
@@ -184,6 +216,18 @@ public final class PlayerSettings {
 
     static void resetOldPipelineLogForTests() {
         OLD_PIPELINE_KEYS_LOGGED.set(false);
+    }
+
+    static void resetCombatIntensityWarnForTests() {
+        INVALID_COMBAT_INTENSITY_WARNED.set(false);
+    }
+
+    static String nextCombatIntensity(String current) {
+        int index = COMBAT_INTENSITY_VALUES.indexOf(current);
+        if (index < 0) {
+            return DEFAULT_COMBAT_INTENSITY;
+        }
+        return COMBAT_INTENSITY_VALUES.get((index + 1) % COMBAT_INTENSITY_VALUES.size());
     }
 
     private static boolean readEnabled(IConfigurationManager config) {
@@ -239,6 +283,35 @@ public final class PlayerSettings {
         warnInvalid(MusicConfigDefaults.Player.GENERATION_FREQUENCY.getPath(), raw,
                 DEFAULT_GENERATION_FREQUENCY);
         return DEFAULT_GENERATION_FREQUENCY;
+    }
+
+    private static String readCombatIntensity(IConfigurationManager config) {
+        Object raw;
+        try {
+            raw = config.getConfig(COMBAT_INTENSITY_RAW);
+        } catch (Exception failure) {
+            LOGGER.warn("Could not read {}: {}", COMBAT_INTENSITY_RAW.getPath(), failure.getMessage());
+            return DEFAULT_COMBAT_INTENSITY;
+        }
+        if (raw == null) {
+            return DEFAULT_COMBAT_INTENSITY;
+        }
+        String text = raw.toString().trim();
+        if (text.isEmpty()) {
+            return DEFAULT_COMBAT_INTENSITY;
+        }
+        String normalized = AsciiText.lower(text);
+        if (COMBAT_INTENSITY_VALUES.contains(normalized)) {
+            return normalized;
+        }
+        warnInvalidCombatIntensityOnce(raw);
+        return DEFAULT_COMBAT_INTENSITY;
+    }
+
+    private static void warnInvalidCombatIntensityOnce(Object raw) {
+        if (INVALID_COMBAT_INTENSITY_WARNED.compareAndSet(false, true)) {
+            warnInvalid(MusicConfigDefaults.Player.COMBAT_INTENSITY.getPath(), raw, DEFAULT_COMBAT_INTENSITY);
+        }
     }
 
     private static String readString(IConfigurationManager config, ConfigPath<String> path) {

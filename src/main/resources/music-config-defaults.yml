@@ -13,6 +13,8 @@ music_system:
     track_length: dynamic
     # 0-100. 0 means library reuse only and never requests generation.
     generation_frequency: 100
+    # low, normal, high. Missing or invalid values mean normal.
+    combat_intensity: normal
 
   # Playback loudness and vanilla music.
   audio:

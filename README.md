@@ -88,6 +88,16 @@ Settings that exist in the YAML file include:
 - **Music frequency** — `music_system.player_settings.music_frequency`: `sparse`, `balanced`, `frequent`, or `continuous` (default `balanced`).
 - **Track length** — `music_system.player_settings.track_length`: `short`, `dynamic`, or `long` (default `dynamic`).
 - **Generation frequency** — `music_system.player_settings.generation_frequency` (0–100, default `100`). `0` means library reuse only.
+- **Combat Intensity** — `music_system.player_settings.combat_intensity`: `low`, `normal`, or `high` (default `normal`). Missing or invalid values use `normal`. The status screen cycle button changes and saves this value. Combat music starts when combat is active and at least one row of this table is met:
+
+  | Condition | Low | Normal | High |
+  | --- | --- | --- | --- |
+  | Counting aggro mobs | 4+ | 3+ | 2+ |
+  | One basic mob engaged | 12 s | 10 s | 8 s |
+  | One tough mob engaged | 6 s | 6 s | 6 s |
+  | Mob damage within 5 s | 8 HP | 6 HP | 4 HP |
+
+  A tough mob needs 6 s of continuous engagement at every intensity, unless another row is met first. Each mob has its own timer. That timer resets when the mob stops counting. Changing Combat Intensity during a fight applies at the next combat decision and does not cut current combat music.
 - **Combat generation wait** — `music_system.algorithm.combat_detection.generation_wait_seconds` (default `8.0`). Missing or unset uses 8 s. Ambient and boss generation waits stay 20 s.
 - **Combat play floor** — `music_system.algorithm.combat_detection.min_play_seconds` (default `15.0`, range `15.0`-`45.0`). Missing or unset uses 15 s. Combat ends after a 5 s quiet wait once no counting aggro remains.
 - **Combat and boss loop cap** — `music_system.algorithm.combat_detection.loop_cap` (default `3`, range `1`-`10`). Missing or unset uses 3.

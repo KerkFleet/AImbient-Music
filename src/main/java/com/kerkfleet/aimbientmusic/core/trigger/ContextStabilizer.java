@@ -74,7 +74,7 @@ public final class ContextStabilizer {
     private boolean inCombat;
     private boolean combatMusicReady;
     private boolean nearBoss;
-    private final CombatIntensity combatIntensity;
+    private CombatIntensity combatIntensity;
     private final Map<Integer, PauseAwareTimer> engagementTimers = new HashMap<>();
     private boolean structureTriggersEnabled = true;
     private boolean structureDataMissingLogged;
@@ -106,6 +106,25 @@ public final class ContextStabilizer {
         this.combatQuietTimer = new PauseAwareTimer(clock);
         this.bossHoldTimer = new PauseAwareTimer(clock);
         this.bossQuietTimer = new PauseAwareTimer(clock);
+    }
+
+    /**
+     * Applies a new threat table at the next combat decision. Current combat
+     * music is left running.
+     *
+     * @param intensity threat table; {@code null} uses the default
+     */
+    public void applyCombatIntensity(CombatIntensity intensity) {
+        this.combatIntensity = intensity == null ? CombatIntensity.DEFAULT : intensity;
+    }
+
+    /**
+     * Threat table used by the next combat-music decision.
+     *
+     * @return current intensity
+     */
+    public CombatIntensity combatIntensity() {
+        return combatIntensity;
     }
 
     /**

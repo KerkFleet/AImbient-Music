@@ -1438,6 +1438,15 @@ public final class MusicConfigDefaults {
                                 Integer.class,
                                 100,
                                 "Generation Frequency percent (0-100)");
+
+                /**
+                 * How readily combat music starts. Missing or invalid values mean normal.
+                 */
+                public static final ConfigPath<String> COMBAT_INTENSITY = ConfigPath.of(
+                                "music_system.player_settings.combat_intensity",
+                                String.class,
+                                "normal",
+                                "Combat Intensity (low/normal/high)");
         }
 
         // ========================================
