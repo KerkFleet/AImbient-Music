@@ -21,11 +21,13 @@ class BiomeCategoriesTest {
     @BeforeEach
     void reloadTable() {
         BiomeCategoryTable.reset();
+        com.kerkfleet.aimbientmusic.domain.models.CustomBiomeTagMapping.reset();
     }
 
     @AfterEach
     void restoreTable() {
         BiomeCategoryTable.reset();
+        com.kerkfleet.aimbientmusic.domain.models.CustomBiomeTagMapping.reset();
     }
 
     @Test

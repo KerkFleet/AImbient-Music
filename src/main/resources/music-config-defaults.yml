@@ -20,8 +20,11 @@ music_system:
       # 0.0-1.0
       master: 1.0
     playback:
-      # Fade-in length in seconds
-      fade_in_duration: 2.0
+      # auto keeps a random 2.0-6.0 s ambient start fade. A number is a fixed
+      # fade in seconds, clamped to 0.5-15.0. Missing or invalid means auto.
+      fade_in_duration: auto
+      # True after the one-time fade-in default migration.
+      fade_in_migrated: false
       # Fade-out length in seconds, 1.0-15.0
       fade_out_duration: 6.0
       # equal_power or linear
@@ -30,8 +33,6 @@ music_system:
       duck_level: 0.25
       # Ramp length in milliseconds
       duck_duration_ms: 500
-      # Disable vanilla music when this music plays
-      disable_vanilla_music: true
 
   # Development and debugging
   debug:
@@ -54,91 +55,40 @@ music_system:
       # Combat-music cooldown after a marathon stretch, in seconds, 120.0-180.0
       marathon_breather_seconds: 150.0
 
-    # Maps Minecraft biome tags to biome categories.
+    # Built-in matching covers vanilla and common modded biome tags.
+    # Add extra biome tags here to map them to this category.
+    # These lists only add mappings. Removing an old default entry does not
+    # remove built-in matching.
     biome_categorization:
-      # Forest biomes
-      forest_tags:
-        - "minecraft:is_forest"
-        - "forge:is_forest"
-        - "forge:is_coniferous"
-        - "forge:is_birch"
+      # Extra tags that map to FOREST
+      forest_tags: []
 
-      # Plains and grassland biomes
-      plains_tags:
-        - "minecraft:is_plains"
-        - "forge:is_plains"
-        - "minecraft:is_meadow"
-        - "forge:is_meadow"
-        - "minecraft:is_sparse"
+      # Extra tags that map to PLAINS
+      plains_tags: []
 
-      # Mountain and elevated terrain
-      mountain_tags:
-        - "minecraft:is_mountain"
-        - "forge:is_mountain"
-        - "minecraft:is_peak"
-        - "forge:is_peak"
-        - "minecraft:is_windswept"
-        - "forge:is_windswept"
+      # Extra tags that map to MOUNTAIN
+      mountain_tags: []
 
-      # Desert and arid regions
-      desert_tags:
-        - "minecraft:is_desert"
-        - "forge:is_desert"
-        - "forge:is_dry"
-        - "forge:is_hot"
-        - "minecraft:is_badlands"
-        - "forge:is_badlands"
+      # Extra tags that map to DESERT
+      desert_tags: []
 
-      # Jungle and dense vegetation
-      jungle_tags:
-        - "minecraft:is_jungle"
-        - "forge:is_jungle"
-        - "forge:is_dense"
-        - "forge:is_lush"
+      # Extra tags that map to JUNGLE
+      jungle_tags: []
 
-      # Savannas. Matched before desert so hot/dry savanna tags do not win.
-      savanna_tags:
-        - "minecraft:is_savanna"
-        - "forge:is_savanna"
+      # Extra tags that map to SAVANNA
+      savanna_tags: []
 
-      # Water bodies (oceans, rivers, lakes)
-      water_tags:
-        - "minecraft:is_ocean"
-        - "minecraft:is_deep_ocean"
-        - "minecraft:is_river"
-        - "forge:is_water"
-        - "forge:is_wet"
+      # Extra tags that map to WATER
+      water_tags: []
 
-      # Frozen and cold biomes
-      frozen_tags:
-        - "minecraft:is_taiga"
-        - "minecraft:is_snowy"
-        - "forge:is_cold"
-        - "forge:is_snowy"
-        - "minecraft:is_frozen"
-        - "forge:is_frozen"
+      # Extra tags that map to FROZEN
+      frozen_tags: []
 
-      # Swamp and wetland biomes
-      swamp_tags:
-        - "minecraft:is_swamp"
-        - "forge:is_swamp"
-        - "forge:is_wet"
-        - "forge:is_magical"
+      # Extra tags that map to SWAMP
+      swamp_tags: []
 
-      # Caves and underground
-      cave_tags:
-        - "forge:is_cave"
-
-      # Fallback when biome tags are not recognized
-      temperature_threshold: 0.3
-      enable_temperature_fallback: true
-
-      # Dimension-specific overrides
-      nether_category_override: "nether"
-      end_category_override: "end"
-
-      # Debug settings
-      log_categorization_decisions: false
+      # Extra tags that map to UNDERGROUND
+      cave_tags: []
 
 # Connection mode and remote URLs. Secrets never belong in this file.
 # Put account tokens and API keys in config/aimbient-music-credentials.yml.

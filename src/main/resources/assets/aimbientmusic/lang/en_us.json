@@ -3,8 +3,6 @@
     "aimbientmusic.config.general": "General Settings",
     "aimbientmusic.config.general.enabled": "Enable AImbient Music",
     "aimbientmusic.config.general.enabled.tooltip": "Enable or disable the AImbient Music mod",
-    "aimbientmusic.config.general.disableVanillaMusic": "Disable Vanilla Music",
-    "aimbientmusic.config.general.disableVanillaMusic.tooltip": "Disable vanilla Minecraft music when this mod is active",
     "aimbientmusic.config.general.debugMode": "Debug Mode",
     "aimbientmusic.config.general.debugMode.tooltip": "Enable debug logging and information",
     "aimbientmusic.config.audio": "Audio Settings",

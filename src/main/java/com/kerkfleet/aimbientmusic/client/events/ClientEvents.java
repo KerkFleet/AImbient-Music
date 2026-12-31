@@ -116,7 +116,7 @@ public class ClientEvents {
                     playerPresent,
                     levelPresent,
                     gameTime,
-                    readDisableVanilla(systemManager),
+                    true,
                     systemReady,
                     readMusicMuted(),
                     VanillaMusicSilencer.INSTANCE,
@@ -404,24 +404,6 @@ public class ClientEvents {
             return new MinecraftVolumeSource().music() <= 0.0f;
         } catch (Exception failure) {
             AImbientMusic.LOGGER.warn("Music slider could not be read; mute hand-back stays off");
-            return false;
-        }
-    }
-
-    private static boolean readDisableVanilla(MusicSystemManager systemManager) {
-        if (systemManager == null) {
-            return false;
-        }
-        try {
-            var configManager = systemManager.getConfigManager();
-            if (configManager == null) {
-                return false;
-            }
-            return Boolean.TRUE.equals(
-                    configManager.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC));
-        } catch (Exception failure) {
-            AImbientMusic.LOGGER.warn(
-                    "Vanilla music setting could not be read; vanilla music suppression stays on");
             return false;
         }
     }

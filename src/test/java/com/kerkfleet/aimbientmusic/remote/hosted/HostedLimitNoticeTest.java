@@ -224,7 +224,6 @@ class HostedLimitNoticeTest {
     @DisplayName("Status screen shows the Hosted limited state for rate limit and spend cap")
     void statusScreenShowsLimitedState() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
 
         StatusSnapshot rateLimited = StatusSnapshot.read(

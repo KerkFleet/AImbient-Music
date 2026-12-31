@@ -180,7 +180,8 @@ class MusicSystemManagerWiringTest {
         assertTrue(Files.isRegularFile(defaults), path);
         String yaml = Files.readString(defaults);
         assertTrue(yaml.contains("music_system"), "classpath defaults should contain music_system");
-        assertTrue(yaml.contains("disable_vanilla_music"));
+        assertTrue(yaml.contains("fade_in_duration: auto"));
+        assertFalse(yaml.contains("disable_vanilla_music"));
     }
 
     @Test
