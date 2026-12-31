@@ -23,6 +23,7 @@ import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.contract.v1.ContractJson;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationAvailability;
 import com.kerkfleet.aimbientmusic.domain.models.GenerationPort;
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
 import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
@@ -90,6 +91,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
     private final AtomicInteger consecutiveFailures = new AtomicInteger();
     private volatile boolean sessionUnavailable;
     private volatile boolean closed;
+    private volatile SessionErrorHub sessionErrors;
     private volatile Consumer<String> finishedListener = requestId -> {
     };
 
@@ -279,9 +281,26 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         } : finishedListener;
     }
 
+    /**
+     * Game-session error memory. Auth and credit failures raise notices here.
+     *
+     * @param sessionErrors shared hub, or null to skip notices
+     */
+    public void setSessionErrors(SessionErrorHub sessionErrors) {
+        this.sessionErrors = sessionErrors;
+        store.setSessionErrors(sessionErrors);
+        if (sessionErrors != null && sessionErrors.stabilitySessionBlocked()) {
+            sessionUnavailable = true;
+        }
+    }
+
     @Override
     public GenerationAvailability availability() {
         if (closed || apiKey.isBlank() || sessionUnavailable) {
+            return GenerationAvailability.UNAVAILABLE;
+        }
+        SessionErrorHub hub = sessionErrors;
+        if (hub != null && hub.stabilitySessionBlocked()) {
             return GenerationAvailability.UNAVAILABLE;
         }
         return GenerationAvailability.AVAILABLE;
@@ -540,8 +559,8 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             return false;
         }
         int status = response.statusCode();
-        if (isAuthOrCredit(status)) {
-            markSessionUnavailable();
+        if (isAuthOrCredit(status) || isInsufficientCreditFailure(status, response)) {
+            markSessionUnavailable(status, response);
             return false;
         }
         if (async) {
@@ -594,8 +613,8 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
                 return;
             }
             int status = response.statusCode();
-            if (isAuthOrCredit(status)) {
-                markSessionUnavailable();
+            if (isAuthOrCredit(status) || isInsufficientCreditFailure(status, response)) {
+                markSessionUnavailable(status, response);
                 return;
             }
             if (status == 202) {
@@ -800,8 +819,34 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         LOGGER.debug("Stability BYOK generation is paused for this session");
     }
 
+    private void markSessionUnavailable(int status, RemoteResponse response) {
+        markSessionUnavailable();
+        SessionErrorHub hub = sessionErrors;
+        if (hub == null) {
+            return;
+        }
+        if (status == 401 || status == 403) {
+            hub.markStabilityKeyRejected();
+            return;
+        }
+        if (status == 402 || isInsufficientCreditFailure(status, response)) {
+            hub.markStabilityCreditsExhausted();
+        }
+    }
+
     private static boolean isAuthOrCredit(int status) {
         return status == 401 || status == 403 || status == 402;
+    }
+
+    private static boolean isInsufficientCreditFailure(int status, RemoteResponse response) {
+        if (status >= 200 && status < 300) {
+            return false;
+        }
+        if (response == null || response.body() == null || response.body().length == 0) {
+            return false;
+        }
+        String text = new String(response.body(), StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+        return text.contains("insufficient") && text.contains("credit");
     }
 
     private static String generationId(byte[] body) {

@@ -16,6 +16,7 @@ import org.apache.logging.log4j.Logger;
 import com.kerkfleet.aimbientmusic.contract.v1.ContextFingerprintV1;
 import com.kerkfleet.aimbientmusic.contract.v1.ContractJson;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 
 /**
  * Writes hosted paid generation results into {@code tracks/} with a fingerprint sidecar.
@@ -29,6 +30,7 @@ public final class HostedTrackStore {
 
     private final Path tracksDirectory;
     private final AtomicBoolean warnedReadOnly = new AtomicBoolean(false);
+    private volatile SessionErrorHub sessionErrors;
 
     /**
      * @param tracksDirectory {@code config/aimbient-music/tracks/}
@@ -55,6 +57,15 @@ public final class HostedTrackStore {
             return null;
         }
         return file;
+    }
+
+    /**
+     * Game-session error memory for save failures.
+     *
+     * @param sessionErrors shared hub, or null to skip notices
+     */
+    public void setSessionErrors(SessionErrorHub sessionErrors) {
+        this.sessionErrors = sessionErrors;
     }
 
     /**
@@ -191,6 +202,10 @@ public final class HostedTrackStore {
     }
 
     private void warnReadOnly() {
+        SessionErrorHub hub = sessionErrors;
+        if (hub != null) {
+            hub.markSaveFailed();
+        }
         if (warnedReadOnly.compareAndSet(false, true)) {
             LOGGER.warn("Generated track could not be saved; tracks directory is not writable");
         }

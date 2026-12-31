@@ -19,6 +19,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.contract.v1.ContractJson;
+import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
 import com.kerkfleet.aimbientmusic.prompt.ContextPromptBuilder;
 import com.kerkfleet.aimbientmusic.prompt.LlmPromptSanitizer;
@@ -56,6 +57,7 @@ public final class LlmDirector {
     private final String model;
     private final String apiKey;
     private final Duration timeout;
+    private volatile SessionErrorHub sessionErrors = new SessionErrorHub();
 
     /**
      * Production director with the spec timeout.
@@ -97,7 +99,18 @@ public final class LlmDirector {
      * @return whether LLM requests should be sent
      */
     public boolean enabled() {
-        return !apiKey.isBlank();
+        return !apiKey.isBlank() && !sessionErrors.llmKeyRejected();
+    }
+
+    /**
+     * Game-session error memory. A 401/403 stops later LLM calls.
+     *
+     * @param sessionErrors shared hub, or null to keep a private hub
+     */
+    public void setSessionErrors(SessionErrorHub sessionErrors) {
+        if (sessionErrors != null) {
+            this.sessionErrors = sessionErrors;
+        }
     }
 
     /**
@@ -160,6 +173,10 @@ public final class LlmDirector {
                 return fallback;
             }
             int status = response.statusCode();
+            if (status == 401 || status == 403) {
+                rejectKey();
+                return fallback;
+            }
             if (status < 200 || status >= 300) {
                 logFallback(FALLBACK_HTTP);
                 return fallback;
@@ -279,6 +296,13 @@ public final class LlmDirector {
             return error.getCause();
         }
         return error;
+    }
+
+    private void rejectKey() {
+        sessionErrors.markLlmKeyRejected();
+        if (sessionErrors.markLlmKeyRejectedWarned()) {
+            LOGGER.warn("LLM prompt enhancement is off for this session because the key was rejected");
+        }
     }
 
     private static void logFallback(String reason) {
