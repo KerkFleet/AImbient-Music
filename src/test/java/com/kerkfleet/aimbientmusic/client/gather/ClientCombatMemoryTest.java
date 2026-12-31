@@ -78,6 +78,21 @@ class ClientCombatMemoryTest {
 
         assertEquals(0L, memory.millisSinceDamageTraded(7, 1_400L));
         assertEquals(-1L, memory.millisSinceHitPlayer(7, 1_400L));
+        assertEquals(-1L, memory.millisSinceCombatDamage(1_400L));
+    }
+
+    @Test
+    @DisplayName("Combat damage latch is independent of generic damage taken")
+    void combatDamageLatchIsIndependentOfGenericDamage() {
+        ClientCombatMemory memory = new ClientCombatMemory();
+        memory.observePlayer(1_000L, 20.0f, false, 0, 0, 200);
+        memory.observePlayer(2_000L, 17.0f, true, 0, 0, 220);
+
+        assertEquals(0L, memory.millisSinceDamageTaken(2_000L));
+        assertEquals(-1L, memory.millisSinceCombatDamage(2_000L));
+
+        memory.observeCombatDamage(2_000L);
+        assertEquals(0L, memory.millisSinceCombatDamage(2_000L));
     }
 
     @Test

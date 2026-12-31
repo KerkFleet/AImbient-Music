@@ -146,7 +146,8 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 state.getVisibleHostileCountWithin12(),
                 state.getCountingAggroMobCount(),
                 gatherer.getLastCombatThreatMobs(),
-                gatherer.getLastRecentMobDamageHp());
+                gatherer.getLastRecentMobDamageHp(),
+                state.getTimeSinceLastCombatDamage());
     }
 
     private static boolean nearbyBossEntity(List<String> bossEntities) {
