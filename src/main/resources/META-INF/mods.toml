@@ -12,6 +12,9 @@ authors="${mod_authors}"
 displayURL="https://aimbientmusic.com/docs"
 displayTest="IGNORE_ALL_VERSION"
 
+[[accessTransformers]]
+file="META-INF/accesstransformer.cfg"
+
 [[dependencies.${mod_id}]]
 modId="forge"
 mandatory=true

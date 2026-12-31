@@ -67,4 +67,27 @@ class ClientCombatMemoryTest {
 
         assertEquals(-1L, memory.millisSinceDamageTaken(2_000L));
     }
+
+    @Test
+    @DisplayName("Per-entity health drops record damage traded with that mob")
+    void perEntityHealthDropRecordsDamageTraded() {
+        ClientCombatMemory memory = new ClientCombatMemory();
+        var seen = ClientCombatMemory.newSeenIds();
+        memory.observeHostile(1_000L, 7, 20.0f, seen);
+        memory.observeHostile(1_400L, 7, 14.0f, seen);
+
+        assertEquals(0L, memory.millisSinceDamageTraded(7, 1_400L));
+        assertEquals(-1L, memory.millisSinceHitPlayer(7, 1_400L));
+    }
+
+    @Test
+    @DisplayName("A hit on the player records damage traded and the 3 s hit window")
+    void hitOnPlayerRecordsHitWindow() {
+        ClientCombatMemory memory = new ClientCombatMemory();
+        memory.observeDamageTraded(2_000L, 9, true);
+
+        assertEquals(0L, memory.millisSinceDamageTraded(9, 2_000L));
+        assertEquals(500L, memory.millisSinceHitPlayer(9, 2_500L));
+        assertEquals(0L, memory.millisSinceDamageTaken(2_000L));
+    }
 }
