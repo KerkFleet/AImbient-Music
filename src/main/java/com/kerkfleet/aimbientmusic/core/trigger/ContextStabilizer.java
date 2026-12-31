@@ -41,12 +41,9 @@ public final class ContextStabilizer {
     static final long ACTIVITY_DWELL_MAX_MILLIS = 7_000L;
     static final long RECENT_BIOME_WINDOW_MILLIS = 180_000L;
     static final long COMBAT_DAMAGE_WINDOW_MILLIS = 3_000L;
-    static final long COMBAT_HOSTILE_HOLD_MILLIS = 6_000L;
-    static final long COMBAT_EXIT_QUIET_MILLIS = 8_000L;
+    static final long COMBAT_EXIT_QUIET_MILLIS = 5_000L;
     static final long BOSS_HOLD_MILLIS = 5_000L;
     static final long BOSS_EXIT_QUIET_MILLIS = 8_000L;
-    static final double HOSTILE_RANGE_BLOCKS = 16.0;
-    static final int COMBAT_PROXIMITY_VISIBLE_MIN = 2;
     static final int STRUCTURE_LRU_CAPACITY = 64;
 
     private static final Logger LOGGER = LogManager.getLogger(ContextStabilizer.class);
@@ -54,7 +51,6 @@ public final class ContextStabilizer {
     private final Clock clock;
     private final Random random;
     private final PauseAwareTimer sessionClock;
-    private final PauseAwareTimer hostileHoldTimer;
     private final PauseAwareTimer combatQuietTimer;
     private final PauseAwareTimer bossHoldTimer;
     private final PauseAwareTimer bossQuietTimer;
@@ -92,7 +88,6 @@ public final class ContextStabilizer {
         this.clock = Objects.requireNonNull(clock, "clock cannot be null");
         this.random = Objects.requireNonNull(random, "random cannot be null");
         this.sessionClock = new PauseAwareTimer(clock);
-        this.hostileHoldTimer = new PauseAwareTimer(clock);
         this.combatQuietTimer = new PauseAwareTimer(clock);
         this.bossHoldTimer = new PauseAwareTimer(clock);
         this.bossQuietTimer = new PauseAwareTimer(clock);
@@ -183,7 +178,6 @@ public final class ContextStabilizer {
         structureKeys.clear();
         biomeLastSettledElapsed.clear();
         sessionClock.reset();
-        hostileHoldTimer.reset();
         combatQuietTimer.reset();
         bossHoldTimer.reset();
         bossQuietTimer.reset();
@@ -279,21 +273,11 @@ public final class ContextStabilizer {
 
     private void updateCombat(
             ContextSnapshot snapshot, boolean paused, List<StabilizedTrigger> triggers) {
-        boolean hostileNear = snapshot.hostileWithin(HOSTILE_RANGE_BLOCKS);
-        boolean visibleProximity = snapshot.visibleHostilesWithin12(COMBAT_PROXIMITY_VISIBLE_MIN);
+        boolean countingAggro = snapshot.countingAggroPresent();
         boolean damagedRecently = damagedWithinWindow(snapshot);
-        if (visibleProximity) {
-            hostileHoldTimer.tick(paused);
-        } else {
-            hostileHoldTimer.reset();
-            hostileHoldTimer.tick(paused);
-        }
 
         if (!inCombat) {
-            boolean sustainedDamage = damagedRecently && hostileNear;
-            boolean visibleHeld = visibleProximity
-                    && hostileHoldTimer.hasReached(COMBAT_HOSTILE_HOLD_MILLIS);
-            if (!paused && (sustainedDamage || visibleHeld)) {
+            if (!paused && countingAggro && !combatSuppressed(snapshot)) {
                 inCombat = true;
                 combatQuietTimer.reset();
                 triggers.add(StabilizedTrigger.COMBAT_START);
@@ -302,12 +286,11 @@ public final class ContextStabilizer {
             return;
         }
 
-        boolean quiet = !damagedRecently && !hostileNear;
+        boolean quiet = !damagedRecently && !countingAggro;
         if (quiet) {
             combatQuietTimer.tick(paused);
             if (!paused && combatQuietTimer.hasReached(COMBAT_EXIT_QUIET_MILLIS)) {
                 inCombat = false;
-                hostileHoldTimer.reset();
                 triggers.add(StabilizedTrigger.COMBAT_END);
                 LOGGER.debug("inCombat flipped false");
             }
@@ -315,6 +298,10 @@ public final class ContextStabilizer {
             combatQuietTimer.reset();
             combatQuietTimer.tick(paused);
         }
+    }
+
+    private static boolean combatSuppressed(ContextSnapshot snapshot) {
+        return "spectator".equals(snapshot.activity());
     }
 
     private void updateBoss(

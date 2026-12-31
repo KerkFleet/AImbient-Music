@@ -420,7 +420,7 @@ class MusicDirectorCombatLoopTest {
     }
 
     @Test
-    @DisplayName("Combat keeps playing through the 25 s floor when a skirmish ends at 5 s")
+    @DisplayName("Combat keeps playing through the 15 s floor when a skirmish ends at 5 s")
     void combatMinPlayFloorHoldsAfterShortSkirmish() {
         DirectorHarness harness = combatHarness(SEED + 3);
         enterCombat(harness);

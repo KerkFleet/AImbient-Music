@@ -1145,13 +1145,22 @@ public final class MusicConfigDefaults {
                                 "Combat generation wait in seconds (default 8.0)");
 
                 /**
-                 * Combat minimum play floor in seconds. Missing or unset uses 25.0.
+                 * Combat minimum play floor in seconds. Missing or unset uses 15.0.
                  */
                 public static final ConfigPath<Double> MIN_PLAY_SECONDS = ConfigPath.of(
                                 "music_system.algorithm.combat_detection.min_play_seconds",
                                 Double.class,
-                                25.0,
+                                15.0,
                                 "Combat minimum play floor in seconds (15.0-45.0)");
+
+                /**
+                 * True after the one-time min-play default migration.
+                 */
+                public static final ConfigPath<Boolean> MIN_PLAY_MIGRATED = ConfigPath.of(
+                                "music_system.algorithm.combat_detection.min_play_migrated",
+                                Boolean.class,
+                                Boolean.FALSE,
+                                "True after the one-time min-play default migration");
 
                 /**
                  * Full plays allowed for one looping combat or boss track.

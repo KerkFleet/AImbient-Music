@@ -401,6 +401,7 @@ class MusicSystemManagerWiringTest {
                 false,
                 false,
                 20.0f,
+                20.0f,
                 lastDamageTaken,
                 -1L,
                 hostileCount,
@@ -409,7 +410,16 @@ class MusicSystemManagerWiringTest {
                 false,
                 List.of(),
                 true,
-                paused);
+                paused,
+                "SURFACE",
+                "",
+                0.8f,
+                "",
+                false,
+                false,
+                false,
+                0,
+                hostileCount);
     }
 
     private static final class WiringHarness {
