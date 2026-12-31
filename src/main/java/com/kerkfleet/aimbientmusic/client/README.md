@@ -4,7 +4,7 @@ Minecraft-specific code for the modpack shell. This is not a sixth architecture 
 
 ## What lives here
 
-- `events/ClientEvents` — client tick, logout, and the in-world status keybind
+- `events/ClientEvents` — client tick, logout, toggle, flag and skip, and the in-world Open Config Screen keybind
 - `modpack/` — known music-mod ids and the yield / stop decision for `SoundSource.MUSIC`
 - `shell/` — tick plan and client-only startup (`DistExecutor` is the only caller)
 - `audio/VanillaMusicSilencer` — stops `SoundSource.MUSIC` on the live client
@@ -17,7 +17,7 @@ The music pipeline still starts through `MusicSystemManager`. This package calls
 
 ## Modpack rules
 
-Known music mods (`musictriggers`, `musichud`, `dynamicmusic`, `ambientmusic`, `musicplayer`) are detected with `ModList.isLoaded` only. There is no dependency on them. When one is loaded, the client yields `SoundSource.MUSIC` unless the player opts out in the status screen. That choice is stored in `config/aimbient-music-client.properties`, not in the music yaml.
+Known music mods (`musictriggers`, `musichud`, `dynamicmusic`, `ambientmusic`, `musicplayer`) are detected with `ModList.isLoaded` only. There is no dependency on them. When one is loaded, this mod still stops `SoundSource.MUSIC` while AImbient Music is on. The F6 toggle returns music to vanilla.
 
 A dedicated server loads the mod and does not start the client pipeline. `ClientEvents` is registered once, from client setup. Logout and client-level unload stop claimed audio.
 

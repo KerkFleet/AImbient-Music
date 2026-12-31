@@ -22,9 +22,7 @@ Wav, ogg, and mp3 files in that folder are the saved library. The mod also write
 
 ## Vanilla music
 
-While this mod is active, the client stops Minecraft's `MUSIC` channel (`SoundSource.MUSIC`). Vanilla music does not keep playing because another music mod is installed.
-
-`audio.playback.disable_vanilla_music` is still in the config file and defaults to **true**. It does not leave the channel running.
+While AImbient Music is on, the client stops Minecraft's `MUSIC` channel (`SoundSource.MUSIC`). Vanilla music does not keep playing because another music mod is installed. The F6 toggle, or `music_system.player_settings.enabled: false`, turns AImbient Music off and returns music to vanilla.
 
 ## Another music mod
 
@@ -40,9 +38,9 @@ This mod does not depend on any other music mod. These mods do not keep `SoundSo
 
 Logout and unloading the client world stop this mod's clip and cancel an in-flight `generateTrack`. That runs on the session-end events, not only on the next game tick.
 
-If generation and the similar-track search both fail, the mod waits `music_system.strategies.cooldown.failure_cooldown_seconds` (default **60**) before trying again. That wait is not the 6–10 minute play cooldown, and it is not recorded as a successful play. A track that actually starts still uses the play cooldown.
+If generation and the similar-track search both fail, the game does not crash. Playback uses a similar saved track when one exists, and otherwise stays silent until the next selection.
 
-Dimension changes use the 30 second debounce window (`strategies.debouncing.dimension.window_seconds`) because `triggers.dimension_change.debounce_enabled` is **true**.
+A dimension change is accepted immediately and can start a new track. There is no separate dimension debounce setting.
 
 ## Remote generation
 

@@ -114,7 +114,7 @@ The implementation includes comprehensive tests in `MinecraftGameStateGathererTe
 
 ## Integration with AImbient Music
 
-The biome tags are used by the Strategy Layer to make music selection decisions. For example:
+The biome tags are used to make music selection decisions. Built-in matching covers vanilla and common modded biome tags. For example:
 - `minecraft:is_nether` → Dark, ominous music
 - `minecraft:is_forest` → Nature-themed music
 - `minecraft:has_village_plains` → Peaceful, community music
@@ -123,6 +123,23 @@ The dynamic nature of this implementation means that:
 1. New vanilla biome tags are automatically supported
 2. Mod-added biome tags are automatically detected
 3. No code changes are needed when new biomes or tags are added
+
+### Custom biome tags
+
+Modpack authors can add extra namespaced tags in `config/aimbient-music.yml` under `music_system.algorithm.biome_categorization`. Defaults are empty lists. These lists only add mappings; they do not remove built-in matching.
+
+- `music_system.algorithm.biome_categorization.forest_tags` → forest
+- `music_system.algorithm.biome_categorization.plains_tags` → plains
+- `music_system.algorithm.biome_categorization.mountain_tags` → mountain
+- `music_system.algorithm.biome_categorization.desert_tags` → desert
+- `music_system.algorithm.biome_categorization.jungle_tags` → jungle
+- `music_system.algorithm.biome_categorization.savanna_tags` → savanna
+- `music_system.algorithm.biome_categorization.water_tags` → water
+- `music_system.algorithm.biome_categorization.frozen_tags` → frozen
+- `music_system.algorithm.biome_categorization.swamp_tags` → swamp
+- `music_system.algorithm.biome_categorization.cave_tags` → underground
+
+Entries look like `"mymod:is_crystal"`. A leading `#` is optional. Matching is case-insensitive against the full namespaced tag. Invalid entries are skipped. Custom tags are checked before built-in matching. If several lists match, `cave_tags` wins, then `savanna_tags`, `jungle_tags`, `swamp_tags`, `forest_tags`, `mountain_tags`, `desert_tags`, `frozen_tags`, `water_tags`, and `plains_tags`. Edits apply on the next world join.
 
 ## Error Handling
 
@@ -145,4 +162,3 @@ Potential improvements could include:
 1. Caching biome tag results per biome type
 2. Pre-filtering tags based on music relevance
 3. Adding tag priority/weighting system
-4. Integration with configuration system for tag preferences

@@ -11,37 +11,27 @@
 - `ConfigurationSection.java` - Configuration section handling
 - `MusicConfigDefaults.java` - Default configuration values
 
-## 📋 Required Configuration Sections
+## 📋 Configuration sections in the player YAML
 
-### `algorithm`
-- Pipeline configuration
-- Stage enabling/disabling
-- Processing parameters
+The bundled defaults write these sections to `config/aimbient-music.yml`:
 
-### `state_machine`
-- State transition rules
-- Timeout configurations
-- State-specific behaviors
+### `music_system.player_settings`
+- `enabled`, `music_frequency`, `track_length`, `generation_frequency`
 
-### `strategies`
-- Strategy selection (which implementations to use)
-- Strategy-specific parameters
-- Runtime strategy swapping settings
+### `music_system.audio`
+- Volume master and playback fade, crossfade, and duck settings
 
-### `triggers`
-- Trigger probabilities and settings
-- Context sensitivity levels
-- Trigger combination rules
+### `music_system.debug`
+- `enable_logging`
 
-### `audio`
-- Audio system settings
-- Volume levels, fade durations
-- Audio quality settings
+### `music_system.algorithm`
+- Combat detection timings and the ten custom biome tag lists
 
-### `server`
-- External server configuration
-- API endpoints and authentication
-- Retry and timeout settings
+### `connection`
+- Mode, hosted URL, Creator-Funded Catalog download settings, and optional BYOK fields
+
+### `library`
+- Local track library cache cap
 
 ## 🔄 Rules
 - ALL behavior parameters MUST be configurable

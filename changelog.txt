@@ -1,5 +1,6 @@
 AImbient Music
 ====
+ - Public docs list only working settings, hotkeys, cache, flags, and Creator-Funded Catalog naming.
  - Flag & Skip on F7 records a local flag and skips the playing track.
  - Player-facing catalog name is now Creator-Funded Catalog.
 
