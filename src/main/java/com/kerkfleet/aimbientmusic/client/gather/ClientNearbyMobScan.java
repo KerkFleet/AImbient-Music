@@ -42,6 +42,18 @@ public final class ClientNearbyMobScan {
     }
 
     /**
+     * True when a fallback entity is inside the same search radius as the
+     * AABB scan.
+     *
+     * @param distance     distance to the player in blocks
+     * @param searchRadius max(32, boss radius)
+     * @return true when the fallback may sample the entity
+     */
+    public static boolean fallbackSamples(double distance, double searchRadius) {
+        return distance >= 0.0 && distance <= searchRadius;
+    }
+
+    /**
      * True when the AABB query found no hostiles and the client rendering
      * list should be scanned as well.
      *
