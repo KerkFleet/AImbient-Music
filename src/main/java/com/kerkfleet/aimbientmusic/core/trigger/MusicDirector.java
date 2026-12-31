@@ -180,13 +180,35 @@ public final class MusicDirector implements PlaybackListener {
             AudioPlaybackPort audio,
             GenerationPort generation,
             DirectorSettings settings) {
+        this(clock, random, library, audio, generation, settings, CombatIntensity.DEFAULT);
+    }
+
+    /**
+     * Creates a director with an explicit combat-music intensity.
+     *
+     * @param clock      monotonic clock
+     * @param random     source for rolls, gaps, fades, and vignettes
+     * @param library    local track library
+     * @param audio      playback port
+     * @param generation generation port
+     * @param settings   player and pacing settings
+     * @param intensity  threat table; {@code null} uses the default
+     */
+    public MusicDirector(
+            Clock clock,
+            Random random,
+            TrackLibraryPort library,
+            AudioPlaybackPort audio,
+            GenerationPort generation,
+            DirectorSettings settings,
+            CombatIntensity intensity) {
         this.clock = Objects.requireNonNull(clock, "clock cannot be null");
         this.random = Objects.requireNonNull(random, "random cannot be null");
         this.library = Objects.requireNonNull(library, "library cannot be null");
         this.audio = Objects.requireNonNull(audio, "audio cannot be null");
         this.generation = Objects.requireNonNull(generation, "generation cannot be null");
         this.settings = Objects.requireNonNull(settings, "settings cannot be null");
-        this.stabilizer = new ContextStabilizer(clock, random);
+        this.stabilizer = new ContextStabilizer(clock, random, intensity);
         this.pacingPolicy = new PacingPolicy(random);
         this.trackLengthPolicy = new TrackLengthPolicy(random);
         this.warmupTimer = new PauseAwareTimer(clock);
@@ -230,7 +252,7 @@ public final class MusicDirector implements PlaybackListener {
         }
 
         settled = tick.settled();
-        combatOrBossActive = tick.inCombat() || tick.nearBoss();
+        combatOrBossActive = tick.combatMusicReady() || tick.nearBoss();
         if (!newSession) {
             applyQueuedCallbacks();
         }
@@ -859,7 +881,7 @@ public final class MusicDirector implements PlaybackListener {
 
     private void evaluateTriggers(StabilizerTick tick) {
         List<StabilizedTrigger> triggers = tick.triggers();
-        if (!tick.inCombat() && !tick.nearBoss() && looping) {
+        if (!tick.combatMusicReady() && !tick.nearBoss() && looping) {
             looping = false;
             audio.setLooping(false);
         }
@@ -890,6 +912,9 @@ public final class MusicDirector implements PlaybackListener {
         if (plan == null) {
             return;
         }
+        if (trigger == StabilizedTrigger.COMBAT_START && !tick.combatMusicReady()) {
+            return;
+        }
         if (state == MusicDirectorState.PLAYING || pendingStart != null) {
             maybePreempt(trigger, plan);
             return;
@@ -907,7 +932,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private void handleCombatOrBossEnd() {
-        if (stabilizer.inCombat() || stabilizer.nearBoss()) {
+        if (stabilizer.combatMusicReady() || stabilizer.nearBoss()) {
             return;
         }
         combatOrBossActive = false;
@@ -1269,7 +1294,7 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     private TrackRequest buildRequest(PlaybackPriority priority, boolean loop) {
-        boolean combat = priority == PlaybackPriority.COMBAT || stabilizer.inCombat();
+        boolean combat = priority == PlaybackPriority.COMBAT || stabilizer.combatMusicReady();
         boolean boss = priority == PlaybackPriority.BOSS || stabilizer.nearBoss();
         TrackLengthBucket bucket = trackLengthPolicy.choose(
                 settled,

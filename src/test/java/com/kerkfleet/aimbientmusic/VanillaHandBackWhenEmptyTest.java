@@ -149,7 +149,7 @@ class VanillaHandBackWhenEmptyTest {
                 20.0f,
                 now,
                 -1L,
-                1,
+                3,
                 8.0,
                 false,
                 false,
@@ -164,7 +164,7 @@ class VanillaHandBackWhenEmptyTest {
                 false,
                 false,
                 0,
-                1);
+                3);
     }
 
     private static PlaySoundEvent playEvent() {

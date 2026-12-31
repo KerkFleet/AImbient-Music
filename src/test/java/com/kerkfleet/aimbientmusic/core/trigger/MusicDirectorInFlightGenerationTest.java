@@ -603,7 +603,7 @@ class MusicDirectorInFlightGenerationTest {
                     .dimension("the_nether")
                     .biomeId("minecraft:nether_wastes")
                     .lastDamageTakenMillis(clock.millis())
-                    .hostileNearby()
+                    .combatMusic()
                     .build();
             observe();
         }

@@ -190,7 +190,7 @@ class FadeInWiringTest {
                 20.0f,
                 lastDamage,
                 combat ? lastDamage : -1L,
-                combat ? 1 : 0,
+                combat ? 3 : 0,
                 combat ? 8.0d : Double.POSITIVE_INFINITY,
                 boss,
                 false,
@@ -205,7 +205,7 @@ class FadeInWiringTest {
                 false,
                 false,
                 0,
-                combat ? 1 : 0);
+                combat ? 3 : 0);
     }
 
     private static void copyBundledDefaults(Path destination) throws IOException {

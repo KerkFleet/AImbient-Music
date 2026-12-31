@@ -39,7 +39,7 @@ class PlaybackEntryPolicyTest {
         combat.library.matchAvailable = true;
         combat.observe(Snapshots.builder()
                 .lastDamageTakenMillis(combat.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build());
         PlaybackOptions combatOptions = combat.audio.lastOptions();
         assertTrue(combatOptions.fadeInMillis() >= 500L && combatOptions.fadeInMillis() <= 1_000L);

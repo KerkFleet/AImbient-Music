@@ -20,6 +20,7 @@ package com.kerkfleet.aimbientmusic.client.gather;
  * @param enemy                  implements {@code Enemy}
  * @param neutral                scanned non-{@code Enemy} neutral
  * @param fightingForPlayer      tamed wolf or player-created golem
+ * @param tough                  base attributes or elite list
  */
 public record AggroMobSample(
         int entityId,
@@ -37,7 +38,49 @@ public record AggroMobSample(
         int slimeSize,
         boolean enemy,
         boolean neutral,
-        boolean fightingForPlayer) {
+        boolean fightingForPlayer,
+        boolean tough) {
+
+    /**
+     * Sample without an explicit tough flag. Tests that do not classify
+     * toughness use this form.
+     */
+    public AggroMobSample(
+            int entityId,
+            String entityTypeId,
+            boolean alive,
+            boolean lineOfSight,
+            boolean aggressive,
+            boolean creeperSwelling,
+            boolean endermanCreepy,
+            boolean ghastCharging,
+            boolean blazeCharged,
+            boolean guardianBeamOnPlayer,
+            int shulkerPeek,
+            boolean vexCharging,
+            int slimeSize,
+            boolean enemy,
+            boolean neutral,
+            boolean fightingForPlayer) {
+        this(
+                entityId,
+                entityTypeId,
+                alive,
+                lineOfSight,
+                aggressive,
+                creeperSwelling,
+                endermanCreepy,
+                ghastCharging,
+                blazeCharged,
+                guardianBeamOnPlayer,
+                shulkerPeek,
+                vexCharging,
+                slimeSize,
+                enemy,
+                neutral,
+                fightingForPlayer,
+                false);
+    }
 
     /**
      * Compact sample for flag-based hostiles in tests.
@@ -65,6 +108,7 @@ public record AggroMobSample(
                 false,
                 -1,
                 true,
+                false,
                 false,
                 false);
     }

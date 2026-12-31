@@ -1,9 +1,15 @@
 package com.kerkfleet.aimbientmusic.client.gather;
 
+import com.kerkfleet.aimbientmusic.core.trigger.ToughMobRule;
+
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.monster.Blaze;
@@ -63,7 +69,8 @@ public final class ClientAggroReader {
                 slimeSize,
                 mob instanceof Enemy,
                 neutral,
-                fightingForPlayer(mob));
+                fightingForPlayer(mob),
+                tough(mob, entityTypeId));
     }
 
     /**
@@ -120,7 +127,34 @@ public final class ClientAggroReader {
                 -1,
                 true,
                 false,
-                false);
+                false,
+                ToughMobRule.isTough("minecraft:ghast", 10.0f, 0.0f));
+    }
+
+    static boolean tough(Mob mob, String entityTypeId) {
+        if (mob == null) {
+            return ToughMobRule.elite(entityTypeId);
+        }
+        try {
+            EntityType<? extends LivingEntity> type = livingType(mob);
+            if (!DefaultAttributes.hasSupplier(type)) {
+                return ToughMobRule.elite(entityTypeId);
+            }
+            AttributeSupplier supplier = DefaultAttributes.getSupplier(type);
+            float health = supplier.hasAttribute(Attributes.MAX_HEALTH)
+                    ? (float) supplier.getBaseValue(Attributes.MAX_HEALTH)
+                    : 0.0f;
+            float armor = supplier.hasAttribute(Attributes.ARMOR)
+                    ? (float) supplier.getBaseValue(Attributes.ARMOR)
+                    : 0.0f;
+            return ToughMobRule.isTough(entityTypeId, health, armor);
+        } catch (RuntimeException e) {
+            return ToughMobRule.elite(entityTypeId);
+        }
+    }
+
+    private static EntityType<? extends LivingEntity> livingType(Mob mob) {
+        return (EntityType<? extends LivingEntity>) mob.getType();
     }
 
     private static boolean guardianBeamOnPlayer(Player player, Mob mob) {

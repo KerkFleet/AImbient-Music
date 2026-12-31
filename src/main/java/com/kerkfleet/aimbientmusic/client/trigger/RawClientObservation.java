@@ -3,6 +3,7 @@ package com.kerkfleet.aimbientmusic.client.trigger;
 import java.util.List;
 import java.util.Set;
 
+import com.kerkfleet.aimbientmusic.core.trigger.CombatThreatMob;
 import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 
@@ -51,6 +52,8 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * @param moonPhase             {@code level.getMoonPhase()} value
  * @param visibleHostileCountWithin12 visible Enemy count within 12 blocks
  * @param countingAggroMobCount       counting engaged-aggro mob count
+ * @param combatThreatMobs            counting mobs for the threat table
+ * @param recentMobDamageHp           mob damage taken within 5 s
  */
 public record RawClientObservation(
         boolean playerAndLevelPresent,
@@ -93,7 +96,9 @@ public record RawClientObservation(
         boolean freezing,
         int moonPhase,
         int visibleHostileCountWithin12,
-        int countingAggroMobCount) {
+        int countingAggroMobCount,
+        List<CombatThreatMob> combatThreatMobs,
+        float recentMobDamageHp) {
 
     /**
      * Copies collections and fills safe defaults for missing identity fields.
@@ -115,6 +120,10 @@ public record RawClientObservation(
         }
         if (countingAggroMobCount < 0) {
             countingAggroMobCount = 0;
+        }
+        combatThreatMobs = combatThreatMobs == null ? List.of() : List.copyOf(combatThreatMobs);
+        if (recentMobDamageHp < 0.0f || Float.isNaN(recentMobDamageHp)) {
+            recentMobDamageHp = 0.0f;
         }
         if (nearbyVillagerCount < 0) {
             nearbyVillagerCount = 0;
@@ -276,7 +285,9 @@ public record RawClientObservation(
                 false,
                 0,
                 0,
-                0);
+                0,
+                List.of(),
+                0.0f);
     }
 
     /**
@@ -357,7 +368,9 @@ public record RawClientObservation(
                 false,
                 0,
                 visibleHostileCountWithin12,
-                0);
+                0,
+                List.of(),
+                0.0f);
     }
 
     /**
@@ -445,7 +458,9 @@ public record RawClientObservation(
                 freezing,
                 moonPhase,
                 visibleHostileCountWithin12,
-                0);
+                0,
+                List.of(),
+                0.0f);
     }
 
     /**
@@ -527,7 +542,9 @@ public record RawClientObservation(
                 false,
                 0,
                 visibleHostileCountWithin12,
-                countingAggroMobCount);
+                countingAggroMobCount,
+                List.of(),
+                0.0f);
     }
 
     /**

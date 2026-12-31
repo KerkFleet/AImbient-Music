@@ -381,7 +381,7 @@ class MusicSystemManagerWiringTest {
     }
 
     private static ContextSnapshot combatSnapshot(long now) {
-        return snapshot(false, now, 1, 8.0);
+        return snapshot(false, now, 3, 8.0);
     }
 
     private static ContextSnapshot snapshot(

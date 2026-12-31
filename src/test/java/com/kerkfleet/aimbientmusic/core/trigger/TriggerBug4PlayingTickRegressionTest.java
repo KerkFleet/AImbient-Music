@@ -27,7 +27,7 @@ class TriggerBug4PlayingTickRegressionTest {
 
         harness.observe(Snapshots.builder()
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build());
 
         assertEquals(MusicDirectorState.PLAYING, harness.director.state());
