@@ -18,6 +18,7 @@ import com.kerkfleet.aimbientmusic.contract.v1.ContractJson;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 import com.kerkfleet.aimbientmusic.domain.models.SessionErrorHub;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
+import com.kerkfleet.aimbientmusic.library.WavLoudnessTrim;
 import com.kerkfleet.aimbientmusic.library.WavPcmHeader;
 
 /**
@@ -109,7 +110,11 @@ public final class StabilityTrackStore {
         Path sidecar = audio.resolveSibling(id + ".json");
         try {
             Files.write(audio, wavBytes);
-            Files.writeString(sidecar, sidecarJson(fingerprint, bucket), StandardCharsets.UTF_8);
+            float loudnessGain = WavLoudnessTrim.gainFor(audio);
+            Files.writeString(
+                    sidecar,
+                    sidecarJson(fingerprint, bucket, loudnessGain, audio),
+                    StandardCharsets.UTF_8);
             return audio;
         } catch (IOException | RuntimeException ex) {
             warnReadOnly();
@@ -124,6 +129,14 @@ public final class StabilityTrackStore {
     }
 
     static String sidecarJson(ContextFingerprint fingerprint, TrackLengthBucket bucket) {
+        return sidecarJson(fingerprint, bucket, null, null);
+    }
+
+    static String sidecarJson(
+            ContextFingerprint fingerprint,
+            TrackLengthBucket bucket,
+            Float loudnessGain,
+            Path audioFile) {
         ContextFingerprint domain = fingerprint == null
                 ? new ContextFingerprint("", "", java.util.Set.of(), false, "", "", "", false, false, null)
                 : fingerprint;
@@ -154,7 +167,23 @@ public final class StabilityTrackStore {
         json.put("inDanger", Boolean.valueOf(domain.inDanger()));
         json.put("dangerReason", domain.dangerReason());
         json.put("moonPhase", domain.moonPhase());
+        if (loudnessGain != null && Float.isFinite(loudnessGain.floatValue()) && loudnessGain.floatValue() > 0.0f) {
+            json.put(WavLoudnessTrim.SIDECAR_GAIN_KEY, loudnessGain);
+            putLoudnessIdentity(json, audioFile);
+        }
         return ContractJson.stringify(json);
+    }
+
+    private static void putLoudnessIdentity(Map<String, Object> json, Path audioFile) {
+        if (audioFile == null) {
+            return;
+        }
+        try {
+            json.put("loudnessSizeBytes", Long.valueOf(Files.size(audioFile)));
+            json.put("loudnessModifiedMillis", Long.valueOf(Files.getLastModifiedTime(audioFile).toMillis()));
+        } catch (IOException ex) {
+            LOGGER.debug("WAV loudness sidecar identity skipped: {}", ex.getMessage());
+        }
     }
 
     private void warnReadOnly() {
