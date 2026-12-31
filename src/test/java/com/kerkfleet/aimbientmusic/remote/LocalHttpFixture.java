@@ -74,6 +74,24 @@ final class LocalHttpFixture implements AutoCloseable {
         server.createContext(path, exchange -> respondChunked(exchange, body, releaseAfterFlush));
     }
 
+    /**
+     * Writes {@code first} and waits on {@code release} before sending {@code rest}.
+     *
+     * @param path         path to serve
+     * @param first        bytes flushed before the hold
+     * @param rest         bytes sent after the hold
+     * @param firstFlushed counted down after {@code first} is flushed
+     * @param release      test latch that lets the rest of the body through
+     */
+    void partialThenHold(
+            String path,
+            byte[] first,
+            byte[] rest,
+            CountDownLatch firstFlushed,
+            CountDownLatch release) {
+        server.createContext(path, exchange -> respondPartial(exchange, first, rest, firstFlushed, release));
+    }
+
     void slow(String path, long sleepMs, byte[] body) {
         server.createContext(path, exchange -> {
             requests.incrementAndGet();
@@ -134,6 +152,37 @@ final class LocalHttpFixture implements AutoCloseable {
         exchange.sendResponseHeaders(status, payload.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(payload);
+        }
+    }
+
+    private void respondPartial(
+            HttpExchange exchange,
+            byte[] first,
+            byte[] rest,
+            CountDownLatch firstFlushed,
+            CountDownLatch release)
+            throws IOException {
+        requests.incrementAndGet();
+        exchange.getRequestBody().readAllBytes();
+        byte[] head = first == null ? new byte[0] : first;
+        byte[] tail = rest == null ? new byte[0] : rest;
+        exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+        exchange.sendResponseHeaders(200, head.length + tail.length);
+        OutputStream out = exchange.getResponseBody();
+        try {
+            out.write(head);
+            out.flush();
+            if (firstFlushed != null) {
+                firstFlushed.countDown();
+            }
+            if (release != null && !release.await(30, TimeUnit.SECONDS)) {
+                throw new IOException("Timed out waiting to finish the partial response");
+            }
+            out.write(tail);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } finally {
+            out.close();
         }
     }
 

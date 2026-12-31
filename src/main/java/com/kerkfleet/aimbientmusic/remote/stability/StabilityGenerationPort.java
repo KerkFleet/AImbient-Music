@@ -1,7 +1,9 @@
 package com.kerkfleet.aimbientmusic.remote.stability;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -28,6 +30,7 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
 import com.kerkfleet.aimbientmusic.library.LocalTrackLibrary;
 import com.kerkfleet.aimbientmusic.prompt.ContextPromptBuilder;
+import com.kerkfleet.aimbientmusic.remote.RemoteFileBody;
 import com.kerkfleet.aimbientmusic.remote.RemoteHttpTransport;
 import com.kerkfleet.aimbientmusic.remote.RemoteLimits;
 import com.kerkfleet.aimbientmusic.remote.RemoteRequest;
@@ -399,14 +402,32 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
                 apiKey,
                 true,
                 maxBytes);
-        CompletableFuture<RemoteResponse> sent = transport.send(generate);
+        if (async) {
+            CompletableFuture<RemoteResponse> sent = transport.send(generate);
+            http.set(sent);
+            if (completion.isCancelled()) {
+                sent.cancel(true);
+                return;
+            }
+            sent.whenComplete((response, error) -> finishGenerate(
+                    requestId, completion, request, http, response, error));
+            return;
+        }
+        Path temp = store.incomingTempFile();
+        if (temp == null) {
+            recordFailure();
+            complete(requestId, completion);
+            return;
+        }
+        CompletableFuture<RemoteFileBody> sent = transport.sendToFile(generate, temp);
         http.set(sent);
         if (completion.isCancelled()) {
             sent.cancel(true);
+            deleteQuietly(temp);
             return;
         }
-        sent.whenComplete((response, error) -> finishGenerate(
-                requestId, completion, request, http, response, error));
+        sent.whenComplete((response, error) -> finishGenerateFile(
+                requestId, completion, request, temp, response, error));
     }
 
     @Override
@@ -588,11 +609,57 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             recordFailure();
             return false;
         }
-        finishSave(requestId, request, response.body());
+        recordFailure();
         return false;
     }
 
-    private void onPoll(
+    private void finishGenerateFile(
+            String requestId,
+            CompletableFuture<Void> completion,
+            TrackRequest request,
+            Path temp,
+            RemoteFileBody response,
+            Throwable error) {
+        try {
+            handlePostFile(requestId, completion, request, temp, response, error);
+        } finally {
+            complete(requestId, completion);
+        }
+    }
+
+    private void handlePostFile(
+            String requestId,
+            CompletableFuture<Void> completion,
+            TrackRequest request,
+            Path temp,
+            RemoteFileBody response,
+            Throwable error) {
+        if (closed || completion.isCancelled()) {
+            deleteQuietly(temp);
+            return;
+        }
+        if (error != null || response == null) {
+            deleteQuietly(temp);
+            logTransportFailure(error);
+            recordFailure();
+            return;
+        }
+        int status = response.statusCode();
+        if (isAuthOrCredit(status) || isInsufficientCreditFailure(status, temp)) {
+            deleteQuietly(temp);
+            markSessionUnavailable(status, temp);
+            return;
+        }
+        if (status < 200 || status >= 300) {
+            deleteQuietly(temp);
+            LOGGER.debug("Stability generate returned HTTP {}", Integer.valueOf(status));
+            recordFailure();
+            return;
+        }
+        finishSave(requestId, request, temp);
+    }
+
+    private void onPollFile(
             String requestId,
             CompletableFuture<Void> completion,
             TrackRequest request,
@@ -600,24 +667,29 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             String generationId,
             long deadline,
             long backoffMillis,
-            RemoteResponse response,
+            Path temp,
+            RemoteFileBody response,
             Throwable error) {
         boolean handedOff = false;
         try {
             if (closed || completion.isCancelled()) {
+                deleteQuietly(temp);
                 return;
             }
             if (error != null || response == null) {
+                deleteQuietly(temp);
                 logTransportFailure(error);
                 recordFailure();
                 return;
             }
             int status = response.statusCode();
-            if (isAuthOrCredit(status) || isInsufficientCreditFailure(status, response)) {
-                markSessionUnavailable(status, response);
+            if (isAuthOrCredit(status) || isInsufficientCreditFailure(status, temp)) {
+                deleteQuietly(temp);
+                markSessionUnavailable(status, temp);
                 return;
             }
             if (status == 202) {
+                deleteQuietly(temp);
                 handedOff = scheduleBackoff(
                         requestId, completion, request, http, generationId, deadline, backoffMillis);
                 if (!handedOff && !closed && !completion.isCancelled()) {
@@ -626,11 +698,12 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
                 return;
             }
             if (status != 200) {
+                deleteQuietly(temp);
                 LOGGER.debug("Stability poll returned HTTP {}", Integer.valueOf(status));
                 recordFailure();
                 return;
             }
-            finishSave(requestId, request, response.body());
+            finishSave(requestId, request, temp);
         } finally {
             if (!handedOff) {
                 complete(requestId, completion);
@@ -661,19 +734,26 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
             LOGGER.debug("Could not build Stability poll URI: {}", ex.getMessage());
             return false;
         }
-        CompletableFuture<RemoteResponse> sent;
+        Path temp = store.incomingTempFile();
+        if (temp == null) {
+            LOGGER.debug("Could not open a Stability poll temp file");
+            return false;
+        }
+        CompletableFuture<RemoteFileBody> sent;
         try {
-            sent = transport.send(poll);
+            sent = transport.sendToFile(poll, temp);
         } catch (RuntimeException ex) {
+            deleteQuietly(temp);
             LOGGER.debug("Could not dispatch Stability poll: {}", ex.getMessage());
             return false;
         }
         http.set(sent);
         if (completion.isCancelled() || closed) {
             sent.cancel(true);
+            deleteQuietly(temp);
             return false;
         }
-        sent.whenComplete((response, error) -> onPoll(
+        sent.whenComplete((response, error) -> onPollFile(
                 requestId,
                 completion,
                 request,
@@ -681,6 +761,7 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
                 generationId,
                 deadline,
                 backoffMillis,
+                temp,
                 response,
                 error));
         return true;
@@ -753,10 +834,10 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         return doubled;
     }
 
-    private void finishSave(String requestId, TrackRequest request, byte[] body) {
+    private void finishSave(String requestId, TrackRequest request, Path wavFile) {
         TrackLengthBucket recorded = recordedBuckets.getOrDefault(
                 requestId, request.lengthBucket() == null ? TrackLengthBucket.MEDIUM : request.lengthBucket());
-        Path saved = store.persist(body, request.context(), recorded);
+        Path saved = store.persist(wavFile, request.context(), recorded);
         if (saved == null) {
             recordFailure();
             return;
@@ -764,6 +845,17 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         consecutiveFailures.set(0);
         if (library != null) {
             library.scanNow();
+        }
+    }
+
+    private static void deleteQuietly(Path path) {
+        if (path == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ex) {
+            LOGGER.debug("Could not delete partial generation file");
         }
     }
 
@@ -834,6 +926,21 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         }
     }
 
+    private void markSessionUnavailable(int status, Path bodyFile) {
+        markSessionUnavailable();
+        SessionErrorHub hub = sessionErrors;
+        if (hub == null) {
+            return;
+        }
+        if (status == 401 || status == 403) {
+            hub.markStabilityKeyRejected();
+            return;
+        }
+        if (status == 402 || isInsufficientCreditFailure(status, bodyFile)) {
+            hub.markStabilityCreditsExhausted();
+        }
+    }
+
     private static boolean isAuthOrCredit(int status) {
         return status == 401 || status == 403 || status == 402;
     }
@@ -847,6 +954,25 @@ public final class StabilityGenerationPort implements GenerationPort, AutoClosea
         }
         String text = new String(response.body(), StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
         return text.contains("insufficient") && text.contains("credit");
+    }
+
+    private static boolean isInsufficientCreditFailure(int status, Path bodyFile) {
+        if (status >= 200 && status < 300) {
+            return false;
+        }
+        if (bodyFile == null || !Files.isRegularFile(bodyFile)) {
+            return false;
+        }
+        try {
+            long size = Files.size(bodyFile);
+            if (size <= 0L || size > RemoteLimits.LLM_JSON_MAX_BYTES) {
+                return false;
+            }
+            String text = Files.readString(bodyFile, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+            return text.contains("insufficient") && text.contains("credit");
+        } catch (IOException ex) {
+            return false;
+        }
     }
 
     private static String generationId(byte[] body) {
