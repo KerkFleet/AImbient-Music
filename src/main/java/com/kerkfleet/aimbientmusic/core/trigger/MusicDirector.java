@@ -243,6 +243,7 @@ public final class MusicDirector implements PlaybackListener {
         paused = pausedNow;
         applyPauseAudio(pausedNow);
 
+        stabilizer.setCombatHoldActive(deferredCombatEndFade);
         StabilizerTick tick = stabilizer.tick(snapshot);
         boolean newSession = sessionId == null || !snapshot.sessionId().equals(sessionId);
         if (newSession) {
@@ -1929,7 +1930,7 @@ public final class MusicDirector implements PlaybackListener {
             return;
         }
         if (combatOrBossActive) {
-            deferredCombatEndFade = false;
+            // Keep the hold flag so maybePreempt can resume the current track.
             return;
         }
         if (combatPlayTimer.hasReached(settings.combatMinPlayMillis())

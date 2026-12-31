@@ -18,6 +18,7 @@ import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
 import com.kerkfleet.aimbientmusic.client.gather.ClientAggroReader;
 import com.kerkfleet.aimbientmusic.client.gather.ClientCombatMemory;
 import com.kerkfleet.aimbientmusic.client.gather.ClientHostileLos;
+import com.kerkfleet.aimbientmusic.client.gather.CombatQuietCancel;
 import com.kerkfleet.aimbientmusic.client.gather.ClientNearbyMobScan;
 import com.kerkfleet.aimbientmusic.client.gather.CountingAggroMob;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
@@ -318,6 +319,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final float maxHealth;
         private final long timeSinceLastDamage;
         private final long timeSinceLastAttack;
+        private final long timeSinceLastCombatDamage;
         private final boolean isSneaking;
         private final boolean isSprinting;
         private final boolean isSwimming;
@@ -436,6 +438,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.recentMobDamageHp = memory.recentMobDamageHp(timestamp);
             this.timeSinceLastDamage = memory.millisSinceDamageTaken(timestamp);
             this.timeSinceLastAttack = memory.millisSinceDamageDealt(timestamp);
+            this.timeSinceLastCombatDamage = memory.millisSinceCombatDamage(timestamp);
 
             // === STRUCTURE DATA ===
             var structureData = calculateStructureData(minecraft, player, level);
@@ -539,6 +542,15 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 Entity attacker = ClientAggroReader.attackerEntity(player);
                 if (attacker != null) {
                     memory.observeDamageTraded(timestamp, attacker.getId(), true);
+                    if (attacker instanceof Mob mob) {
+                        String entityTypeId = entityTypeId(mob);
+                        boolean lineOfSight = ClientHostileLos.hasLineOfSight(player, mob);
+                        AggroMobSample sample = ClientAggroReader.read(
+                                player, mob, entityTypeId, lineOfSight);
+                        if (CombatQuietCancel.hitPlayerCancels(sample)) {
+                            memory.observeCombatDamage(timestamp);
+                        }
+                    }
                 }
             } catch (RuntimeException e) {
                 LOGGER.debug("Error attributing client damage source: {}", e.getMessage());
@@ -763,8 +775,13 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                         if (countedMob) {
                             memory.observeHostile(
                                     timestamp, mob.getId(), mob.getHealth(), seenHostileIds);
-                            aggroSamples.add(ClientAggroReader.read(
-                                    player, mob, entityTypeId, lineOfSight));
+                            AggroMobSample sample = ClientAggroReader.read(
+                                    player, mob, entityTypeId, lineOfSight);
+                            aggroSamples.add(sample);
+                            if (memory.millisSinceDamageTraded(mob.getId(), timestamp) == 0L
+                                    && CombatQuietCancel.playerHitCancels(sample)) {
+                                memory.observeCombatDamage(timestamp);
+                            }
                         }
                     }
                 } catch (RuntimeException e) {
@@ -993,6 +1010,11 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         @Override
         public long getTimeSinceLastAttack() {
             return timeSinceLastAttack;
+        }
+
+        @Override
+        public long getTimeSinceLastCombatDamage() {
+            return timeSinceLastCombatDamage;
         }
 
         @Override

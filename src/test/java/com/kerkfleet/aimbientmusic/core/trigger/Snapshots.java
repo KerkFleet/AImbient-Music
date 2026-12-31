@@ -46,6 +46,7 @@ final class Snapshots {
         private int countingAggroMobCount = 0;
         private List<CombatThreatMob> combatThreatMobs = List.of();
         private float recentMobDamageHp = 0.0f;
+        private long lastCombatDamageMillis = -1L;
         private boolean bossBarVisible = false;
         private boolean nearbyBossEntity = false;
         private List<StructureSighting> structures = List.of();
@@ -196,6 +197,11 @@ final class Snapshots {
             return basicCountingMobs(3);
         }
 
+        Builder combatDamage(long lastCombatDamageMillis) {
+            this.lastCombatDamageMillis = lastCombatDamageMillis;
+            return this;
+        }
+
         Builder noHostile() {
             this.nearbyHostileCount = 0;
             this.nearestHostileDistance = Double.POSITIVE_INFINITY;
@@ -316,7 +322,8 @@ final class Snapshots {
                     visibleHostileCountWithin12,
                     countingAggroMobCount,
                     combatThreatMobs,
-                    recentMobDamageHp);
+                    recentMobDamageHp,
+                    lastCombatDamageMillis);
         }
     }
 }
