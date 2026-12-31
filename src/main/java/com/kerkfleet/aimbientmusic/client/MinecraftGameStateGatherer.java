@@ -10,12 +10,17 @@ import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.client.gather.AggroCounting;
+import com.kerkfleet.aimbientmusic.client.gather.AggroCountingResult;
+import com.kerkfleet.aimbientmusic.client.gather.AggroMobSample;
 import com.kerkfleet.aimbientmusic.client.gather.BossBarVisibility;
 import com.kerkfleet.aimbientmusic.client.gather.BossPresence;
+import com.kerkfleet.aimbientmusic.client.gather.ClientAggroReader;
 import com.kerkfleet.aimbientmusic.client.gather.ClientCombatMemory;
 import com.kerkfleet.aimbientmusic.client.gather.ClientHostileLos;
 import com.kerkfleet.aimbientmusic.client.gather.ClientNearbyMobScan;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
+import com.kerkfleet.aimbientmusic.client.gather.SplitSlimeTracker;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
 import com.kerkfleet.aimbientmusic.client.gather.SettlementProximity;
 import com.kerkfleet.aimbientmusic.client.gather.StructureSightingCollector;
@@ -33,14 +38,17 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
@@ -83,6 +91,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
     private long lastStateTimestamp;
     private Set<String> lastLoggedBiomeTags = Set.of();
     private final ClientCombatMemory combatMemory = new ClientCombatMemory();
+    private final AggroCounting aggroCounting = new AggroCounting();
+    private final SplitSlimeTracker splitSlimeTracker = new SplitSlimeTracker();
 
     /**
      * Creates a new MinecraftGameStateGatherer.
@@ -109,7 +119,14 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
 
             // Create implementation of IGameState with raw game data
             IGameState state = new MinecraftGameState(
-                    minecraft, player, level, System.currentTimeMillis(), configManager, combatMemory);
+                    minecraft,
+                    player,
+                    level,
+                    System.currentTimeMillis(),
+                    configManager,
+                    combatMemory,
+                    aggroCounting,
+                    splitSlimeTracker);
 
             // Update cache
             lastState = state;
@@ -156,6 +173,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
      */
     public void resetCombatMemory() {
         combatMemory.reset();
+        aggroCounting.reset();
+        splitSlimeTracker.reset();
         lastLoggedBiomeTags = Set.of();
     }
 
@@ -293,15 +312,24 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final boolean raidActive;
         private final double distanceToNearestHostile;
         private final int visibleHostileCountWithin12;
+        private final int countingAggroMobCount;
+        private final boolean spectator;
+        private final boolean creative;
+        private final boolean peaceful;
         private final List<String> nearbyStructures;
         private final List<NearbyStructureScan.Sighting> structureSightings;
         private final boolean structureDataAvailable;
         private final double distanceToNearestStructure;
 
         public MinecraftGameState(Minecraft minecraft, LocalPlayer player, Level level, long timestamp,
-                IConfigurationManager configManager, ClientCombatMemory combatMemory) {
+                IConfigurationManager configManager, ClientCombatMemory combatMemory,
+                AggroCounting aggroCounting, SplitSlimeTracker splitSlimeTracker) {
             this.timestamp = timestamp;
             ClientCombatMemory memory = combatMemory == null ? new ClientCombatMemory() : combatMemory;
+            AggroCounting counting = aggroCounting == null ? new AggroCounting() : aggroCounting;
+            SplitSlimeTracker splits = splitSlimeTracker == null
+                    ? new SplitSlimeTracker()
+                    : splitSlimeTracker;
 
             BlockPos playerPos = player.blockPosition();
 
@@ -361,7 +389,13 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.mainHandItem = getItemId(player.getMainHandItem());
 
             // === MOB DATA ===
-            var mobData = calculateMobData(player, level, configManager, memory, timestamp);
+            this.spectator = spectatorMode(minecraft, player);
+            this.creative = player.isCreative();
+            this.peaceful = level.getDifficulty() == Difficulty.PEACEFUL;
+            observeAttributedDamage(memory, player, timestamp);
+            var mobData = calculateMobData(
+                    player, level, configManager, memory, counting, splits, timestamp,
+                    spectator || creative || peaceful);
             this.nearbyHostileMobCount = mobData.hostileCount;
             this.nearbyBossEntities = mobData.bossEntities;
             this.bossBarVisible = BossBarVisibility.isVisible(minecraft);
@@ -369,6 +403,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.raidActive = BossBarVisibility.raidActive(minecraft);
             this.distanceToNearestHostile = mobData.nearestHostileDistance;
             this.visibleHostileCountWithin12 = mobData.visibleHostileCountWithin12;
+            this.countingAggroMobCount = mobData.countingAggroMobCount;
             this.timeSinceLastDamage = memory.millisSinceDamageTaken(timestamp);
             this.timeSinceLastAttack = memory.millisSinceDamageDealt(timestamp);
 
@@ -455,6 +490,31 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             }
         }
 
+        private static boolean spectatorMode(Minecraft minecraft, LocalPlayer player) {
+            if (player.isSpectator()) {
+                return true;
+            }
+            try {
+                return minecraft.gameMode != null
+                        && minecraft.gameMode.getPlayerMode() == GameType.SPECTATOR;
+            } catch (RuntimeException e) {
+                LOGGER.debug("Error reading spectator game mode: {}", e.getMessage());
+                return false;
+            }
+        }
+
+        private static void observeAttributedDamage(
+                ClientCombatMemory memory, LocalPlayer player, long timestamp) {
+            try {
+                Entity attacker = ClientAggroReader.attackerEntity(player);
+                if (attacker != null) {
+                    memory.observeDamageTraded(timestamp, attacker.getId(), true);
+                }
+            } catch (RuntimeException e) {
+                LOGGER.debug("Error attributing client damage source: {}", e.getMessage());
+            }
+        }
+
         private static void observePlayerCombat(
                 ClientCombatMemory memory, LocalPlayer player, long timestamp) {
             try {
@@ -501,12 +561,16 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 Level level,
                 IConfigurationManager configManager,
                 ClientCombatMemory memory,
-                long timestamp) {
+                AggroCounting counting,
+                SplitSlimeTracker splits,
+                long timestamp,
+                boolean timersSuppressed) {
             double bossDetectionRadius = readBossRadius(configManager);
             double searchRadius = ClientNearbyMobScan.searchRadius(bossDetectionRadius);
 
             List<BossSample> bossSamples = new ArrayList<>();
             List<HostileProximity.Sample> hostileSamples = new ArrayList<>();
+            List<AggroMobSample> aggroSamples = new ArrayList<>();
             var seenHostileIds = ClientCombatMemory.newSeenIds();
             Set<Integer> seenEntityIds = new HashSet<>();
             int[] villagerCount = new int[] {0};
@@ -520,9 +584,11 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     timestamp,
                     bossSamples,
                     hostileSamples,
+                    aggroSamples,
                     seenHostileIds,
                     seenEntityIds,
-                    villagerCount);
+                    villagerCount,
+                    false);
 
             HostileProximity.Result proximity = HostileProximity.measure(hostileSamples);
             if (ClientNearbyMobScan.needsRenderingFallback(proximity)) {
@@ -535,12 +601,18 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                         timestamp,
                         bossSamples,
                         hostileSamples,
+                        aggroSamples,
                         seenHostileIds,
                         seenEntityIds,
-                        villagerCount);
+                        villagerCount,
+                        true);
                 proximity = HostileProximity.measure(hostileSamples);
             }
+            addOutsideGhastHit(player, aggroSamples, seenEntityIds);
             memory.retainHostiles(seenHostileIds);
+            var splitWaiting = splits.observe(aggroSamples, memory, timestamp);
+            AggroCountingResult counted = counting.evaluate(
+                    timestamp, aggroSamples, memory, timersSuppressed, splitWaiting);
 
             double nearestHostileDistance = ClientNearbyMobScan.reportedNearest(proximity);
             return new MobData(
@@ -548,7 +620,18 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     nearestBossIds(bossSamples),
                     nearestHostileDistance,
                     villagerCount[0],
-                    proximity.visibleCountWithin12());
+                    proximity.visibleCountWithin12(),
+                    counted.mobCount());
+        }
+
+        private static void addOutsideGhastHit(
+                LocalPlayer player, List<AggroMobSample> aggroSamples, Set<Integer> seenEntityIds) {
+            Entity attacker = ClientAggroReader.attackerEntity(player);
+            if (!(attacker instanceof Ghast) || seenEntityIds.contains(attacker.getId())) {
+                return;
+            }
+            aggroSamples.add(ClientAggroReader.outsideGhast(attacker.getId()));
+            seenEntityIds.add(attacker.getId());
         }
 
         private static double readBossRadius(IConfigurationManager configManager) {
@@ -594,21 +677,28 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 long timestamp,
                 List<BossSample> bossSamples,
                 List<HostileProximity.Sample> hostileSamples,
+                List<AggroMobSample> aggroSamples,
                 Set<Integer> seenHostileIds,
                 Set<Integer> seenEntityIds,
-                int[] villagerCount) {
+                int[] villagerCount,
+                boolean renderingFallback) {
             if (entities == null) {
                 return;
             }
             for (Entity entity : entities) {
                 try {
-                    if (entity == null || !seenEntityIds.add(entity.getId())) {
+                    if (entity == null || seenEntityIds.contains(entity.getId())) {
                         continue;
                     }
                     double distance = entity.distanceTo(player);
+                    if (renderingFallback
+                            && !ClientNearbyMobScan.fallbackSamples(distance, searchRadius)) {
+                        continue;
+                    }
                     if (distance < 0.0 || distance > searchRadius) {
                         continue;
                     }
+                    seenEntityIds.add(entity.getId());
                     String entityTypeId = entityTypeId(entity);
                     if (entity instanceof Villager
                             || SettlementProximity.isVillager(entityTypeId)) {
@@ -620,13 +710,16 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     if (entity instanceof Mob mob) {
                         // Zombie extends Monster and implements Enemy on the client.
                         boolean hostile = mob instanceof Enemy;
-                        boolean lineOfSight = hostile
+                        boolean countedMob = ClientAggroReader.scannedCombatMob(mob, entityTypeId);
+                        boolean lineOfSight = countedMob
                                 && ClientHostileLos.hasLineOfSight(player, mob);
                         hostileSamples.add(new HostileProximity.Sample(
-                                hostile, distance, lineOfSight));
-                        if (hostile) {
+                                hostile, distance, lineOfSight && hostile));
+                        if (countedMob) {
                             memory.observeHostile(
                                     timestamp, mob.getId(), mob.getHealth(), seenHostileIds);
+                            aggroSamples.add(ClientAggroReader.read(
+                                    player, mob, entityTypeId, lineOfSight));
                         }
                     }
                 } catch (RuntimeException e) {
@@ -675,18 +768,21 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             final double nearestHostileDistance;
             final int villagerCount;
             final int visibleHostileCountWithin12;
+            final int countingAggroMobCount;
 
             MobData(
                     int hostileCount,
                     List<String> bossEntities,
                     double nearestHostileDistance,
                     int villagerCount,
-                    int visibleHostileCountWithin12) {
+                    int visibleHostileCountWithin12,
+                    int countingAggroMobCount) {
                 this.hostileCount = hostileCount;
                 this.bossEntities = List.copyOf(bossEntities);
                 this.nearestHostileDistance = nearestHostileDistance;
                 this.villagerCount = villagerCount;
                 this.visibleHostileCountWithin12 = visibleHostileCountWithin12;
+                this.countingAggroMobCount = countingAggroMobCount;
             }
         }
 
@@ -947,6 +1043,26 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         @Override
         public int getVisibleHostileCountWithin12() {
             return visibleHostileCountWithin12;
+        }
+
+        @Override
+        public int getCountingAggroMobCount() {
+            return countingAggroMobCount;
+        }
+
+        @Override
+        public boolean isSpectator() {
+            return spectator;
+        }
+
+        @Override
+        public boolean isCreative() {
+            return creative;
+        }
+
+        @Override
+        public boolean isPeaceful() {
+            return peaceful;
         }
 
         @Override
