@@ -77,8 +77,7 @@ class AggroCombatMinPlayTest {
 
     private static ContextSnapshot combatSnapshot(DirectorHarness harness) {
         return Snapshots.builder()
-                .countingAggroMobs(1)
-                .hostileNearby()
+                .combatMusic()
                 .lastDamageTakenMillis(harness.clock.millis())
                 .build();
     }

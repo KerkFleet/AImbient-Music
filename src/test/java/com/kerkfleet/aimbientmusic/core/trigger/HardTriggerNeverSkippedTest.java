@@ -35,7 +35,7 @@ class HardTriggerNeverSkippedTest {
     private void combat(DirectorHarness harness) {
         harness.observe(Snapshots.builder()
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build());
     }
 

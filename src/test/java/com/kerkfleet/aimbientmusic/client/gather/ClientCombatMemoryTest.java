@@ -105,4 +105,40 @@ class ClientCombatMemoryTest {
         assertEquals(500L, memory.millisSinceHitPlayer(9, 2_500L));
         assertEquals(0L, memory.millisSinceDamageTaken(2_000L));
     }
+
+    @Test
+    @DisplayName("Mob damage within 5 s sums toward the combat-music HP row")
+    void mobDamageWithinFiveSecondsSumsTowardHpRow() {
+        ClientCombatMemory memory = new ClientCombatMemory();
+        memory.observePlayer(0L, 20.0f, false, 0, 0, 0, true);
+        memory.observePlayer(1_000L, 17.0f, false, 0, 0, 20, true);
+        memory.observePlayer(2_000L, 14.0f, false, 0, 0, 40, true);
+
+        assertEquals(6.0f, memory.recentMobDamageHp(2_000L), 0.001f);
+        assertEquals(6.0f, memory.recentMobDamageHp(6_000L), 0.001f);
+        assertEquals(3.0f, memory.recentMobDamageHp(6_001L), 0.001f);
+        assertEquals(0.0f, memory.recentMobDamageHp(7_001L), 0.001f);
+    }
+
+    @Test
+    @DisplayName("Non-mob damage does not count toward the combat-music HP row")
+    void nonMobDamageDoesNotCountTowardHpRow() {
+        ClientCombatMemory memory = new ClientCombatMemory();
+        memory.observePlayer(0L, 20.0f, false, 0, 0, 0, false);
+        memory.observePlayer(1_000L, 12.0f, true, 0, 0, 20, false);
+
+        assertEquals(0L, memory.millisSinceDamageTaken(1_000L));
+        assertEquals(0.0f, memory.recentMobDamageHp(1_000L), 0.001f);
+    }
+
+    @Test
+    @DisplayName("Reset clears the 5 s mob-damage HP window")
+    void resetClearsMobDamageWindow() {
+        ClientCombatMemory memory = new ClientCombatMemory();
+        memory.observePlayer(0L, 20.0f, false, 0, 0, 0, true);
+        memory.observePlayer(500L, 14.0f, false, 0, 0, 10, true);
+        memory.reset();
+
+        assertEquals(0.0f, memory.recentMobDamageHp(500L), 0.001f);
+    }
 }

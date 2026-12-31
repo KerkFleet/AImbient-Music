@@ -287,6 +287,10 @@ class CombatQuietWaitCancelTest {
         return Snapshots.builder().countingAggroMobs(1).hostileNearby().build();
     }
 
+    private static ContextSnapshot combatMusic() {
+        return Snapshots.builder().combatMusic().hostileNearby().build();
+    }
+
     private static ContextSnapshot aggroLos(DirectorHarness harness) {
         return Snapshots.builder().countingAggroMobs(1).hostileNearby().build();
     }
@@ -431,7 +435,7 @@ class CombatQuietWaitCancelTest {
                 DirectorSettings.defaults().withMusicFrequency(MusicFrequency.CONTINUOUS));
         harness.finishWarmup();
         harness.completeEntryDelay();
-        harness.observe(countingAggro());
+        harness.observe(combatMusic());
         harness.completeEntryDelay();
         assertEquals(MusicDirectorState.PLAYING, harness.director.state());
         assertEquals(PlaybackPriority.COMBAT, harness.director.currentPriority());

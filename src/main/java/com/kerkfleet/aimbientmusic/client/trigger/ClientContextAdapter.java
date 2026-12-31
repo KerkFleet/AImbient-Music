@@ -136,6 +136,8 @@ public final class ClientContextAdapter {
                 MoonPhaseSignals.forTimeOfDay(timeOfDay, observation.moonPhase()),
                 observation.visibleHostileCountWithin12(),
                 observation.countingAggroMobCount(),
+                observation.combatThreatMobs(),
+                observation.recentMobDamageHp(),
                 EntityTickTimes.absoluteTimestamp(now, observation.timeSinceLastCombatDamage()));
     }
 

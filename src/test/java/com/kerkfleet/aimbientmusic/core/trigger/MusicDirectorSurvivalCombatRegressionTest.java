@@ -72,9 +72,10 @@ class MusicDirectorSurvivalCombatRegressionTest {
 
     private static ContextSnapshot survivalFight(DirectorHarness harness) {
         return Snapshots.builder()
-                .health(17.0f)
+                .health(14.0f)
                 .lastDamageTakenMillis(harness.clock.millis())
                 .nearbyHostiles(2, 6.0)
+                .recentMobDamageHp(6.0f)
                 .build();
     }
 

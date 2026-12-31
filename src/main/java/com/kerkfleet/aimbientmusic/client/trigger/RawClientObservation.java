@@ -3,6 +3,7 @@ package com.kerkfleet.aimbientmusic.client.trigger;
 import java.util.List;
 import java.util.Set;
 
+import com.kerkfleet.aimbientmusic.core.trigger.CombatThreatMob;
 import com.kerkfleet.aimbientmusic.core.trigger.StructureSighting;
 import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
 
@@ -51,6 +52,8 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * @param moonPhase             {@code level.getMoonPhase()} value
  * @param visibleHostileCountWithin12 visible Enemy count within 12 blocks
  * @param countingAggroMobCount       counting engaged-aggro mob count
+ * @param combatThreatMobs            counting mobs for the threat table
+ * @param recentMobDamageHp           mob damage taken within 5 s
  * @param timeSinceLastCombatDamage   millis since cancel-eligible combat damage, or negative
  */
 public record RawClientObservation(
@@ -95,6 +98,8 @@ public record RawClientObservation(
         int moonPhase,
         int visibleHostileCountWithin12,
         int countingAggroMobCount,
+        List<CombatThreatMob> combatThreatMobs,
+        float recentMobDamageHp,
         long timeSinceLastCombatDamage) {
 
     /**
@@ -117,6 +122,10 @@ public record RawClientObservation(
         }
         if (countingAggroMobCount < 0) {
             countingAggroMobCount = 0;
+        }
+        combatThreatMobs = combatThreatMobs == null ? List.of() : List.copyOf(combatThreatMobs);
+        if (recentMobDamageHp < 0.0f || Float.isNaN(recentMobDamageHp)) {
+            recentMobDamageHp = 0.0f;
         }
         if (timeSinceLastCombatDamage < 0L) {
             timeSinceLastCombatDamage = -1L;
@@ -281,7 +290,10 @@ public record RawClientObservation(
                 false,
                 0,
                 0,
-                0);
+                0,
+                List.of(),
+                0.0f,
+                -1L);
     }
 
     /**
@@ -362,7 +374,10 @@ public record RawClientObservation(
                 false,
                 0,
                 visibleHostileCountWithin12,
-                0);
+                0,
+                List.of(),
+                0.0f,
+                -1L);
     }
 
     /**
@@ -451,6 +466,8 @@ public record RawClientObservation(
                 moonPhase,
                 visibleHostileCountWithin12,
                 0,
+                List.of(),
+                0.0f,
                 -1L);
     }
 
@@ -534,11 +551,14 @@ public record RawClientObservation(
                 0,
                 visibleHostileCountWithin12,
                 countingAggroMobCount,
+                List.of(),
+                0.0f,
                 -1L);
     }
 
     /**
-     * Builds an observation with counting-aggro and combat-damage ages.
+     * Builds an observation with threat rows and recent mob damage. Combat-damage
+     * age defaults to none.
      */
     public RawClientObservation(
             boolean playerAndLevelPresent,
@@ -581,7 +601,9 @@ public record RawClientObservation(
             boolean freezing,
             int moonPhase,
             int visibleHostileCountWithin12,
-            int countingAggroMobCount) {
+            int countingAggroMobCount,
+            List<CombatThreatMob> combatThreatMobs,
+            float recentMobDamageHp) {
         this(
                 playerAndLevelPresent,
                 dimension,
@@ -624,6 +646,8 @@ public record RawClientObservation(
                 moonPhase,
                 visibleHostileCountWithin12,
                 countingAggroMobCount,
+                combatThreatMobs,
+                recentMobDamageHp,
                 -1L);
     }
 

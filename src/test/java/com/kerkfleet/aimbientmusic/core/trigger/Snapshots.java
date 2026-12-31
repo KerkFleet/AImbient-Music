@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.core.trigger;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -43,6 +44,8 @@ final class Snapshots {
         private double nearestHostileDistance = Double.POSITIVE_INFINITY;
         private int visibleHostileCountWithin12 = 0;
         private int countingAggroMobCount = 0;
+        private List<CombatThreatMob> combatThreatMobs = List.of();
+        private float recentMobDamageHp = 0.0f;
         private long lastCombatDamageMillis = -1L;
         private boolean bossBarVisible = false;
         private boolean nearbyBossEntity = false;
@@ -127,6 +130,10 @@ final class Snapshots {
             return this;
         }
 
+        Builder combatMusicNearby() {
+            return combatMusic();
+        }
+
         Builder nearbyHostiles(int count, double nearestDistance) {
             this.nearbyHostileCount = count;
             this.nearestHostileDistance = nearestDistance;
@@ -149,6 +156,45 @@ final class Snapshots {
         Builder countingAggroMobs(int count) {
             this.countingAggroMobCount = count;
             return this;
+        }
+
+        Builder combatThreatMobs(CombatThreatMob... mobs) {
+            this.combatThreatMobs = mobs == null ? List.of() : List.of(mobs);
+            this.countingAggroMobCount = this.combatThreatMobs.size();
+            return this;
+        }
+
+        Builder basicCountingMobs(int count) {
+            List<CombatThreatMob> mobs = new ArrayList<>();
+            for (int i = 1; i <= count; i++) {
+                mobs.add(CombatThreatMob.basic(i));
+            }
+            this.combatThreatMobs = List.copyOf(mobs);
+            this.countingAggroMobCount = count;
+            this.nearbyHostileCount = Math.max(this.nearbyHostileCount, count);
+            if (count > 0 && Double.isInfinite(this.nearestHostileDistance)) {
+                this.nearestHostileDistance = 8.0;
+            }
+            return this;
+        }
+
+        Builder toughCountingMob(int entityId) {
+            this.combatThreatMobs = List.of(CombatThreatMob.tough(entityId));
+            this.countingAggroMobCount = 1;
+            this.nearbyHostileCount = Math.max(this.nearbyHostileCount, 1);
+            if (Double.isInfinite(this.nearestHostileDistance)) {
+                this.nearestHostileDistance = 8.0;
+            }
+            return this;
+        }
+
+        Builder recentMobDamageHp(float recentMobDamageHp) {
+            this.recentMobDamageHp = recentMobDamageHp;
+            return this;
+        }
+
+        Builder combatMusic() {
+            return basicCountingMobs(3);
         }
 
         Builder combatDamage(long lastCombatDamageMillis) {
@@ -268,8 +314,15 @@ final class Snapshots {
                     highAltitude,
                     sheltered,
                     deepUnderground,
+                    false,
+                    false,
+                    false,
+                    "",
+                    null,
                     visibleHostileCountWithin12,
                     countingAggroMobCount,
+                    combatThreatMobs,
+                    recentMobDamageHp,
                     lastCombatDamageMillis);
         }
     }

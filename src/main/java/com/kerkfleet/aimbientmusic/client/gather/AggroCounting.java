@@ -66,7 +66,11 @@ public final class AggroCounting {
                 long engagement = Math.max(0L, nowMillis - started);
                 boolean towardCount = !splitWaiting.contains(sample.entityId());
                 counting.add(new CountingAggroMob(
-                        sample.entityId(), sample.entityTypeId(), towardCount, engagement));
+                        sample.entityId(),
+                        sample.entityTypeId(),
+                        towardCount,
+                        engagement,
+                        sample.tough()));
                 if (towardCount) {
                     mobCount++;
                 }

@@ -72,8 +72,11 @@ public final class ContextStabilizer {
     private DwellCandidate undergroundCandidate;
     private DwellCandidate activityCandidate;
     private boolean inCombat;
+    private boolean combatMusicReady;
     private boolean combatHoldActive;
     private boolean nearBoss;
+    private final CombatIntensity combatIntensity;
+    private final Map<Integer, PauseAwareTimer> engagementTimers = new HashMap<>();
     private boolean structureTriggersEnabled = true;
     private boolean structureDataMissingLogged;
     private boolean structureDataRecoveredLogged;
@@ -86,8 +89,20 @@ public final class ContextStabilizer {
      * @param random source for jittered dwell draws
      */
     public ContextStabilizer(Clock clock, Random random) {
+        this(clock, random, CombatIntensity.DEFAULT);
+    }
+
+    /**
+     * Creates a stabilizer with an explicit combat-music intensity.
+     *
+     * @param clock      monotonic clock
+     * @param random     source for jittered dwell draws
+     * @param intensity  threat table; {@code null} uses the default
+     */
+    public ContextStabilizer(Clock clock, Random random, CombatIntensity intensity) {
         this.clock = Objects.requireNonNull(clock, "clock cannot be null");
         this.random = Objects.requireNonNull(random, "random cannot be null");
+        this.combatIntensity = intensity == null ? CombatIntensity.DEFAULT : intensity;
         this.sessionClock = new PauseAwareTimer(clock);
         this.combatQuietTimer = new PauseAwareTimer(clock);
         this.bossHoldTimer = new PauseAwareTimer(clock);
@@ -149,6 +164,15 @@ public final class ContextStabilizer {
     }
 
     /**
+     * Returns whether combat music may start or continue.
+     *
+     * @return true when a threat row has been met during this fight
+     */
+    public boolean combatMusicReady() {
+        return combatMusicReady;
+    }
+
+    /**
      * Returns whether a debounced boss encounter is active.
      *
      * @return true when boss is active
@@ -181,8 +205,10 @@ public final class ContextStabilizer {
         undergroundCandidate = null;
         activityCandidate = null;
         inCombat = false;
+        combatMusicReady = false;
         combatHoldActive = false;
         nearBoss = false;
+        engagementTimers.clear();
         structureTriggersEnabled = snapshot.structureDataAvailable();
         structureDataMissingLogged = false;
         structureDataRecoveredLogged = false;
@@ -288,24 +314,41 @@ public final class ContextStabilizer {
         boolean countingAggro = snapshot.countingAggroPresent();
         boolean combatDamagedRecently = snapshot.combatDamageWithin(
                 clock.millis(), COMBAT_DAMAGE_WINDOW_MILLIS);
+        boolean suppressed = combatSuppressed(snapshot);
+
+        if (suppressed) {
+            engagementTimers.clear();
+        } else {
+            updateEngagementTimers(snapshot, paused);
+        }
 
         if (!inCombat) {
             boolean holdResume = combatHoldActive && combatDamagedRecently;
             boolean reengaged = countingAggro || holdResume;
-            if (!paused && reengaged && !combatSuppressed(snapshot)) {
+            if (!paused && reengaged && !suppressed) {
                 inCombat = true;
                 combatQuietTimer.reset();
                 triggers.add(StabilizedTrigger.COMBAT_START);
                 LOGGER.debug("inCombat flipped true");
+                if (combatHoldActive) {
+                    // Cancel during the hold resumes the fight already in progress.
+                    combatMusicReady = true;
+                } else {
+                    maybeReadyCombatMusic(snapshot);
+                }
             }
             return;
         }
+
+        maybeReadyCombatMusic(snapshot);
 
         boolean quiet = !combatDamagedRecently && !countingAggro;
         if (quiet) {
             combatQuietTimer.tick(paused);
             if (!paused && combatQuietTimer.hasReached(COMBAT_EXIT_QUIET_MILLIS)) {
                 inCombat = false;
+                combatMusicReady = false;
+                engagementTimers.clear();
                 triggers.add(StabilizedTrigger.COMBAT_END);
                 LOGGER.debug("inCombat flipped false");
             }
@@ -313,6 +356,47 @@ public final class ContextStabilizer {
             combatQuietTimer.reset();
             combatQuietTimer.tick(paused);
         }
+    }
+
+    private void updateEngagementTimers(ContextSnapshot snapshot, boolean paused) {
+        List<CombatThreatMob> counting = snapshot.resolvedCombatThreatMobs();
+        Map<Integer, Boolean> seen = new HashMap<>();
+        for (CombatThreatMob mob : counting) {
+            if (mob == null) {
+                continue;
+            }
+            seen.put(mob.entityId(), Boolean.TRUE);
+            PauseAwareTimer timer = engagementTimers.get(mob.entityId());
+            if (timer == null) {
+                timer = new PauseAwareTimer(clock);
+                engagementTimers.put(mob.entityId(), timer);
+            } else {
+                timer.tick(paused);
+            }
+        }
+        engagementTimers.keySet().removeIf(id -> !seen.containsKey(id));
+    }
+
+    private void maybeReadyCombatMusic(ContextSnapshot snapshot) {
+        if (combatMusicReady || !inCombat) {
+            return;
+        }
+        if (CombatThreatThreshold.met(
+                combatIntensity,
+                snapshot.resolvedCombatThreatMobs(),
+                engagementSnapshot(),
+                snapshot.recentMobDamageHp())) {
+            combatMusicReady = true;
+            LOGGER.debug("Combat music threat threshold met");
+        }
+    }
+
+    private Map<Integer, Long> engagementSnapshot() {
+        Map<Integer, Long> elapsed = new HashMap<>();
+        for (Map.Entry<Integer, PauseAwareTimer> entry : engagementTimers.entrySet()) {
+            elapsed.put(entry.getKey(), entry.getValue().elapsedMillis());
+        }
+        return elapsed;
     }
 
     private static boolean combatSuppressed(ContextSnapshot snapshot) {
@@ -444,7 +528,8 @@ public final class ContextStabilizer {
     }
 
     private StabilizerTick result(List<StabilizedTrigger> triggers) {
-        return new StabilizerTick(settled, triggers, inCombat, nearBoss, structureTriggersEnabled);
+        return new StabilizerTick(
+                settled, triggers, inCombat, nearBoss, structureTriggersEnabled, combatMusicReady);
     }
 
     private static final class DwellCandidate {

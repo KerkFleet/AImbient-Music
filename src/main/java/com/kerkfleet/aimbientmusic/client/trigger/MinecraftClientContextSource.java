@@ -145,6 +145,8 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 state.getMoonPhase(),
                 state.getVisibleHostileCountWithin12(),
                 state.getCountingAggroMobCount(),
+                gatherer.getLastCombatThreatMobs(),
+                gatherer.getLastRecentMobDamageHp(),
                 state.getTimeSinceLastCombatDamage());
     }
 

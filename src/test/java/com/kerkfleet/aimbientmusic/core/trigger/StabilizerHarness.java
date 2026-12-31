@@ -15,8 +15,12 @@ final class StabilizerHarness {
     StabilizerTick lastTick;
 
     StabilizerHarness(long seed) {
+        this(seed, CombatIntensity.DEFAULT);
+    }
+
+    StabilizerHarness(long seed, CombatIntensity intensity) {
         this.clock = new MutableClock(0L);
-        this.stabilizer = new ContextStabilizer(clock, new Random(seed));
+        this.stabilizer = new ContextStabilizer(clock, new Random(seed), intensity);
     }
 
     StabilizerTick observe(ContextSnapshot snapshot) {
