@@ -89,6 +89,9 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 activityDetector.mining(),
                 state.isSprinting(),
                 state.getMovementSpeed());
+        if (state.isSpectator()) {
+            activity = "spectator";
+        }
         LocationClassifier.Location location = LocationClassifier.classify(
                 state.isEyesInWater(),
                 state.canSeeSky(),
