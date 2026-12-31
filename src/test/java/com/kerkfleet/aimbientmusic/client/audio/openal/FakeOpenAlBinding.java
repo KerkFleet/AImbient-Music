@@ -28,6 +28,7 @@ final class FakeOpenAlBinding implements OpenAlBinding {
     private int nextId = 1;
     private boolean available = true;
     private boolean throwOnIsSource;
+    private int queuedAtLastPlay;
 
     FakeOpenAlBinding(FakeClock clock) {
         this.clock = clock;
@@ -116,6 +117,18 @@ final class FakeOpenAlBinding implements OpenAlBinding {
             }
         }
         return false;
+    }
+
+    int queuedBufferCount() {
+        int total = 0;
+        for (Source source : sources.values()) {
+            total += source.queued.size();
+        }
+        return total;
+    }
+
+    int queuedAtLastPlay() {
+        return queuedAtLastPlay;
     }
 
     float sourceGain(int sourceId) {
@@ -221,6 +234,7 @@ final class FakeOpenAlBinding implements OpenAlBinding {
             return;
         }
         update(target);
+        queuedAtLastPlay = target.queued.size();
         if (target.state != PLAYING) {
             target.playAnchorMillis = clock.millis();
             target.state = PLAYING;

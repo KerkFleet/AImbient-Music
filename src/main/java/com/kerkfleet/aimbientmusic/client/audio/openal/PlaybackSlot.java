@@ -156,14 +156,39 @@ final class PlaybackSlot {
             freeBuffers.addLast(buffers[i]);
         }
         this.occupied = true;
-        fillFreeBuffers();
+        prebuffer();
         if (!hasQueuedAudio() && decoderEnded) {
             throw new IOException("Vorbis stream produced no playable buffers");
         }
     }
 
+    /**
+     * Decodes and queues the first streaming buffers on the audio thread.
+     * Callers start the source only after this has queued playable audio.
+     *
+     * @throws IOException when the first decode fails
+     */
+    void prebuffer() throws IOException {
+        if (!occupied || started) {
+            return;
+        }
+        fillFreeBuffers();
+    }
+
     void startSource() {
         if (!occupied || started) {
+            return;
+        }
+        if (!hasQueuedAudio()) {
+            try {
+                prebuffer();
+            } catch (IOException ex) {
+                decodeFailed = true;
+                decoderEnded = true;
+                return;
+            }
+        }
+        if (!hasQueuedAudio()) {
             return;
         }
         al.sourcePlay(source);
