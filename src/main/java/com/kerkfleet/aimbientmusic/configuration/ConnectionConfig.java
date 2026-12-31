@@ -1,6 +1,8 @@
 package com.kerkfleet.aimbientmusic.configuration;
 
 import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -20,7 +22,8 @@ public final class ConnectionConfig {
 
     private static final Logger LOGGER = LogManager.getLogger(ConnectionConfig.class);
 
-    static final int DEFAULT_FREE_PACK_CACHE_MB = 250;
+    static final int DEFAULT_FREE_PACK_CACHE_MB = 0;
+    static final int LEGACY_DEFAULT_FREE_PACK_CACHE_MB = 250;
     static final int DEFAULT_SESSION_CACHE_MB = 200;
     static final URI DEFAULT_SERVER_URL = HostAllowlist.DEFAULT_SERVER_URL;
     static final URI DEFAULT_FREE_PACK_CATALOG_URL = HostAllowlist.DEFAULT_FREE_PACK_CATALOG_URL;
@@ -66,8 +69,8 @@ public final class ConnectionConfig {
     }
 
     /**
-     * Spec defaults: hosted mode, hardcoded production URLs, 250 MB free-pack
-     * cache, 200 MB session cache.
+     * Spec defaults: hosted mode, hardcoded production URLs, unlimited
+     * catalog cache, 200 MB session cache.
      *
      * @return default connection settings
      */
@@ -95,6 +98,7 @@ public final class ConnectionConfig {
             return defaults();
         }
         ignoreLegacyServerKeys(config);
+        int freePackCacheMb = migrateAndReadFreePackCacheMb(config);
         return new ConnectionConfig(
                 readMode(config),
                 readEndpoint(config, MusicConfigDefaults.Connection.SERVER_URL, DEFAULT_SERVER_URL),
@@ -102,7 +106,7 @@ public final class ConnectionConfig {
                         config,
                         MusicConfigDefaults.Connection.FREE_PACK_CATALOG_URL,
                         DEFAULT_FREE_PACK_CATALOG_URL),
-                readCacheMb(config, MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB, DEFAULT_FREE_PACK_CACHE_MB),
+                freePackCacheMb,
                 readCacheMb(config, MusicConfigDefaults.Connection.SESSION_CACHE_MB, DEFAULT_SESSION_CACHE_MB),
                 readLlmBaseUrl(config),
                 readLlmModel(config),
@@ -333,6 +337,126 @@ public final class ConnectionConfig {
         LOGGER.warn("Rejected {} value; URL must be https on an allowlisted host. Using the hardcoded default",
                 path.getPath());
         return null;
+    }
+
+    /**
+     * One-time migration of the old 250 MB catalog-cache default, then read
+     * {@code connection.free_pack_cache_mb}. {@code 0} is unlimited.
+     */
+    private static int migrateAndReadFreePackCacheMb(IConfigurationManager config) {
+        boolean migrated = isCacheLimitMigrated(config);
+        boolean userHasCacheKey = hasUserPath(
+                config, MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB.getPath());
+        Object raw = readRaw(config, MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB.getPath());
+        Integer parsed = asCacheMbAllowingZero(raw);
+        int resolved;
+        boolean rewriteCache = false;
+        if (!migrated) {
+            if (!userHasCacheKey || isLegacyDefaultCacheMb(raw)) {
+                resolved = DEFAULT_FREE_PACK_CACHE_MB;
+                rewriteCache = true;
+            } else if (parsed != null) {
+                resolved = parsed.intValue();
+            } else {
+                resolved = warnInvalidFreePackCacheMb(raw);
+            }
+            persistCacheLimitMigration(config, rewriteCache, resolved);
+        } else if (!userHasCacheKey) {
+            resolved = DEFAULT_FREE_PACK_CACHE_MB;
+        } else if (parsed != null) {
+            resolved = parsed.intValue();
+        } else {
+            resolved = warnInvalidFreePackCacheMb(raw);
+        }
+        return resolved;
+    }
+
+    private static boolean isCacheLimitMigrated(IConfigurationManager config) {
+        Object raw = readRaw(config, MusicConfigDefaults.Connection.FREE_PACK_CACHE_LIMIT_MIGRATED.getPath());
+        if (raw instanceof Boolean flag) {
+            return flag.booleanValue();
+        }
+        if (raw == null) {
+            return false;
+        }
+        return Boolean.parseBoolean(raw.toString().trim());
+    }
+
+    private static boolean isLegacyDefaultCacheMb(Object raw) {
+        Integer parsed = asCacheMbAllowingZero(raw);
+        return parsed != null && parsed.intValue() == LEGACY_DEFAULT_FREE_PACK_CACHE_MB;
+    }
+
+    private static int warnInvalidFreePackCacheMb(Object raw) {
+        LOGGER.warn("Invalid {} value '{}'; using unlimited catalog cache",
+                MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB.getPath(), raw);
+        return DEFAULT_FREE_PACK_CACHE_MB;
+    }
+
+    private static void persistCacheLimitMigration(
+            IConfigurationManager config, boolean rewriteCache, int cacheMb) {
+        if (!(config instanceof YamlConfigurationManager yaml)) {
+            return;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        if (rewriteCache) {
+            values.put(MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB.getPath(), Integer.valueOf(cacheMb));
+        }
+        values.put(
+                MusicConfigDefaults.Connection.FREE_PACK_CACHE_LIMIT_MIGRATED.getPath(),
+                Boolean.TRUE);
+        try {
+            yaml.persistLoadedValues(values);
+        } catch (RuntimeException failure) {
+            LOGGER.warn(
+                    "Could not save {}; using the migrated catalog cache limit for this session",
+                    MusicConfigDefaults.Connection.FREE_PACK_CACHE_LIMIT_MIGRATED.getPath());
+        }
+    }
+
+    private static boolean hasUserPath(IConfigurationManager config, String path) {
+        if (config instanceof YamlConfigurationManager yaml) {
+            return yaml.hasLoadedPath(path);
+        }
+        try {
+            return config.getSource() != null && config.getSource().getAllPaths().contains(path);
+        } catch (RuntimeException failure) {
+            LOGGER.debug("Could not inspect {}: {}", path, failure.getMessage());
+            return false;
+        }
+    }
+
+    private static Object readRaw(IConfigurationManager config, String path) {
+        try {
+            if (config instanceof YamlConfigurationManager yaml) {
+                return yaml.rawValue(path);
+            }
+            if (config.getSource() != null) {
+                return config.getSource().getValue(ConfigPath.of(path, Object.class));
+            }
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Could not read {}: {}", path, failure.getMessage());
+        }
+        return null;
+    }
+
+    private static Integer asCacheMbAllowingZero(Object raw) {
+        if (raw instanceof Number number) {
+            double value = number.doubleValue();
+            if (value == Math.rint(value) && value >= 0 && value <= Integer.MAX_VALUE) {
+                return Integer.valueOf((int) value);
+            }
+            return null;
+        }
+        if (raw == null) {
+            return null;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.toString().trim());
+            return parsed >= 0 ? Integer.valueOf(parsed) : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private static int readCacheMb(IConfigurationManager config, ConfigPath<Integer> path, int fallback) {

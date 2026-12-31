@@ -151,8 +151,11 @@ connection:
   # Hosted mode does not download pack files until this is accepted.
   # Declined falls back to local_only.
   free_pack_download_consent: unset
-  # Persistent on-disk cache cap for Creator-Funded Catalog tracks (MB); LRU eviction.
-  free_pack_cache_mb: 250
+  # 0 = no limit (default). Set a size in MB to cap downloaded Creator-Funded Catalog tracks;
+  # oldest played tracks are removed first.
+  free_pack_cache_mb: 0
+  # Written by the mod after the one-time catalog cache-limit migration.
+  free_pack_cache_limit_migrated: false
   # Session-only cache cap for paid Library Pass tracks (MB).
   session_cache_mb: 200
   # Optional LLM chat completions URL. Used only when the credentials LLM key is set.

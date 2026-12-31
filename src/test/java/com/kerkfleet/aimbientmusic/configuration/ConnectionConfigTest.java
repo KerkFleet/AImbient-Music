@@ -47,14 +47,14 @@ class ConnectionConfigTest {
     }
 
     @Test
-    @DisplayName("Fresh config defaults connection.mode to hosted and cache caps to 250/200")
+    @DisplayName("Fresh config defaults connection.mode to hosted and cache caps to 0/200")
     void freshConfigDefaultsToHosted() throws Exception {
         configManager = newManager();
 
         ConnectionConfig connection = ConnectionConfig.load(configManager);
 
         assertEquals(ConnectionMode.HOSTED, connection.mode());
-        assertEquals(250, connection.freePackCacheMb());
+        assertEquals(0, connection.freePackCacheMb());
         assertEquals(200, connection.sessionCacheMb());
         assertEquals("https://api.aimbientmusic.com", connection.serverUrl().orElseThrow().toString());
         assertEquals("https://cdn.aimbientmusic.com/free-pack/catalog.json",
@@ -70,12 +70,13 @@ class ConnectionConfigTest {
         assertFalse(connection.allowsFreePackDownload());
         assertEquals("unset",
                 configManager.getConfig(MusicConfigDefaults.Connection.FREE_PACK_DOWNLOAD_CONSENT));
-        assertEquals(250, configManager.getConfig(MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB));
+        assertEquals(0, configManager.getConfig(MusicConfigDefaults.Connection.FREE_PACK_CACHE_MB));
         assertEquals(200, configManager.getConfig(MusicConfigDefaults.Connection.SESSION_CACHE_MB));
         String defaults = Files.readString(defaultsFile);
         assertTrue(defaults.contains("mode: hosted"));
         assertTrue(defaults.contains("free_pack_download_consent: unset"));
-        assertTrue(defaults.contains("free_pack_cache_mb: 250"));
+        assertTrue(defaults.contains("free_pack_cache_mb: 0"));
+        assertTrue(defaults.contains("0 = no limit (default)"));
         assertTrue(defaults.contains("session_cache_mb: 200"));
         assertFalse(defaults.contains("hosted_account_token"));
         assertFalse(defaults.contains("stability_api_key"));

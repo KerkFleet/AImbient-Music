@@ -1717,12 +1717,25 @@ public final class MusicConfigDefaults {
                                 "unset",
                                 "Creator-Funded Catalog download consent (unset/accepted/declined)");
 
-                /** Persistent Free Music Pack cache cap in megabytes. */
+                /**
+                 * Persistent Creator-Funded Catalog cache cap in megabytes.
+                 * {@code 0} means unlimited.
+                 */
                 public static final ConfigPath<Integer> FREE_PACK_CACHE_MB = ConfigPath.of(
                                 "connection.free_pack_cache_mb",
                                 Integer.class,
-                                250,
-                                "Persistent Creator-Funded Catalog cache cap in megabytes");
+                                0,
+                                "Persistent Creator-Funded Catalog cache cap in megabytes; 0 is unlimited");
+
+                /**
+                 * One-time marker written after migrating the old 250 MB catalog
+                 * cache default to unlimited.
+                 */
+                public static final ConfigPath<Boolean> FREE_PACK_CACHE_LIMIT_MIGRATED = ConfigPath.of(
+                                "connection.free_pack_cache_limit_migrated",
+                                Boolean.class,
+                                Boolean.FALSE,
+                                "True after the one-time catalog cache-limit migration");
 
                 /** Session-only Library Pass cache cap in megabytes. */
                 public static final ConfigPath<Integer> SESSION_CACHE_MB = ConfigPath.of(
