@@ -99,7 +99,7 @@ Settings that exist in the YAML file include:
 
   A tough mob needs 6 s of continuous engagement at every intensity, unless another row is met first. Each mob has its own timer. That timer resets when the mob stops counting. Changing Combat Intensity during a fight applies at the next combat decision and does not cut current combat music.
 - **Combat generation wait** — `music_system.algorithm.combat_detection.generation_wait_seconds` (default `8.0`). Missing or unset uses 8 s. Ambient and boss generation waits stay 20 s.
-- **Combat play floor** — `music_system.algorithm.combat_detection.min_play_seconds` (default `15.0`, range `15.0`-`45.0`). Missing or unset uses 15 s. Combat ends after a 5 s quiet wait once no counting aggro remains. During that wait or the minimum-play hold, counting aggro returning, an aggro mob hitting the player, the player hitting a hostile or angry neutral, or a hostile or aggro mob trading damage keeps the same combat track. Nearby mobs that are not counting, hits on passives or unprovoked neutrals, and fall, lava, fire, or drowning damage do not cancel the wait.
+- **Combat play floor** — `music_system.algorithm.combat_detection.min_play_seconds` (default `15.0`, range `15.0`-`45.0`). Missing or unset uses 15 s. If combat ends before combat music has played 15 s, the current track keeps playing until 15 s, then the 6 s fade starts. If combat ends at or after 15 s, the 6 s fade starts immediately. Combat ends after a 5 s quiet wait once no counting aggro remains. During that wait or the minimum-play hold, counting aggro returning, an aggro mob hitting the player, the player hitting a hostile or angry neutral, or a hostile or aggro mob trading damage keeps the same combat track. Nearby mobs that are not counting, hits on passives or unprovoked neutrals, and fall, lava, fire, or drowning damage do not cancel the wait. After a cancel, a new full 5 s quiet wait starts once those signals are gone again.
 - **Combat and boss loop cap** — `music_system.algorithm.combat_detection.loop_cap` (default `3`, range `1`-`10`). Missing or unset uses 3.
 - **Post-combat re-entry cooldown** — `music_system.algorithm.combat_detection.reentry_cooldown_seconds` (default `60.0`, range `45.0`-`60.0`). Missing or unset uses 60 s. Boss starts ignore this cooldown.
 - **Continuous combat stretch** — `music_system.algorithm.combat_detection.marathon_seconds` (default `420.0`, range `360.0`-`480.0`). Missing or unset uses 7 min.
@@ -135,6 +135,21 @@ Offline players can drop `.ogg` or `.wav` files into `config/aimbient-music/trac
 Hosted account sign-in is optional. On the status screen, **Sign In** appears when no account token is saved, and **Account** appears when a token is saved. Opening that screen makes no network request. **Start Sign In** shows a short code. **Open Browser** opens the AImbient Music sign-in page, where you approve the link. **Copy Code** and **Copy Link** copy those values. No passwords or payment details are entered in Minecraft. Creator-Funded Catalog, Local, and BYOK work without an account. When a token is saved, **Account** shows account status, **Open Account Page**, and **Sign Out**.
 
 Keep `config/aimbient-music-credentials.yml` private. Modpack authors must exclude that file from exports. Sign-in writes the hosted account token into that same file.
+
+Generation and save errors can post a one-time client chat notice prefixed `[AImbient]`. Each error type posts once per game session. A game session lasts from launching Minecraft until closing it. Death, leaving a world, and joining or rejoining a world do not reset the notice. An error while you are not in a world shows once when you next enter a world. Timeouts and errors that recover on their own post nothing. Notices say what failed and what still works, and they never include keys, tokens, or response bodies. The English defaults are:
+
+- Prompt enhancement is off because the OpenAI key was rejected. Music still generates normally.
+- New music generation is off for this session because the Stability key was rejected. Saved tracks still play.
+- New music generation is off for this session because Stability is out of credits or reported a billing error. Check your Stability account. Saved tracks still play.
+- Hosted generation is unavailable because your sign-in expired or is invalid. Sign in again from the AImbient screen. Saved tracks still play.
+- You are out of Hosted credits. Saved tracks and catalog tracks still play.
+- Your Library Pass has ended. Saved tracks and catalog tracks still play.
+- The Hosted service can't be reached. Saved tracks will play until the service is back.
+- AImbient couldn't save a track because the disk is full or the folder isn't writable. Previously saved tracks still play.
+- BYOK generation reached the hourly cap. Saved tracks keep playing.
+- BYOK generation paused after repeated failures. Saved tracks keep playing.
+- Hosted generation is rate limited. Saved tracks keep playing.
+- Hosted generation reached the spend cap. Saved tracks keep playing.
 
 ## Network disclosure
 
@@ -200,6 +215,8 @@ Implemented in this repository:
 - Mod structure, YAML configuration, and the 5-layer pipeline
 - Client audio playback, vanilla music silencing, and local track loading
 - Context gathering and trigger detection
+- Aggro combat, Combat Intensity, a 15 s combat play floor, and a 5 s quiet wait
+- One-time session chat notices for generation and save errors
 - Similarity-based track selection, cooldowns, and probability rolls
 - Connection modes, Creator-Funded Catalog selection, and offline local fallback
 - Status screen from Forge Mods Config, the Open Config Screen keybind, Sign In, Account, Sign Out, Docs, and the config-folder opener

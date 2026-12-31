@@ -21,4 +21,4 @@ Known music mods (`musictriggers`, `musichud`, `dynamicmusic`, `ambientmusic`, `
 
 A dedicated server loads the mod and does not start the client pipeline. `ClientEvents` is registered once, from client setup. Logout and client-level unload stop claimed audio.
 
-Client combat reads health drops, the last damage source, and nearby hostile health. Player hurt tick stamps stay unset on `LocalPlayer`, so they are only a fallback. Nearby zombies count as hostiles from the client entity scan, including the rendering list when the AABB query reports none. Nearby structures use the structure registry id, not the shared structure type, and only already-loaded chunks within two chunks of the player are read.
+Client combat counts aggro from synced mob signals, line of sight, and damage traded with the player. Nearby hostiles that are not counting do not start or hold combat. Combat ends after a 5 s quiet wait. Session error notices post as client chat with the `[AImbient]` prefix, once per game session per error type. Nearby structures use the structure registry id, not the shared structure type, and only already-loaded chunks within two chunks of the player are read.

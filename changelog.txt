@@ -1,5 +1,6 @@
 AImbient Music
 ====
+ - Public docs describe aggro combat, Combat Intensity, the 15 s play floor, the 5 s quiet wait, and one-time session error notices.
  - Signed-in Hosted players report a flag for a hosted-generated track.
  - Public docs list only working settings, hotkeys, cache, flags, and Creator-Funded Catalog naming.
  - Flag & Skip on F7 records a local flag and skips the playing track.
