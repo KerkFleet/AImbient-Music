@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic.client.audio.openal;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -19,6 +20,7 @@ import com.kerkfleet.aimbientmusic.domain.models.PlaybackOptions;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackSnapshot;
 import com.kerkfleet.aimbientmusic.domain.models.TransitionMode;
 import com.kerkfleet.aimbientmusic.foundation.LogSanitizer;
+import com.kerkfleet.aimbientmusic.library.WavLoudnessTrim;
 
 /**
  * Dist.CLIENT 2-slot OpenAL streaming implementation of {@link AudioPlaybackPort}.
@@ -135,6 +137,14 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
     @Override
     public void play(LibraryTrack track, PlaybackOptions options) {
         long gen = generation.incrementAndGet();
+        if (track != null) {
+            Path file = track.file();
+            WavLoudnessTrim.schedulePrepare(file).whenComplete((gain, error) -> {
+                if (gain != null) {
+                    enqueue(() -> applyPreparedTrim(file, gain.floatValue()));
+                }
+            });
+        }
         enqueue(() -> acceptPlay(gen, track, options));
     }
 
@@ -381,13 +391,25 @@ public final class OpenAlStreamingPlayback implements AudioPlaybackPort, AutoClo
         }
     }
 
+    private void applyPreparedTrim(Path file, float gain) {
+        if (file == null) {
+            return;
+        }
+        if (current != null && current.matchesFile(file)) {
+            current.setTrimGain(gain);
+        }
+        if (incoming != null && incoming.matchesFile(file)) {
+            incoming.setTrimGain(gain);
+        }
+    }
+
     private void openSlot(PlaybackSlot slot, PlayRequest request, boolean loop) throws IOException {
         VorbisDecoder decoder = decoderFactory.create();
         try {
             decoder.open(request.track.file());
-            // Streaming thread only: reuse cached WAV gain, or measure once off the tick thread.
-            float trim = WavLoudnessTrim.gainFor(request.track.file());
-            slot.prepare(request.track.id(), decoder, loop, trim);
+            // Start path reads stored or cached gain only. Full-file measure stays off this path.
+            float trim = WavLoudnessTrim.gainForPlayback(request.track.file());
+            slot.prepare(request.track.id(), decoder, loop, trim, request.track.file());
             LOGGER.info(
                     "Playback start track={} gain={}",
                     LogSanitizer.sanitize(request.track.id()),

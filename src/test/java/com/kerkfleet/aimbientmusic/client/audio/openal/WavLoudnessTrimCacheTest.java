@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.kerkfleet.aimbientmusic.domain.models.FadeReason;
+import com.kerkfleet.aimbientmusic.library.WavLoudnessTrim;
 
 /**
  * Loudness gain is measured once per WAV identity and reused on replay.
@@ -66,9 +67,10 @@ class WavLoudnessTrimCacheTest {
             harness.playback.play(
                     PlaybackHarness.track("replay", "replay.wav", file),
                     PlaybackHarness.start(0L, 0L, false));
+            assertTrue(WavLoudnessTrim.awaitPrepare(file, 5_000L), "off-path measure finishes");
             harness.playback.pump();
             float firstTrim = harness.playback.slotTrimGain(0);
-            assertEquals(1L, WavLoudnessTrim.fullFileDecodeCount(), "first open measures once");
+            assertEquals(1L, WavLoudnessTrim.fullFileDecodeCount(), "first open measures once off the start path");
             assertTrue(firstTrim > 1.0f, "quiet fixture should be boosted, trim=" + firstTrim);
 
             harness.playback.stopAll(FadeReason.HARD_STOP);
