@@ -461,7 +461,8 @@ class MusicDirectorInFlightGenerationTest {
                 DirectorSettings.DEFAULT_COMBAT_LOOP_CAP,
                 DirectorSettings.DEFAULT_COMBAT_REENTRY_COOLDOWN_MILLIS,
                 DirectorSettings.DEFAULT_COMBAT_MARATHON_MILLIS,
-                DirectorSettings.DEFAULT_COMBAT_MARATHON_BREATHER_MILLIS);
+                DirectorSettings.DEFAULT_COMBAT_MARATHON_BREATHER_MILLIS,
+                DirectorSettings.AUTO_FADE_IN_MILLIS);
     }
 
     private static ContextSnapshot nether() {

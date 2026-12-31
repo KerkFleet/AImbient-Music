@@ -435,8 +435,8 @@ class YamlConfigurationSourceTest {
         assertEquals("balanced", created.getValue(ConfigPath.of(
                 "music_system.player_settings.music_frequency", String.class)));
         assertEquals(500, created.getValue(ConfigPath.of("library.max_cache_mb", Integer.class)));
-        assertEquals(Boolean.TRUE, created.getValue(ConfigPath.of(
-                "music_system.audio.playback.disable_vanilla_music", Boolean.class)));
+        assertEquals("auto", created.getValue(ConfigPath.of(
+                "music_system.audio.playback.fade_in_duration", String.class)));
     }
 
     @Test
@@ -543,7 +543,7 @@ class YamlConfigurationSourceTest {
                 "music_system.player_settings.track_length",
                 "music_system.player_settings.generation_frequency",
                 "music_system.audio.volume.master",
-                "music_system.audio.playback.disable_vanilla_music",
+                "music_system.audio.playback.fade_out_duration",
                 "music_system.debug.enable_logging",
                 "music_system.algorithm.biome_categorization.forest_tags",
                 "library.max_cache_mb",
@@ -556,8 +556,8 @@ class YamlConfigurationSourceTest {
         }
         assertEquals("sparse", flatSource.getValue(ConfigPath.of(
                 "music_system.player_settings.music_frequency", String.class)));
-        assertEquals(Boolean.FALSE, flatSource.getValue(ConfigPath.of(
-                "music_system.audio.playback.disable_vanilla_music", Boolean.class)));
+        assertEquals(6.0d, flatSource.getValue(ConfigPath.of(
+                "music_system.audio.playback.fade_out_duration", Double.class)));
 
         flatSource.save();
         String saved = Files.readString(flatFile);
@@ -567,6 +567,7 @@ class YamlConfigurationSourceTest {
         assertFalse(saved.contains("unknown:"), saved);
         assertFalse(saved.contains("extra:"), saved);
         assertTrue(saved.contains("music_frequency: sparse"), saved);
+        assertFalse(saved.contains("disable_vanilla_music"), saved);
         assertTrue(saved.indexOf("player_settings:") < saved.indexOf("audio:"), saved);
 
         YamlConfigurationSource reloaded = new YamlConfigurationSource(flatFile, defaults);
@@ -668,7 +669,9 @@ class YamlConfigurationSourceTest {
         assertTrue(yaml.indexOf("music_frequency:") < yaml.indexOf("track_length:"), yaml);
         assertTrue(yaml.indexOf("track_length:") < yaml.indexOf("generation_frequency:"), yaml);
         assertTrue(yaml.indexOf("\n  mode:") < yaml.indexOf("server_url:"), yaml);
-        assertFalse(yaml.contains("forest_tags: ["), yaml);
+        assertTrue(yaml.contains("forest_tags: []") || yaml.contains("forest_tags:\n"), yaml);
+        assertFalse(yaml.contains("forest_tags: [\""), yaml);
+        assertFalse(yaml.contains("forest_tags: [ "), yaml);
     }
 
     private static void assertNoDottedKeys(String yaml) {
@@ -697,7 +700,13 @@ class YamlConfigurationSourceTest {
                 "schema_version",
                 "\n  triggers:",
                 "\n  strategies:",
-                "\n  server:");
+                "\n  server:",
+                "disable_vanilla_music",
+                "temperature_threshold",
+                "enable_temperature_fallback",
+                "nether_category_override",
+                "end_category_override",
+                "log_categorization_decisions");
         for (String token : tokens) {
             assertFalse(yaml.contains(token), token);
         }

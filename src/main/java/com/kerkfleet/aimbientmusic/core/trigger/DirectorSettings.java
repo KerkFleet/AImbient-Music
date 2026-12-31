@@ -25,6 +25,7 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
  * @param combatReentryCooldownMillis  post-combat re-entry cooldown, default 60 s
  * @param combatMarathonMillis         continuous combat-music stretch, default 7 min
  * @param combatMarathonBreatherMillis combat-music cooldown after a marathon stretch, default 150 s
+ * @param fadeInMillis                 fixed ambient start fade, or 0 for auto 2-6 s
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -43,7 +44,8 @@ public record DirectorSettings(
         int combatLoopCap,
         long combatReentryCooldownMillis,
         long combatMarathonMillis,
-        long combatMarathonBreatherMillis) {
+        long combatMarathonBreatherMillis,
+        long fadeInMillis) {
 
     static final double DEFAULT_SOFT_TRIGGER_ROLL = 0.70;
     static final double DEFAULT_VIGNETTE_CHANCE = 0.17;
@@ -69,6 +71,9 @@ public record DirectorSettings(
     static final long DEFAULT_COMBAT_MARATHON_BREATHER_MILLIS = 150_000L;
     static final long MIN_COMBAT_MARATHON_BREATHER_MILLIS = 120_000L;
     static final long MAX_COMBAT_MARATHON_BREATHER_MILLIS = 180_000L;
+    public static final long AUTO_FADE_IN_MILLIS = 0L;
+    static final long MIN_FADE_IN_MILLIS = 500L;
+    static final long MAX_FADE_IN_MILLIS = 15_000L;
 
     /**
      * Rejects missing enums and clamps numeric ranges.
@@ -100,6 +105,11 @@ public record DirectorSettings(
                 combatMarathonBreatherMillis,
                 MIN_COMBAT_MARATHON_BREATHER_MILLIS,
                 MAX_COMBAT_MARATHON_BREATHER_MILLIS);
+        if (fadeInMillis <= 0L) {
+            fadeInMillis = AUTO_FADE_IN_MILLIS;
+        } else {
+            fadeInMillis = clamp(fadeInMillis, MIN_FADE_IN_MILLIS, MAX_FADE_IN_MILLIS);
+        }
     }
 
     /**
@@ -122,7 +132,8 @@ public record DirectorSettings(
                 DEFAULT_COMBAT_LOOP_CAP,
                 DEFAULT_COMBAT_REENTRY_COOLDOWN_MILLIS,
                 DEFAULT_COMBAT_MARATHON_MILLIS,
-                DEFAULT_COMBAT_MARATHON_BREATHER_MILLIS);
+                DEFAULT_COMBAT_MARATHON_BREATHER_MILLIS,
+                AUTO_FADE_IN_MILLIS);
     }
 
     /**
@@ -326,12 +337,42 @@ public record DirectorSettings(
     }
 
     /**
+     * Returns a copy with a different ambient start fade.
+     *
+     * @param millis fixed fade milliseconds, or 0 for auto
+     * @return updated settings
+     */
+    public DirectorSettings withFadeInMillis(long millis) {
+        return copy(
+                musicFrequency,
+                trackLength,
+                generationFrequency,
+                fadeOutMillis,
+                combatGenerationWaitMillis,
+                combatMinPlayMillis,
+                combatLoopCap,
+                combatReentryCooldownMillis,
+                combatMarathonMillis,
+                combatMarathonBreatherMillis,
+                millis);
+    }
+
+    /**
      * {@code 0%} is library-only and never requests generation.
      *
      * @return true when generation may be requested
      */
     public boolean requestsGeneration() {
         return generationFrequency > 0;
+    }
+
+    /**
+     * True when ambient starts keep the random 2.0-6.0 s fade.
+     *
+     * @return whether fade-in is auto
+     */
+    public boolean fadeInAuto() {
+        return fadeInMillis <= 0L;
     }
 
     private DirectorSettings copy(
@@ -345,6 +386,32 @@ public record DirectorSettings(
             long reentry,
             long marathon,
             long marathonBreather) {
+        return copy(
+                frequency,
+                length,
+                generation,
+                fadeOut,
+                combatWait,
+                minPlay,
+                loopCap,
+                reentry,
+                marathon,
+                marathonBreather,
+                fadeInMillis);
+    }
+
+    private DirectorSettings copy(
+            MusicFrequency frequency,
+            TrackLengthPreference length,
+            int generation,
+            long fadeOut,
+            long combatWait,
+            long minPlay,
+            int loopCap,
+            long reentry,
+            long marathon,
+            long marathonBreather,
+            long fadeIn) {
         return new DirectorSettings(
                 frequency,
                 length,
@@ -359,7 +426,8 @@ public record DirectorSettings(
                 loopCap,
                 reentry,
                 marathon,
-                marathonBreather);
+                marathonBreather,
+                fadeIn);
     }
 
     private static int clamp(int value, int min, int max) {

@@ -121,8 +121,6 @@ class LiveLibraryReclaimRegressionTest {
                     "fallback must emit the vanilla hand-back log line");
 
             IConfigurationManager config = mock(IConfigurationManager.class);
-            when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC))
-                    .thenReturn(true);
             when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
             StatusSnapshot snapshot = StatusSnapshot.read(
                     config, manager.hasPlayableMusic(), false, false, modeLine);

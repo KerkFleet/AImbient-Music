@@ -30,7 +30,7 @@ class StatusSnapshotTest {
     @DisplayName("A config read failure is shown as missing config")
     void configReadFailure() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC))
+        when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING))
                 .thenThrow(new IllegalStateException("defaults missing"));
 
         StatusSnapshot snapshot = StatusSnapshot.read(config, true, true, false);
@@ -44,7 +44,6 @@ class StatusSnapshotTest {
     @DisplayName("Readable config reports vanilla, debug, and yield state")
     void readableConfig() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
 
         StatusSnapshot snapshot = StatusSnapshot.read(config, true, false, false);
@@ -64,7 +63,6 @@ class StatusSnapshotTest {
     @DisplayName("Player toggle off shows the existing disabled status line")
     void playerDisabledShowsDisabledStatusLine() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
         when(config.getConfig(org.mockito.ArgumentMatchers.argThat(
                 path -> path != null && "music_system.player_settings.enabled".equals(path.getPath()))))
@@ -80,7 +78,6 @@ class StatusSnapshotTest {
     @DisplayName("Empty-tracks fallback summary says vanilla music is left running")
     void fallbackSummarySaysVanillaMusicLeftRunning() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
 
         StatusSnapshot snapshot = StatusSnapshot.read(
@@ -98,7 +95,6 @@ class StatusSnapshotTest {
     @DisplayName("Hourly cap adds one status line and keeps the existing four")
     void hourlyCapAddsStatusLine() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
 
         StatusSnapshot snapshot = StatusSnapshot.read(
@@ -116,7 +112,6 @@ class StatusSnapshotTest {
     @DisplayName("Failure breaker adds one paused status line and keeps the existing four")
     void failureBreakerAddsPausedStatusLine() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
 
         StatusSnapshot snapshot = StatusSnapshot.read(
@@ -133,7 +128,6 @@ class StatusSnapshotTest {
     @DisplayName("When both flags are set, the paused line wins so the compact viewport still fits")
     void pausedLineWinsWhenCapAndBreakerAreBothSet() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
 
         StatusSnapshot snapshot = StatusSnapshot.read(
@@ -149,7 +143,6 @@ class StatusSnapshotTest {
     @DisplayName("Hosted rate limit adds one status line and keeps the existing four")
     void hostedRateLimitAddsStatusLine() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
 
         StatusSnapshot snapshot = StatusSnapshot.read(
@@ -168,7 +161,6 @@ class StatusSnapshotTest {
     @DisplayName("Hosted spend cap adds one status line and keeps the existing four")
     void hostedSpendCapAddsStatusLine() {
         IConfigurationManager config = mock(IConfigurationManager.class);
-        when(config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC)).thenReturn(true);
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(false);
 
         StatusSnapshot snapshot = StatusSnapshot.read(

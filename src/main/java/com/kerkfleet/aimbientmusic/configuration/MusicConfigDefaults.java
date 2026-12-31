@@ -847,11 +847,17 @@ public final class MusicConfigDefaults {
                                 "Volume relative to Minecraft's music volume");
 
                 // Playback settings
-                public static final ConfigPath<Double> PLAYBACK_FADE_IN_DURATION = ConfigPath.of(
+                public static final ConfigPath<Object> PLAYBACK_FADE_IN_DURATION = ConfigPath.of(
                                 "music_system.audio.playback.fade_in_duration",
-                                Double.class,
-                                2.0,
-                                "Fade in duration in seconds");
+                                Object.class,
+                                "auto",
+                                "Ambient start fade: auto, or a fixed length in seconds (0.5-15.0)");
+
+                public static final ConfigPath<Boolean> PLAYBACK_FADE_IN_MIGRATED = ConfigPath.of(
+                                "music_system.audio.playback.fade_in_migrated",
+                                Boolean.class,
+                                Boolean.FALSE,
+                                "True after the one-time fade-in default migration");
 
                 public static final ConfigPath<Double> PLAYBACK_FADE_OUT_DURATION = ConfigPath.of(
                                 "music_system.audio.playback.fade_out_duration",
@@ -876,12 +882,6 @@ public final class MusicConfigDefaults {
                                 Integer.class,
                                 500,
                                 "Duck ramp duration in milliseconds");
-
-                public static final ConfigPath<Boolean> PLAYBACK_DISABLE_VANILLA_MUSIC = ConfigPath.of(
-                                "music_system.audio.playback.disable_vanilla_music",
-                                Boolean.class,
-                                true,
-                                "Disable vanilla music when AI music plays");
 
                 public static final ConfigPath<List<String>> PLAYBACK_PREFERRED_FORMATS = ConfigPath.of(
                                 "music_system.audio.playback.preferred_formats",
@@ -1528,165 +1528,78 @@ public final class MusicConfigDefaults {
          */
         public static class BiomeCategorization {
 
-                /**
-                 * Biome tags that map to FOREST category.
-                 * Algorithm specification: "minecraft:is_forest", "forge:is_forest",
-                 * "forge:is_coniferous", "forge:is_birch"
-                 */
+                private static final String CUSTOM_TAGS =
+                                "Extra biome tags mapped to this category. Built-in matching still applies.";
+
+                /** Extra tags that map to FOREST. */
                 public static final ConfigPath<List<String>> FOREST_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.forest_tags",
                                 asListType(String.class),
-                                List.of("minecraft:is_forest", "forge:is_forest", "forge:is_coniferous",
-                                                "forge:is_birch"),
-                                "Biome tags that categorize as FOREST");
+                                List.of(),
+                                CUSTOM_TAGS);
 
-                /**
-                 * Biome tags that map to PLAINS category.
-                 * Algorithm specification: "minecraft:is_plains", "forge:is_plains",
-                 * "minecraft:is_meadow", "forge:is_meadow", "minecraft:is_sparse"
-                 */
+                /** Extra tags that map to PLAINS. */
                 public static final ConfigPath<List<String>> PLAINS_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.plains_tags",
                                 asListType(String.class),
-                                List.of("minecraft:is_plains", "forge:is_plains", "minecraft:is_meadow",
-                                                "forge:is_meadow",
-                                                "minecraft:is_sparse"),
-                                "Biome tags that categorize as PLAINS (grasslands)");
+                                List.of(),
+                                CUSTOM_TAGS);
 
-                /**
-                 * Biome tags that map to MOUNTAIN category.
-                 * Algorithm specification: "minecraft:is_mountain", "forge:is_mountain",
-                 * "minecraft:is_peak", "forge:is_peak", "minecraft:is_windswept",
-                 * "forge:is_windswept"
-                 */
+                /** Extra tags that map to MOUNTAIN. */
                 public static final ConfigPath<List<String>> MOUNTAIN_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.mountain_tags",
                                 asListType(String.class),
-                                List.of("minecraft:is_mountain", "forge:is_mountain", "minecraft:is_peak",
-                                                "forge:is_peak",
-                                                "minecraft:is_windswept", "forge:is_windswept"),
-                                "Biome tags that categorize as MOUNTAIN (mountainous terrain)");
+                                List.of(),
+                                CUSTOM_TAGS);
 
-                /**
-                 * Biome tags that map to DESERT category.
-                 * Algorithm specification: "minecraft:is_desert", "forge:is_desert",
-                 * "forge:is_dry", "forge:is_hot", "minecraft:is_badlands", "forge:is_badlands"
-                 */
+                /** Extra tags that map to DESERT. */
                 public static final ConfigPath<List<String>> DESERT_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.desert_tags",
                                 asListType(String.class),
-                                List.of("minecraft:is_desert", "forge:is_desert", "forge:is_dry", "forge:is_hot",
-                                                "minecraft:is_badlands", "forge:is_badlands"),
-                                "Biome tags that categorize as DESERT (arid regions and badlands)");
+                                List.of(),
+                                CUSTOM_TAGS);
 
-                /**
-                 * Biome tags that map to JUNGLE. These stay distinct from forest.
-                 */
+                /** Extra tags that map to JUNGLE. */
                 public static final ConfigPath<List<String>> JUNGLE_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.jungle_tags",
                                 asListType(String.class),
-                                List.of("minecraft:is_jungle", "forge:is_jungle", "forge:is_dense", "forge:is_lush"),
-                                "Biome tags that categorize as JUNGLE");
+                                List.of(),
+                                CUSTOM_TAGS);
 
-                /**
-                 * Biome tags that map to SAVANNA. Checked before desert so a hot, dry
-                 * savanna does not collapse into desert.
-                 */
+                /** Extra tags that map to SAVANNA. */
                 public static final ConfigPath<List<String>> SAVANNA_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.savanna_tags",
                                 asListType(String.class),
-                                List.of("minecraft:is_savanna", "forge:is_savanna"),
-                                "Biome tags that categorize as SAVANNA");
+                                List.of(),
+                                CUSTOM_TAGS);
 
-                /**
-                 * Biome tags that map to WATER category.
-                 * Common water-related biome tags for oceans, rivers, and water bodies.
-                 */
+                /** Extra tags that map to WATER. */
                 public static final ConfigPath<List<String>> WATER_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.water_tags",
                                 asListType(String.class),
-                                List.of("minecraft:is_ocean", "minecraft:is_deep_ocean", "minecraft:is_river",
-                                                "forge:is_water",
-                                                "forge:is_wet"),
-                                "Biome tags that categorize as WATER (oceans, rivers, water bodies)");
+                                List.of(),
+                                CUSTOM_TAGS);
 
-                /**
-                 * Biome tags that map to FROZEN category.
-                 * Common frozen/cold biome tags for tundra, ice plains, and frozen areas.
-                 */
+                /** Extra tags that map to FROZEN. */
                 public static final ConfigPath<List<String>> FROZEN_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.frozen_tags",
                                 asListType(String.class),
-                                List.of("minecraft:is_taiga", "minecraft:is_snowy", "forge:is_cold", "forge:is_snowy",
-                                                "minecraft:is_frozen", "forge:is_frozen"),
-                                "Biome tags that categorize as FROZEN (tundra, ice plains, frozen areas)");
+                                List.of(),
+                                CUSTOM_TAGS);
 
-                /**
-                 * Biome tags that map to SWAMP category.
-                 * Common swamp and wetland biome tags.
-                 */
+                /** Extra tags that map to SWAMP. */
                 public static final ConfigPath<List<String>> SWAMP_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.swamp_tags",
                                 asListType(String.class),
-                                List.of("minecraft:is_swamp", "forge:is_swamp", "forge:is_wet", "forge:is_magical"),
-                                "Biome tags that categorize as SWAMP (marshes, wetlands)");
+                                List.of(),
+                                CUSTOM_TAGS);
 
-                /**
-                 * Biome tags that map to UNDERGROUND.
-                 * Algorithm specification: CAVES_AND_UNDERGROUND → "forge:is_cave".
-                 */
+                /** Extra tags that map to UNDERGROUND. */
                 public static final ConfigPath<List<String>> CAVE_TAGS = ConfigPath.of(
                                 "music_system.algorithm.biome_categorization.cave_tags",
                                 asListType(String.class),
-                                List.of("forge:is_cave"),
-                                "Biome tags that categorize as UNDERGROUND (caves)");
-
-                /**
-                 * Temperature threshold for fallback categorization when biome tags are
-                 * unknown.
-                 * Algorithm specification: "fallback to temperature comparison to determine
-                 * major biome change"
-                 */
-                public static final ConfigPath<Double> TEMPERATURE_THRESHOLD = ConfigPath.of(
-                                "music_system.algorithm.biome_categorization.temperature_threshold",
-                                Double.class,
-                                0.3,
-                                "Temperature difference threshold for fallback biome categorization");
-
-                /**
-                 * Enable temperature-based fallback when biome tags are not recognized.
-                 */
-                public static final ConfigPath<Boolean> ENABLE_TEMPERATURE_FALLBACK = ConfigPath.of(
-                                "music_system.algorithm.biome_categorization.enable_temperature_fallback",
-                                Boolean.class,
-                                true,
-                                "Use temperature comparison as fallback for unknown biomes");
-
-                /**
-                 * Dimension-specific biome category overrides.
-                 * Automatically categorize biomes based on dimension when tags are
-                 * insufficient.
-                 */
-                public static final ConfigPath<String> NETHER_CATEGORY_OVERRIDE = ConfigPath.of(
-                                "music_system.algorithm.biome_categorization.nether_category_override",
-                                String.class,
-                                "nether",
-                                "Category override for all Nether dimension biomes");
-
-                public static final ConfigPath<String> END_CATEGORY_OVERRIDE = ConfigPath.of(
-                                "music_system.algorithm.biome_categorization.end_category_override",
-                                String.class,
-                                "end",
-                                "Category override for all End dimension biomes");
-
-                /**
-                 * Log biome categorization decisions for debugging.
-                 */
-                public static final ConfigPath<Boolean> LOG_CATEGORIZATION_DECISIONS = ConfigPath.of(
-                                "music_system.algorithm.biome_categorization.log_categorization_decisions",
-                                Boolean.class,
-                                false,
-                                "Log biome categorization decisions for debugging");
+                                List.of(),
+                                CUSTOM_TAGS);
         }
 
         /**

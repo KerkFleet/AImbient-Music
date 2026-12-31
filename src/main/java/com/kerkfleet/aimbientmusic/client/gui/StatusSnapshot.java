@@ -88,13 +88,11 @@ public final class StatusSnapshot {
 
     public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
             boolean knownMusicModLoaded, boolean optedOutOfYielding, String modeLine) {
-        boolean disableVanilla = false;
+        boolean disableVanilla = true;
         boolean debug = false;
         boolean configAvailable = false;
         if (config != null) {
             try {
-                disableVanilla = Boolean.TRUE.equals(
-                        config.getConfig(MusicConfigDefaults.Audio.PLAYBACK_DISABLE_VANILLA_MUSIC));
                 debug = Boolean.TRUE.equals(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING));
                 configAvailable = true;
             } catch (Exception failure) {
@@ -102,7 +100,7 @@ public final class StatusSnapshot {
             }
         }
         MusicChannelAction action = MusicChannelPolicy.decide(disableVanilla, knownMusicModLoaded, optedOutOfYielding);
-        boolean ownsMusic = systemReady && disableVanilla;
+        boolean ownsMusic = systemReady;
         if (modeLine != null && modeLine.contains("vanilla music active")) {
             ownsMusic = false;
         }
@@ -204,7 +202,7 @@ public final class StatusSnapshot {
         if (!configAvailable) {
             keys.add("aimbientmusic.status.configMissing");
         } else {
-            keys.add(disableVanillaMusic && ownsMusic
+            keys.add(ownsMusic
                     ? "aimbientmusic.status.vanillaDisabled"
                     : "aimbientmusic.status.vanillaKept");
             keys.add(MODE_LINE_KEY);
