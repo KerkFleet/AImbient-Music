@@ -1,3 +1,7 @@
+AImbient Music
+====
+ - Player-facing catalog name is now Creator-Funded Catalog.
+
 1.20.1 Changelog
 47.2
 ====

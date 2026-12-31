@@ -145,13 +145,13 @@ connection:
   mode: hosted
   # Hosted API base URL. Production uses this hardcoded default.
   server_url: "https://api.aimbientmusic.com"
-  # Public static Free Music Pack catalog.
+  # Public static Creator-Funded Catalog.
   free_pack_catalog_url: "https://cdn.aimbientmusic.com/free-pack/catalog.json"
-  # One-time Free Music Pack download consent: unset, accepted, or declined.
+  # One-time Creator-Funded Catalog download consent: unset, accepted, or declined.
   # Hosted mode does not download pack files until this is accepted.
   # Declined falls back to local_only.
   free_pack_download_consent: unset
-  # Persistent on-disk cache cap for Free Music Pack tracks (MB); LRU eviction.
+  # Persistent on-disk cache cap for Creator-Funded Catalog tracks (MB); LRU eviction.
   free_pack_cache_mb: 250
   # Session-only cache cap for paid Library Pass tracks (MB).
   session_cache_mb: 200

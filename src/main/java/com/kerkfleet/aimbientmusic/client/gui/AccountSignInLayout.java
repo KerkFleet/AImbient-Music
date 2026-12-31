@@ -126,10 +126,8 @@ public final class AccountSignInLayout {
             y += LINE_HEIGHT;
         }
         y = addWrapped(lines, intro, y);
-        lines.add(new PlacedLine(byok, y));
-        y += LINE_HEIGHT;
-        lines.add(new PlacedLine(byokRest, y));
-        y += LINE_HEIGHT;
+        y = addWrapped(lines, byok, y);
+        y = addWrapped(lines, byokRest, y);
         if (hostedOnly != null && !hostedOnly.isBlank()) {
             y = Math.max(y + 2, SIGNED_IN_HOSTED_ONLY_Y + LINE_HEIGHT);
             addWrapped(lines, hostedOnly, y);

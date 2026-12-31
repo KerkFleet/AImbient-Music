@@ -174,7 +174,7 @@ class HostedSignOutTest {
     }
 
     @Test
-    @DisplayName("Sign Out reloads Hosted mode to Free Music Pack after the local clear")
+    @DisplayName("Sign Out reloads Hosted mode to Creator-Funded Catalog after the local clear")
     void signOutReloadShowsFreeMusicPack() throws Exception {
         try (RevokeServer server = RevokeServer.start();
                 LogCapture logs = LogCapture.attach(AccountSignInSession.class)) {
@@ -197,7 +197,7 @@ class HostedSignOutTest {
                 assertEquals("Signed out", signedOut.statusText());
                 waitForCatalogAfter(server, requestsAfterStart);
                 waitForRemoteRefreshSettled(manager);
-                waitForModeLine(manager, "Mode: Hosted (Free Music Pack)");
+                waitForModeLine(manager, "Mode: Hosted (Creator-Funded Catalog)");
 
                 assertEquals(1, server.revokeRequests.get());
                 assertEquals("Bearer " + TOKEN, server.lastRevokeAuthorization.get());
@@ -205,7 +205,7 @@ class HostedSignOutTest {
                 assertEquals(STABILITY, CredentialsFile.load(tempDir).stabilityApiKey());
                 assertEquals(LLM, CredentialsFile.load(tempDir).llmApiKey());
                 assertFalse(manager.productionRuntime().hostedGeneration().accounts().hasToken());
-                assertEquals("Mode: Hosted (Free Music Pack)", manager.statusModeLine());
+                assertEquals("Mode: Hosted (Creator-Funded Catalog)", manager.statusModeLine());
                 for (RecordedRequest request : server.requests.subList(
                         requestsAfterStart, server.requests.size())) {
                     if ("/v1/auth/token/revoke".equals(request.path)) {
