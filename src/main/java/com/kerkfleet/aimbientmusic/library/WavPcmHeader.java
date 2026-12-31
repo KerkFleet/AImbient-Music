@@ -69,6 +69,21 @@ public final class WavPcmHeader {
         }
     }
 
+    /**
+     * True when {@code wavFile} starts with a valid 16-bit PCM WAV header.
+     *
+     * @param wavFile candidate audio
+     * @return whether the header is usable
+     */
+    public static boolean isValidPcmWav(Path wavFile) {
+        try {
+            parse(wavFile);
+            return true;
+        } catch (IOException ex) {
+            return false;
+        }
+    }
+
     public int channels() {
         return channels;
     }

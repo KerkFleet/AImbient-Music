@@ -40,8 +40,9 @@ import com.kerkfleet.aimbientmusic.domain.AsciiText;
  *
  * Work runs on {@link RemoteExecutor}. HTTP 302 redirects are followed only
  * when the {@code Location} target is on the host allowlist. Response bodies
- * are capped, gzip is decoded, and downloads land through a {@code .part}
- * file. Secrets are redacted from logs and exception messages.
+ * are capped, gzip is decoded, and downloads stream to a {@code .part}
+ * file before they are moved into place. Secrets are redacted from logs
+ * and exception messages.
  */
 public final class RemoteHttpTransport implements AutoCloseable {
 
@@ -230,6 +231,9 @@ public final class RemoteHttpTransport implements AutoCloseable {
     /**
      * Downloads to {@code destination} through a {@code .part} file.
      *
+     * Bytes are written as they arrive. The decoded body is not assembled in
+     * memory.
+     *
      * @param request     GET with optional SHA-256
      * @param destination final file path
      * @return download future
@@ -238,17 +242,107 @@ public final class RemoteHttpTransport implements AutoCloseable {
         Objects.requireNonNull(destination, "destination cannot be null");
         CompletableFuture<RemoteDownload> result = new CompletableFuture<>();
         track(result);
-        send(request).whenComplete((response, error) -> {
+        Path fileName = destination.getFileName();
+        if (fileName == null) {
+            result.completeExceptionally(failure("Remote download destination has no file name"));
+            return result;
+        }
+        Path part = destination.resolveSibling(fileName.toString() + ".part");
+        AtomicReference<CompletableFuture<RemoteFileBody>> httpFuture = new AtomicReference<>();
+        result.whenComplete((ignored, error) -> {
+            if (result.isCancelled()) {
+                CompletableFuture<RemoteFileBody> started = httpFuture.get();
+                if (started != null) {
+                    started.cancel(true);
+                }
+                deleteQuietly(part);
+            }
+        });
+        CompletableFuture<RemoteFileBody> sent = sendToFile(request, part);
+        httpFuture.set(sent);
+        if (result.isCancelled()) {
+            sent.cancel(true);
+            deleteQuietly(part);
+        }
+        sent.whenComplete((response, error) -> {
             if (result.isDone()) {
+                deleteQuietly(part);
                 return;
             }
             if (error != null) {
+                deleteQuietly(part);
                 result.completeExceptionally(unwrap(error));
                 return;
             }
-            remoteExecutor.execute(() -> writeDownload(request, destination, response, result));
+            try {
+                remoteExecutor.execute(() -> finishDownload(request, destination, part, response, result));
+            } catch (RuntimeException ex) {
+                deleteQuietly(part);
+                result.completeExceptionally(failure("Remote download was not finished", ex));
+            }
         });
         return result;
+    }
+
+    /**
+     * Sends the request and streams the decoded body to {@code tempFile}.
+     *
+     * Callers own {@code tempFile} after success. Failures and cancel delete it.
+     * JSON and other small {@link #send(RemoteRequest)} bodies stay in memory.
+     *
+     * @param request  call description
+     * @param tempFile destination for the decoded body
+     * @return file-body future completed on the remote executor
+     */
+    public CompletableFuture<RemoteFileBody> sendToFile(RemoteRequest request, Path tempFile) {
+        Objects.requireNonNull(request, "request cannot be null");
+        Objects.requireNonNull(tempFile, "tempFile cannot be null");
+        CompletableFuture<RemoteFileBody> result = new CompletableFuture<>();
+        track(result);
+        if (closed) {
+            deleteQuietly(tempFile);
+            result.completeExceptionally(new CancellationException("Remote session ended"));
+            return result;
+        }
+        URI uri = request.uri();
+        if (!ConnectionUrls.isAllowed(uri)) {
+            deleteQuietly(tempFile);
+            result.completeExceptionally(failure("Remote URL is not allowed"));
+            return result;
+        }
+        AtomicReference<CompletableFuture<HttpResponse<Path>>> httpFuture = new AtomicReference<>();
+        result.whenComplete((ignored, error) -> {
+            if (result.isCancelled()) {
+                CompletableFuture<HttpResponse<Path>> started = httpFuture.get();
+                if (started != null) {
+                    started.cancel(true);
+                }
+                deleteQuietly(tempFile);
+            }
+        });
+        try {
+            remoteExecutor.execute(() -> startSendToFile(request, tempFile, result, httpFuture, 0));
+        } catch (RuntimeException ex) {
+            deleteQuietly(tempFile);
+            result.completeExceptionally(failure("Remote request was not sent", ex));
+        }
+        return result;
+    }
+
+    /**
+     * Peak extra body bytes held while streaming a download on this JVM.
+     *
+     * @return peak held bytes since the last reset
+     */
+    static long peakStreamHeldBytes() {
+        return RemoteStreamIo.peakHeldBytes();
+    }
+
+    /**
+     * Clears the streamed-download memory probe.
+     */
+    static void resetStreamMemoryProbe() {
+        RemoteStreamIo.resetPeakHeldBytes();
     }
 
     /**
@@ -351,39 +445,170 @@ public final class RemoteHttpTransport implements AutoCloseable {
         }
     }
 
-    private void writeDownload(
+    private void startSendToFile(
+            RemoteRequest request,
+            Path tempFile,
+            CompletableFuture<RemoteFileBody> result,
+            AtomicReference<CompletableFuture<HttpResponse<Path>>> httpFuture,
+            int hops) {
+        if (result.isDone() || closed) {
+            deleteQuietly(tempFile);
+            if (!result.isDone()) {
+                result.completeExceptionally(new CancellationException("Remote session ended"));
+            }
+            return;
+        }
+        if (!ConnectionUrls.isAllowed(request.uri())) {
+            deleteQuietly(tempFile);
+            result.completeExceptionally(failure("Remote URL is not allowed"));
+            return;
+        }
+        HttpRequest httpRequest;
+        try {
+            httpRequest = buildRequest(request);
+        } catch (RuntimeException ex) {
+            deleteQuietly(tempFile);
+            result.completeExceptionally(failure("Could not create remote request", ex));
+            return;
+        }
+        LOGGER.debug("Remote {} {}", request.method(), request.uri());
+        CompletableFuture<HttpResponse<Path>> started;
+        try {
+            started = client.sendAsync(httpRequest, info -> fileBodySubscriber(info, request.maxBytes(), tempFile));
+        } catch (RuntimeException ex) {
+            deleteQuietly(tempFile);
+            result.completeExceptionally(failure("Remote request was not sent", ex));
+            return;
+        }
+        httpFuture.set(started);
+        track(started);
+        if (result.isCancelled() || closed) {
+            started.cancel(true);
+            deleteQuietly(tempFile);
+            return;
+        }
+        started.whenComplete((response, error) -> finishOrRedirectFile(
+                request, tempFile, result, httpFuture, hops, response, error));
+    }
+
+    private void finishOrRedirectFile(
+            RemoteRequest request,
+            Path tempFile,
+            CompletableFuture<RemoteFileBody> result,
+            AtomicReference<CompletableFuture<HttpResponse<Path>>> httpFuture,
+            int hops,
+            HttpResponse<Path> response,
+            Throwable error) {
+        if (result.isDone()) {
+            deleteQuietly(tempFile);
+            return;
+        }
+        if (error == null
+                && response != null
+                && response.statusCode() == 302
+                && "GET".equals(request.method())) {
+            deleteQuietly(tempFile);
+            followRedirectFile(request, tempFile, result, httpFuture, hops, response);
+            return;
+        }
+        finishSendToFile(request, tempFile, result, response, error);
+    }
+
+    private void followRedirectFile(
+            RemoteRequest request,
+            Path tempFile,
+            CompletableFuture<RemoteFileBody> result,
+            AtomicReference<CompletableFuture<HttpResponse<Path>>> httpFuture,
+            int hops,
+            HttpResponse<Path> response) {
+        if (hops >= MAX_REDIRECTS) {
+            result.completeExceptionally(failure("Remote redirect limit exceeded"));
+            return;
+        }
+        URI next = redirectTarget(request.uri(), response);
+        if (next == null || !ConnectionUrls.isAllowed(next)) {
+            result.completeExceptionally(failure("Remote redirect target is not allowed"));
+            return;
+        }
+        RemoteRequest redirected = request.withUri(next);
+        if (!sameHost(request.uri(), next)) {
+            redirected = redirected.withBearerToken(null);
+        }
+        RemoteRequest nextRequest = redirected;
+        try {
+            remoteExecutor.execute(() -> startSendToFile(nextRequest, tempFile, result, httpFuture, hops + 1));
+        } catch (RuntimeException ex) {
+            result.completeExceptionally(failure("Remote redirect was not sent", ex));
+        }
+    }
+
+    private void finishSendToFile(
+            RemoteRequest request,
+            Path tempFile,
+            CompletableFuture<RemoteFileBody> result,
+            HttpResponse<Path> response,
+            Throwable error) {
+        if (result.isDone()) {
+            deleteQuietly(tempFile);
+            return;
+        }
+        if (isCancellation(error) || closed) {
+            deleteQuietly(tempFile);
+            result.completeExceptionally(new CancellationException("Remote request cancelled"));
+            return;
+        }
+        if (error != null) {
+            deleteQuietly(tempFile);
+            result.completeExceptionally(failure("Remote request failed", error));
+            return;
+        }
+        try {
+            if (isGzip(response)) {
+                RemoteStreamIo.decodeGzipFile(tempFile, request.maxBytes());
+            } else if (Files.size(tempFile) > request.maxBytes()) {
+                throw RemoteStreamIo.sizeCap();
+            }
+            String digest = RemoteStreamIo.sha256Hex(tempFile);
+            long bytes = Files.size(tempFile);
+            String etag = response.headers().firstValue("ETag").orElse(null);
+            String retryAfter = response.headers().firstValue("Retry-After").orElse(null);
+            LOGGER.debug("Remote HTTP {} returned {} bytes",
+                    Integer.valueOf(response.statusCode()), Long.valueOf(bytes));
+            result.complete(new RemoteFileBody(
+                    response.statusCode(), tempFile, digest, bytes, etag, retryAfter));
+        } catch (IOException | RuntimeException ex) {
+            deleteQuietly(tempFile);
+            result.completeExceptionally(failure("Remote response could not be read", ex));
+        }
+    }
+
+    private void finishDownload(
             RemoteRequest request,
             Path destination,
-            RemoteResponse response,
+            Path part,
+            RemoteFileBody response,
             CompletableFuture<RemoteDownload> result) {
-            Path fileName = destination.getFileName();
-            if (fileName == null) {
-                throw failure("Remote download destination has no file name");
-            }
-            Path part = destination.resolveSibling(fileName.toString() + ".part");
         try {
             if (result.isCancelled() || closed) {
+                deleteQuietly(part);
                 result.completeExceptionally(new CancellationException("Remote download cancelled"));
                 return;
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw failure("Remote download returned HTTP " + response.statusCode());
             }
-            byte[] body = response.body();
-            String digest = sha256Hex(body);
+            String digest = response.sha256();
             String expected = request.expectedSha256();
             if (expected != null && !expected.isBlank()
                     && !AsciiText.equalsIgnoreCase(expected.trim(), digest)) {
-                Files.deleteIfExists(part);
                 throw failure("Remote download SHA-256 mismatch");
             }
             Path parent = destination.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Files.write(part, body);
             moveAtomically(part, destination);
-            result.complete(new RemoteDownload(destination, digest, body.length));
+            result.complete(new RemoteDownload(destination, digest, response.bytes()));
         } catch (IOException | RuntimeException ex) {
             deleteQuietly(part);
             if (!result.isDone()) {
@@ -523,6 +748,17 @@ public final class RemoteHttpTransport implements AutoCloseable {
         }
         int knownLength = advertised >= 0L ? (int) advertised : -1;
         return new CappedSubscriber(maxBytes, knownLength);
+    }
+
+    private static HttpResponse.BodySubscriber<Path> fileBodySubscriber(
+            HttpResponse.ResponseInfo info,
+            int maxBytes,
+            Path tempFile) {
+        long advertised = info.headers().firstValueAsLong("Content-Length").orElse(-1L);
+        if (advertised > maxBytes) {
+            return new RemoteRejectingFileSubscriber();
+        }
+        return new RemoteFileBodySubscriber(maxBytes, tempFile);
     }
 
     private static IllegalStateException sizeCap() {
