@@ -149,6 +149,59 @@ class StatusScreenLayoutTest {
     }
 
     @Test
+    @DisplayName("Done row splits into Docs left and Done right, 108 wide with a 4 px gap")
+    void doneRowSplitsIntoDocsAndDoneButtons() throws Exception {
+        assertEquals(6, StatusScreenLayout.BUTTON_COUNT);
+        assertEquals(5, StatusScreenLayout.DONE_BUTTON_INDEX);
+        assertEquals(StatusScreenLayout.DONE_BUTTON_INDEX, StatusScreenLayout.DOCS_BUTTON_INDEX);
+        assertEquals(4, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        assertEquals(StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX, StatusScreenLayout.ACCOUNT_BUTTON_INDEX);
+        assertEquals(108, StatusScreenLayout.splitButtonWidth());
+        assertEquals(4, StatusScreenLayout.splitButtonGap());
+        assertEquals(104, StatusScreenLayout.splitButtonInnerWidth());
+        assertEquals(StatusScreenLayout.BUTTON_WIDTH,
+                StatusScreenLayout.splitButtonWidth()
+                        + StatusScreenLayout.splitButtonGap()
+                        + StatusScreenLayout.splitButtonWidth());
+        assertEquals(230, StatusScreenLayout.doneBottom(5));
+        assertTrue(StatusScreenLayout.doneBottom(5) <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);
+
+        int screenWidth = 320;
+        int leftX = StatusScreenLayout.splitLeftX(screenWidth);
+        int rightX = StatusScreenLayout.splitRightX(screenWidth);
+        assertEquals(StatusScreenLayout.buttonX(screenWidth), leftX);
+        assertEquals(leftX + 108 + 4, rightX);
+
+        int messages = StatusScreenLayout.MAX_STATUS_MESSAGES;
+        int docsY = StatusScreenLayout.buttonY(messages, StatusScreenLayout.DOCS_BUTTON_INDEX);
+        int doneY = StatusScreenLayout.buttonY(messages, StatusScreenLayout.DONE_BUTTON_INDEX);
+        assertEquals(docsY, doneY);
+        int folderY = StatusScreenLayout.buttonY(messages, StatusScreenLayout.CONFIG_FOLDER_BUTTON_INDEX);
+        assertEquals(StatusScreenLayout.BUTTON_PITCH, docsY - folderY);
+
+        int inner = StatusScreenLayout.splitButtonInnerWidth();
+        String docs = langValue("aimbientmusic.status.docs");
+        assertEquals("Docs", docs);
+        assertEquals("aimbientmusic.status.docs", StatusScreenLayout.DOCS_LANG_KEY);
+        assertTrue(minecraftAsciiWidth(docs) <= inner,
+                "Docs width " + minecraftAsciiWidth(docs) + " clips inner " + inner);
+        assertTrue(minecraftAsciiWidth("Done") <= inner,
+                "Done width " + minecraftAsciiWidth("Done") + " clips inner " + inner);
+
+        String screen = Files.readString(Path.of(
+                "src/main/java/com/kerkfleet/aimbientmusic/client/gui/AimbientStatusScreen.java"));
+        assertTrue(screen.contains("DOCS_LANG_KEY"));
+        assertTrue(screen.contains("DOCS_BUTTON_INDEX") || screen.contains("DONE_BUTTON_INDEX"));
+        assertTrue(screen.contains("onOpenDocs"));
+        assertTrue(screen.contains("splitLeftX(this.width), doneY"));
+        assertTrue(screen.contains("splitRightX(this.width), doneY"));
+        assertTrue(screen.contains("CONFIG_FOLDER_BUTTON_INDEX"));
+        assertFalse(screen.contains("buttonY(messages, 6)"));
+        assertFalse(screen.contains(
+                "buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.DONE_BUTTON_INDEX)"));
+    }
+
+    @Test
     @DisplayName("Status screen uses the shared layout bounds")
     void screenUsesSharedLayout() throws Exception {
         String screen = Files.readString(Path.of(

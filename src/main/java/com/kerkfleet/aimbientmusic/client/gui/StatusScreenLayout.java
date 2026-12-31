@@ -23,9 +23,11 @@ public final class StatusScreenLayout {
     public static final int CONFIG_FOLDER_BUTTON_INDEX = 4;
     public static final int ACCOUNT_BUTTON_INDEX = CONFIG_FOLDER_BUTTON_INDEX;
     public static final int DONE_BUTTON_INDEX = 5;
+    public static final int DOCS_BUTTON_INDEX = DONE_BUTTON_INDEX;
     public static final int MAX_STATUS_MESSAGES = 5;
     public static final String SIGN_IN_LANG_KEY = "aimbientmusic.account.signIn";
     public static final String ACCOUNT_LANG_KEY = "aimbientmusic.account.account";
+    public static final String DOCS_LANG_KEY = "aimbientmusic.status.docs";
 
     private StatusScreenLayout() {
     }
@@ -91,7 +93,7 @@ public final class StatusScreenLayout {
     }
 
     /**
-     * Width of each half of the split config-folder row.
+     * Width of each half of a split button row.
      *
      * @return split button width in GUI pixels
      */
@@ -100,7 +102,7 @@ public final class StatusScreenLayout {
     }
 
     /**
-     * Gap between the two buttons on the split config-folder row.
+     * Gap between the two buttons on a split button row.
      *
      * @return gap in GUI pixels
      */
@@ -118,7 +120,7 @@ public final class StatusScreenLayout {
     }
 
     /**
-     * Left X of the Open Config Folder half of the split row.
+     * Left X of the left half of a split row.
      *
      * @param screenWidth current GUI width
      * @return left edge of the left split button
@@ -128,7 +130,7 @@ public final class StatusScreenLayout {
     }
 
     /**
-     * Left X of the Sign In / Account half of the split row.
+     * Left X of the right half of a split row.
      *
      * @param screenWidth current GUI width
      * @return left edge of the right split button
