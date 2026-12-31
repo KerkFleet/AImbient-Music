@@ -411,6 +411,43 @@ public interface IGameState {
         return 0;
     }
 
+    /**
+     * Count of mobs that currently count as engaged aggro toward the mob-count
+     * threshold. Distance alone does not populate this value.
+     *
+     * @return counting aggro mob count
+     */
+    default int getCountingAggroMobCount() {
+        return 0;
+    }
+
+    /**
+     * True when the local player is in spectator mode.
+     *
+     * @return true in spectator
+     */
+    default boolean isSpectator() {
+        return false;
+    }
+
+    /**
+     * True when the local player is in creative mode.
+     *
+     * @return true in creative
+     */
+    default boolean isCreative() {
+        return false;
+    }
+
+    /**
+     * True when the world difficulty is peaceful.
+     *
+     * @return true on peaceful
+     */
+    default boolean isPeaceful() {
+        return false;
+    }
+
     // === STRUCTURE DATA ===
 
     /**
