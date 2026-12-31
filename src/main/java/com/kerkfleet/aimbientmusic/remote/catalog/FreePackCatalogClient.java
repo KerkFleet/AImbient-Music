@@ -134,7 +134,7 @@ public final class FreePackCatalogClient {
 
     private CatalogFetchResult finishRefresh(RemoteResponse response, Throwable error) {
         if (error != null || response == null) {
-            LOGGER.debug("Free Music Pack catalog request failed");
+            LOGGER.debug("Creator-Funded Catalog request failed");
             return currentOrOffline();
         }
         int status = response.statusCode();
