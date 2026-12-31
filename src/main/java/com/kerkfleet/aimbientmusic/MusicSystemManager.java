@@ -22,10 +22,12 @@ import com.kerkfleet.aimbientmusic.configuration.CombatGenerationWait;
 import com.kerkfleet.aimbientmusic.configuration.CombatLoopLimits;
 import com.kerkfleet.aimbientmusic.configuration.ConnectionMode;
 import com.kerkfleet.aimbientmusic.configuration.FadeOutDuration;
+import com.kerkfleet.aimbientmusic.configuration.FlaggedTracksStore;
 import com.kerkfleet.aimbientmusic.configuration.IConfigurationManager;
 import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.configuration.PlayerSettings;
 import com.kerkfleet.aimbientmusic.configuration.YamlConfigurationManager;
+import com.kerkfleet.aimbientmusic.domain.models.FlaggedTrackIndex;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import com.kerkfleet.aimbientmusic.core.trigger.DirectorSettings;
 import com.kerkfleet.aimbientmusic.core.trigger.MusicDirector;
@@ -71,6 +73,8 @@ public final class MusicSystemManager {
     private final Path configDirectory;
 
     private volatile boolean playerEnabledState = true;
+    private final FlaggedTrackIndex flaggedIndex = new FlaggedTrackIndex();
+    private FlaggedTracksStore flaggedStore;
     private volatile boolean isInitialized;
     private volatile boolean isShutdown;
     private volatile boolean librarySessionEnded;
@@ -122,6 +126,37 @@ public final class MusicSystemManager {
                 generation,
                 false,
                 CONFIG_DIRECTORY);
+    }
+
+    /**
+     * Test constructor that persists flags under {@code configDirectory}.
+     *
+     * @param configManager    configuration
+     * @param clock            monotonic clock
+     * @param random           pacing source
+     * @param library          track library port
+     * @param audio            playback port
+     * @param generation       generation port
+     * @param configDirectory  directory that holds {@code aimbient-music/flagged-tracks.yml}
+     */
+    public MusicSystemManager(
+            IConfigurationManager configManager,
+            Clock clock,
+            Random random,
+            TrackLibraryPort library,
+            AudioPlaybackPort audio,
+            GenerationPort generation,
+            Path configDirectory) {
+        this(
+                new ForgeEventBusAdapter(),
+                configManager,
+                clock,
+                random,
+                library,
+                audio,
+                generation,
+                false,
+                configDirectory == null ? CONFIG_DIRECTORY : configDirectory);
     }
 
     /**
@@ -249,6 +284,10 @@ public final class MusicSystemManager {
                     settings);
             this.playerEnabledState = PlayerSettings.load(this.configManager).enabled();
             this.director.applyPlayerEnabled(this.playerEnabledState);
+            this.flaggedStore = new FlaggedTracksStore(
+                    this.configDirectory, this.flaggedIndex, libraryDiskExecutor());
+            this.flaggedStore.load();
+            this.library.setFlaggedTracks(this.flaggedIndex);
             this.isInitialized = true;
             LOGGER.info("=== AImbient Music System Initialization Complete ===");
             logSystemStatus();
@@ -403,6 +442,9 @@ public final class MusicSystemManager {
             if (productionRuntime != null) {
                 productionRuntime.startSession();
                 rebindDirectorIfPortsChanged();
+            }
+            if (flaggedStore != null) {
+                libraryDiskExecutor().execute(flaggedStore::load);
             }
         } finally {
             sessionLock.unlock();
@@ -756,6 +798,89 @@ public final class MusicSystemManager {
     }
 
     /**
+     * Flags the snapshot's current track and skips it. Guard, nothing-playing,
+     * loading, cooldown, and toggled-off cases write no flag.
+     *
+     * @return wait, nothing, flagged, or ignored
+     */
+    public FlagSkipResult flagAndSkip() {
+        if (director == null || !isInitialized) {
+            return FlagSkipResult.IGNORED;
+        }
+        if (director.flagSkipGuardActive()) {
+            return FlagSkipResult.WAIT;
+        }
+        if (!playerEnabled()
+                || director.state() == MusicDirectorState.LOADING_OR_GENERATING
+                || director.state() == MusicDirectorState.COOLDOWN
+                || director.state() == MusicDirectorState.IDLE
+                || !director.snapshotPlaying()) {
+            return FlagSkipResult.NOTHING;
+        }
+        String trackId = director.snapshotTrackId();
+        String sha256 = library == null ? "" : library.sha256Of(trackId).orElse("");
+        if (flaggedStore != null) {
+            flaggedStore.flag(trackId, sha256);
+        } else {
+            flaggedIndex.flag(trackId, sha256);
+        }
+        if (library != null) {
+            library.setFlaggedTracks(flaggedIndex);
+        }
+        if (!director.skipPlayingTrack()) {
+            return FlagSkipResult.NOTHING;
+        }
+        return FlagSkipResult.FLAGGED;
+    }
+
+    /**
+     * Outcome of {@link #flagAndSkip()}.
+     */
+    public enum FlagSkipResult {
+        IGNORED,
+        WAIT,
+        NOTHING,
+        FLAGGED
+    }
+
+    /**
+     * Takes a pending all-flagged actionbar notice.
+     *
+     * @return true when the toast should be posted
+     */
+    public boolean consumeAllFlaggedToast() {
+        return director != null && director.consumeAllFlaggedToast();
+    }
+
+    /**
+     * Reloads flagged tracks from disk. Tests use this after editing the file.
+     */
+    public void reloadFlaggedTracks() {
+        if (flaggedStore != null) {
+            flaggedStore.reload();
+            if (library != null) {
+                library.setFlaggedTracks(flaggedIndex);
+            }
+        }
+    }
+
+    /**
+     * Waits for queued flag-file writes. Tests use this so assertions do not
+     * race the disk thread.
+     */
+    public void awaitFlagWrites() {
+        awaitLibraryDiskWork();
+    }
+
+    FlaggedTracksStore flaggedTracksStore() {
+        return flaggedStore;
+    }
+
+    FlaggedTrackIndex flaggedTrackIndex() {
+        return flaggedIndex;
+    }
+
+    /**
      * Saves the player toggle and applies it to the director.
      *
      * @param enabled true to turn AImbient Music on
@@ -919,6 +1044,7 @@ public final class MusicSystemManager {
             return;
         }
         library = nextLibrary;
+        library.setFlaggedTracks(flaggedIndex);
         generation = nextGeneration;
         director = new MusicDirector(
                 clock,

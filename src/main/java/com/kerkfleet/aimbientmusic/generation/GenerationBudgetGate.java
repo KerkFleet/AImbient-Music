@@ -118,7 +118,8 @@ public final class GenerationBudgetGate implements GenerationPort {
         if (inFlightRequestId != null) {
             return;
         }
-        boolean noMatch = !playableMatch.lastSelectHadPlayableMatch();
+        boolean noMatch = !playableMatch.lastSelectHadPlayableMatch()
+                && !playableMatch.lastSelectAllMatchingFlagged();
         if (noMatch) {
             send(request, requestId);
             return;

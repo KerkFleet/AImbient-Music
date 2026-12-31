@@ -25,4 +25,15 @@ public interface PlayableMatchSignal {
     default OptionalInt lastSelectionRung() {
         return OptionalInt.empty();
     }
+
+    /**
+     * True when the last select was empty only because matching tracks are
+     * flagged. The generation gate then uses the background roll instead of
+     * treating the miss as a no-match that always generates.
+     *
+     * @return whether flags emptied the last selection
+     */
+    default boolean lastSelectAllMatchingFlagged() {
+        return false;
+    }
 }

@@ -7,6 +7,7 @@ import java.util.OptionalInt;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
+import com.kerkfleet.aimbientmusic.domain.models.FlaggedTrackIndex;
 
 /**
  * Records the last {@link TrackLibraryPort#select(TrackRequest)} outcome without
@@ -19,6 +20,7 @@ public final class LastSelectLibrary implements TrackLibraryPort, PlayableMatchS
     private Runnable trackStarted = () -> {
     };
     private boolean lastSelectHadPlayableMatch;
+    private boolean lastSelectAllMatchingFlagged;
     private OptionalInt lastSelectionRung = OptionalInt.empty();
 
     /**
@@ -44,6 +46,7 @@ public final class LastSelectLibrary implements TrackLibraryPort, PlayableMatchS
     public Optional<LibraryTrack> select(TrackRequest request) {
         Optional<LibraryTrack> match = inner.select(request);
         lastSelectHadPlayableMatch = match != null && match.isPresent();
+        lastSelectAllMatchingFlagged = inner.lastSelectAllMatchingFlagged();
         if (!lastSelectHadPlayableMatch) {
             lastSelectionRung = OptionalInt.empty();
             return match;
@@ -61,6 +64,21 @@ public final class LastSelectLibrary implements TrackLibraryPort, PlayableMatchS
     @Override
     public void markUnplayable(String trackId) {
         inner.markUnplayable(trackId);
+    }
+
+    @Override
+    public void setFlaggedTracks(FlaggedTrackIndex index) {
+        inner.setFlaggedTracks(index);
+    }
+
+    @Override
+    public Optional<String> sha256Of(String trackId) {
+        return inner.sha256Of(trackId);
+    }
+
+    @Override
+    public boolean lastSelectAllMatchingFlagged() {
+        return lastSelectAllMatchingFlagged;
     }
 
     @Override
