@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,9 +14,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Forge Mods list docs URL. Source, processed resources, and the built jar
@@ -50,20 +53,42 @@ class ModsTomlDocsUrlTest {
     @Test
     @DisplayName("Built jar META-INF/mods.toml contains the docs displayURL")
     void builtJarModsTomlUsesDocsDisplayUrl() throws Exception {
-        Path jar = findMainJar();
-        assertTrue(jar != null, "Expected a main aimbientmusic jar in build/libs");
+        List<Path> jars = findMainJars(Path.of("build/libs"));
+        assertFalse(jars.isEmpty(), "Expected a main aimbientmusic jar in build/libs");
+        for (Path jar : jars) {
+            assertMainJarUsesDocsDisplayUrl(jar);
+        }
+    }
+
+    @Test
+    @DisplayName("Built jar check still reads mods.toml when another versioned jar is present")
+    void builtJarCheckIgnoresExtraVersionedJars(@TempDir Path libs) throws Exception {
+        Path current = writeMainJar(libs, "aimbientmusic-1.0.0.jar", DISPLAY_URL);
+        Path simulated = writeMainJar(libs, "aimbientmusic-1.2.3.jar", DISPLAY_URL);
+        writeMainJar(libs, "aimbientmusic-1.0.0-slim.jar", OLD_GITHUB_URL);
+        writeMainJar(libs, "aimbientmusic-1.2.3-slim.jar", OLD_GITHUB_URL);
+
+        List<Path> jars = findMainJars(libs);
+        assertEquals(2, jars.size(), "slim jars must be ignored and extra versions kept");
+        assertTrue(jars.contains(current));
+        assertTrue(jars.contains(simulated));
+        for (Path jar : jars) {
+            assertMainJarUsesDocsDisplayUrl(jar);
+        }
+    }
+
+    private static void assertMainJarUsesDocsDisplayUrl(Path jar) throws IOException {
         String toml = readJarEntry(jar, "META-INF/mods.toml");
         assertTrue(toml.contains(DISPLAY_URL),
                 jar + " META-INF/mods.toml must contain " + DISPLAY_URL);
         assertFalse(toml.contains(OLD_GITHUB_URL), toml);
     }
 
-    private static Path findMainJar() throws IOException {
-        Path libs = Path.of("build/libs");
-        if (!Files.isDirectory(libs)) {
-            return null;
-        }
+    static List<Path> findMainJars(Path libs) throws IOException {
         List<Path> jars = new ArrayList<>();
+        if (!Files.isDirectory(libs)) {
+            return jars;
+        }
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(libs, "aimbientmusic-*.jar")) {
             for (Path candidate : stream) {
                 Path fileName = candidate.getFileName();
@@ -76,13 +101,18 @@ class ModsTomlDocsUrlTest {
                 }
             }
         }
-        if (jars.isEmpty()) {
-            return null;
+        jars.sort(Path::compareTo);
+        return jars;
+    }
+
+    private static Path writeMainJar(Path libs, String fileName, String displayUrl) throws IOException {
+        Path jar = libs.resolve(fileName);
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+            zip.putNextEntry(new ZipEntry("META-INF/mods.toml"));
+            zip.write((displayUrl + "\n").getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
         }
-        if (jars.size() != 1) {
-            throw new IOException("Expected exactly one main mod jar in build/libs, found " + jars);
-        }
-        return jars.get(0);
+        return jar;
     }
 
     private static String readJarEntry(Path jar, String entryName) throws IOException {
