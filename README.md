@@ -97,6 +97,8 @@ Optional `llm_api_key` in the credentials file enables a BYOK LLM music director
 
 `connection.stability.hourly_generation_cap` limits BYOK generation requests sent per rolling hour. The default is 20. The request that reaches the cap is sent. Later requests in that hour wait until the window slides. Saved tracks keep playing.
 
+Flag & Skip (default **F7**) records the playing track in `config/aimbient-music/flagged-tracks.yml` and skips it. The audio file is not deleted. Delete the entry, or the file, then restart the game or rejoin the world to allow that track again.
+
 Offline players can drop `.ogg` or `.wav` files into `config/aimbient-music/tracks` through **Open Config Folder**. To install the whole Creator-Funded Catalog of AI-generated music before the first online launch, download `aimbient-creator-funded-catalog.zip`, unzip it, and copy the `.ogg` files and their `.json` sidecars into `config/aimbient-music/tracks`. This mod has no in-game zip downloader.
 
 Hosted account sign-in is optional. On the status screen, **Sign In** appears when no account token is saved, and **Account** appears when a token is saved. Opening that screen makes no network request. **Start Sign In** shows a short code. **Open Browser** opens the AImbient Music sign-in page, where you approve the link. **Copy Code** and **Copy Link** copy those values. No passwords or payment details are entered in Minecraft. Creator-Funded Catalog, Local, and BYOK work without an account. When a token is saved, **Account** shows account status, **Open Account Page**, and **Sign Out**.

@@ -60,6 +60,8 @@
             <Class name="com.kerkfleet.aimbientmusic.library.CombatTagLaneRegressionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryFlagTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.library.CompositeTrackLibraryFlagTest$Harness"/>
             <Class name="com.kerkfleet.aimbientmusic.library.TransientDownloadRetryRegressionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.library.TransientDownloadRetryRegressionTest$Harness"/>
         </Or>
@@ -88,6 +90,8 @@
             <Class name="com.kerkfleet.aimbientmusic.LibraryIndexIdleMenuRegressionTest"/>
             <Class name="com.kerkfleet.aimbientmusic.ToggleHotkeyTest"/>
             <Class name="com.kerkfleet.aimbientmusic.ToggleHotkeyTest$Harness"/>
+            <Class name="com.kerkfleet.aimbientmusic.FlagSkipHotkeyTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.FlagSkipHotkeyTest$Harness"/>
             <Class name="com.kerkfleet.aimbientmusic.FadeInWiringTest"/>
             <Class name="com.kerkfleet.aimbientmusic.FadeInWiringTest$Harness"/>
             <Class name="com.kerkfleet.aimbientmusic.RemovedConfigKeysTest"/>

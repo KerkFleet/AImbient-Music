@@ -22,6 +22,7 @@ import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.contract.v1.CatalogTier;
 import com.kerkfleet.aimbientmusic.contract.v1.CatalogTrackV1;
+import com.kerkfleet.aimbientmusic.domain.models.FlaggedTrackIndex;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLengthBucket;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
@@ -56,6 +57,8 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
     private final RecencyHistory recencyHistory;
     private final Map<String, CatalogCandidate> catalog = new LinkedHashMap<>();
     private final Set<String> unplayable = new HashSet<>();
+    private FlaggedTrackIndex flaggedTracks = new FlaggedTrackIndex();
+    private boolean lastSelectAllMatchingFlagged;
     private final Map<String, String> localDigests = new LinkedHashMap<>();
     private final Map<String, CompletableFuture<Optional<LibraryTrack>>> inFlight =
             new ConcurrentHashMap<>();
@@ -260,11 +263,49 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
     }
 
     @Override
+    public synchronized void setFlaggedTracks(FlaggedTrackIndex index) {
+        this.flaggedTracks = index == null ? new FlaggedTrackIndex() : index;
+    }
+
+    @Override
+    public synchronized Optional<String> sha256Of(String trackId) {
+        if (trackId == null || trackId.isBlank()) {
+            return Optional.empty();
+        }
+        refreshLocalDigestsIfNeeded();
+        String local = localDigests.get(trackId);
+        if (local != null && !local.isBlank()) {
+            return Optional.of(local);
+        }
+        Optional<LibraryTrack> cached = freePack.findTrack(trackId);
+        if (cached.isEmpty()) {
+            cached = session.findTrack(trackId);
+        }
+        if (cached.isPresent()) {
+            String digest = digestOf(cached.get());
+            return digest.isBlank() ? Optional.empty() : Optional.of(digest);
+        }
+        CatalogCandidate candidate = catalog.get(trackId);
+        if (candidate != null && candidate.entry.sha256() != null
+                && !candidate.entry.sha256().isBlank()) {
+            return Optional.of(candidate.entry.sha256());
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public synchronized boolean lastSelectAllMatchingFlagged() {
+        return lastSelectAllMatchingFlagged;
+    }
+
+    @Override
     public synchronized Optional<LibraryTrack> select(TrackRequest request) {
         Objects.requireNonNull(request, "request");
+        lastSelectAllMatchingFlagged = false;
         List<LibraryTrack> union = buildUnion();
         Optional<LibraryTrack> chosen = selector.select(request, union, recencyHistory);
         if (chosen.isEmpty()) {
+            lastSelectAllMatchingFlagged = matchingCandidatesAllFlagged(request);
             return Optional.empty();
         }
         LibraryTrack match = chosen.get();
@@ -336,12 +377,12 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
         Map<String, LibraryTrack> byId = new LinkedHashMap<>();
         Set<String> localShas = new HashSet<>(localDigests.values());
         for (LibraryTrack track : local.indexedTracks()) {
-            if (usableOnDisk(track)) {
+            if (usableOnDisk(track) && !flagged(track)) {
                 byId.put(track.id(), track);
             }
         }
         for (LibraryTrack track : freePack.playableTracks()) {
-            if (unplayable.contains(track.id()) || byId.containsKey(track.id())) {
+            if (unplayable.contains(track.id()) || byId.containsKey(track.id()) || flagged(track)) {
                 continue;
             }
             if (shaOwnedByLocal(track, localShas)) {
@@ -352,7 +393,7 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
             }
         }
         for (LibraryTrack track : session.playableTracks()) {
-            if (unplayable.contains(track.id()) || byId.containsKey(track.id())) {
+            if (unplayable.contains(track.id()) || byId.containsKey(track.id()) || flagged(track)) {
                 continue;
             }
             if (shaOwnedByLocal(track, localShas) || shaOwnedByFreePack(track)) {
@@ -365,7 +406,8 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
         for (CatalogCandidate candidate : catalog.values()) {
             CatalogTrackV1 entry = candidate.entry;
             String id = entry.trackId();
-            if (unplayable.contains(id) || byId.containsKey(id)) {
+            if (unplayable.contains(id) || byId.containsKey(id)
+                    || flaggedTracks.excludes(id, entry.sha256())) {
                 continue;
             }
             if (freePack.isUnplayable(id) || session.isUnplayable(id)) {
@@ -543,6 +585,28 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
 
     private boolean ownsLocal(String trackId) {
         return local.findTrack(trackId).isPresent();
+    }
+
+    private boolean flagged(LibraryTrack track) {
+        return flaggedTracks.excludes(track, digestOf(track));
+    }
+
+    private boolean matchingCandidatesAllFlagged(TrackRequest request) {
+        if (flaggedTracks.isEmpty()) {
+            return false;
+        }
+        List<LibraryTrack> includingFlagged = buildUnionIncludingFlagged();
+        return selector.hasEligibleMatch(request, includingFlagged, recencyHistory);
+    }
+
+    private List<LibraryTrack> buildUnionIncludingFlagged() {
+        FlaggedTrackIndex current = flaggedTracks;
+        flaggedTracks = new FlaggedTrackIndex();
+        try {
+            return buildUnion();
+        } finally {
+            flaggedTracks = current;
+        }
     }
 
     private static boolean usableOnDisk(LibraryTrack track) {

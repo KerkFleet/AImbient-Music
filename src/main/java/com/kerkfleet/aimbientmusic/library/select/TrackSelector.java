@@ -163,6 +163,34 @@ public final class TrackSelector {
     }
 
     /**
+     * True when {@link #select} would find an in-lane candidate. Does not draw
+     * from {@link Random} and does not change {@link #lastSelectionRung()}.
+     *
+     * @param request    context, bucket, and priority
+     * @param candidates playable library tracks
+     * @param recency    in-memory play history
+     * @return whether a match exists
+     */
+    public boolean hasEligibleMatch(
+            TrackRequest request,
+            List<LibraryTrack> candidates,
+            RecencyHistory recency) {
+        Objects.requireNonNull(request, "request");
+        RecencyHistory history = recency == null ? new RecencyHistory() : recency;
+        List<LibraryTrack> pool = inLane(request, playable(candidates));
+        if (pool.isEmpty()) {
+            return false;
+        }
+        int rung = bestRung(request, pool);
+        if (rung == 0) {
+            return false;
+        }
+        List<LibraryTrack> onRung = onRung(request, pool, rung);
+        List<ScoredTrack> scored = scoreAll(request, onRung, rung);
+        return !applyRecency(scored, history).isEmpty();
+    }
+
+    /**
      * Lane, rung, overlap, and tiebreaker score in {@code [0, 1]}.
      *
      * @param request selection request

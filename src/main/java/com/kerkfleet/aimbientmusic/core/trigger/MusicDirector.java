@@ -69,6 +69,8 @@ public final class MusicDirector implements PlaybackListener {
     static final long AMBIENT_MIN_PLAY_MILLIS = 50_000L;
     static final long DEATH_FADE_MILLIS = 1_000L;
     static final long PLAYER_TOGGLE_FADE_MILLIS = 2_000L;
+    static final long FLAG_SKIP_FADE_MILLIS = 1_500L;
+    static final long FLAG_SKIP_GUARD_MILLIS = 2_000L;
     static final long COMBAT_LOOP_BREATHER_MILLIS = 4_000L;
     static final long BOSS_LOOP_BREATHER_MILLIS = 2_500L;
 
@@ -98,6 +100,7 @@ public final class MusicDirector implements PlaybackListener {
     private final PauseAwareTimer lastLoopPlayTimer;
     private final PauseAwareTimer loopPeriodTimer;
     private final PauseAwareTimer loopRotationFadeTimer;
+    private final PauseAwareTimer flagSkipFadeTimer;
     private final ConcurrentLinkedQueue<QueuedPlaybackEvent> playbackEvents = new ConcurrentLinkedQueue<>();
 
     private DirectorSettings settings;
@@ -153,6 +156,11 @@ public final class MusicDirector implements PlaybackListener {
     private PlaybackPriority rotationLane;
     private String nextTrackSource = PlaybackLifecycleLog.SOURCE_SAVED;
     private boolean playerEnabled = true;
+    private boolean flagSkipFadeActive;
+    private boolean flagSkipAwaitingNext;
+    private long flagSkipNextStartedMillis = -1L;
+    private boolean allFlaggedToastPending;
+    private String allFlaggedToastContext;
 
     /**
      * Creates a director with injected collaborators.
@@ -196,6 +204,7 @@ public final class MusicDirector implements PlaybackListener {
         this.lastLoopPlayTimer = new PauseAwareTimer(clock);
         this.loopPeriodTimer = new PauseAwareTimer(clock);
         this.loopRotationFadeTimer = new PauseAwareTimer(clock);
+        this.flagSkipFadeTimer = new PauseAwareTimer(clock);
         this.audio.setListener(this);
     }
 
@@ -225,6 +234,7 @@ public final class MusicDirector implements PlaybackListener {
             applyQueuedCallbacks();
         }
         tickTimers(pausedNow);
+        maybeFinishFlagSkipFade();
         noteCompletedLoopWraps();
         maybeStopLoopingAtCap();
         maybeFadeLastLoopForRotation();
@@ -258,7 +268,7 @@ public final class MusicDirector implements PlaybackListener {
             enterIdle();
         }
 
-        if (playerEnabled) {
+        if (playerEnabled && !flagSkipFadeActive) {
             evaluateTriggers(tick);
             maybeCompleteDeferredUndergroundFade(snapshot);
             recoverActiveCombatPlayback(tick);
@@ -305,6 +315,84 @@ public final class MusicDirector implements PlaybackListener {
      */
     public boolean playerEnabled() {
         return playerEnabled;
+    }
+
+    /**
+     * True while a flag-skip fade is running, while the next track is still
+     * being chosen, or during the first 2.0 s after that next track starts.
+     * Ignored presses do not extend the window.
+     *
+     * @return whether further F7 presses must wait
+     */
+    public boolean flagSkipGuardActive() {
+        if (flagSkipFadeActive || flagSkipAwaitingNext) {
+            return true;
+        }
+        if (flagSkipNextStartedMillis < 0L) {
+            return false;
+        }
+        return clock.millis() - flagSkipNextStartedMillis < FLAG_SKIP_GUARD_MILLIS;
+    }
+
+    /**
+     * Current playback id from the audio snapshot. During a crossfade this is
+     * the incoming track once it has started.
+     *
+     * @return track id, or null when nothing is playing
+     */
+    public String snapshotTrackId() {
+        return audio.snapshot().trackId();
+    }
+
+    /**
+     * Whether the snapshot reports a playing AImbient track.
+     *
+     * @return true when a track id is present and playback is active
+     */
+    public boolean snapshotPlaying() {
+        var snapshot = audio.snapshot();
+        return snapshot.playing() && snapshot.trackId() != null && !snapshot.trackId().isBlank();
+    }
+
+    /**
+     * Fades the current track over 1.5 s and queues the next normal selection
+     * for the current context. Minimum play floors and loop caps are ignored.
+     *
+     * @return true when a playing track was skipped
+     */
+    public boolean skipPlayingTrack() {
+        if (!playerEnabled || !snapshotPlaying()) {
+            return false;
+        }
+        pendingStart = null;
+        looping = false;
+        audio.setLooping(false);
+        fadeOutAndStop(FLAG_SKIP_FADE_MILLIS, FadeReason.SOFT_INTERRUPT, "flag_skip");
+        currentTrack = null;
+        combatPlayActive = false;
+        deferredCombatEndFade = false;
+        finishLoopForRotation = false;
+        finishLoopForMarathon = false;
+        flagSkipFadeActive = true;
+        flagSkipAwaitingNext = true;
+        flagSkipNextStartedMillis = -1L;
+        flagSkipFadeTimer.reset();
+        state = MusicDirectorState.IDLE;
+        ambientArmed = false;
+        return true;
+    }
+
+    /**
+     * Takes a pending all-flagged actionbar notice. Shown once per context.
+     *
+     * @return true when the toast should be posted
+     */
+    public boolean consumeAllFlaggedToast() {
+        if (!allFlaggedToastPending) {
+            return false;
+        }
+        allFlaggedToastPending = false;
+        return true;
     }
 
     /**
@@ -550,6 +638,12 @@ public final class MusicDirector implements PlaybackListener {
         ambientFadeTimer.reset();
         ambientPlayTimer.reset();
         resetCombatPacing();
+        flagSkipFadeTimer.reset();
+        flagSkipFadeActive = false;
+        flagSkipAwaitingNext = false;
+        flagSkipNextStartedMillis = -1L;
+        allFlaggedToastPending = false;
+        allFlaggedToastContext = null;
         applyPendingSettings();
     }
 
@@ -606,6 +700,9 @@ public final class MusicDirector implements PlaybackListener {
         }
         if (loopRotationFadeActive) {
             loopRotationFadeTimer.tick(pausedNow);
+        }
+        if (flagSkipFadeActive) {
+            flagSkipFadeTimer.tick(pausedNow);
         }
     }
 
@@ -982,6 +1079,68 @@ public final class MusicDirector implements PlaybackListener {
         return random.nextDouble() < settings.softTriggerRoll();
     }
 
+    private void maybeFinishFlagSkipFade() {
+        if (!flagSkipFadeActive || !flagSkipFadeTimer.hasReached(FLAG_SKIP_FADE_MILLIS)) {
+            return;
+        }
+        flagSkipFadeActive = false;
+        if (!playerEnabled || settled == null) {
+            flagSkipAwaitingNext = false;
+            return;
+        }
+        PlaybackPriority priority = currentPriority == null
+                ? PlaybackPriority.AMBIENT
+                : currentPriority;
+        if (combatOrBossActive) {
+            priority = stabilizer.nearBoss() ? PlaybackPriority.BOSS : PlaybackPriority.COMBAT;
+        }
+        startTrack(priority, hardCombatOrBoss(priority), true, TransitionMode.START);
+        if (pendingStart == null
+                && state != MusicDirectorState.PLAYING
+                && state != MusicDirectorState.LOADING_OR_GENERATING) {
+            finishFlagSkipWaitIfIdle();
+        }
+    }
+
+    private void handleAllMatchingFlagged(
+            TrackRequest request, boolean hard, TransitionMode mode) {
+        maybeRequestGeneration(request);
+        if (shouldWaitForGeneratedTrack()) {
+            enterGenerationWait(null, request, hard, mode);
+            return;
+        }
+        noteAllFlaggedToast();
+        noMatchRetryTimer.reset();
+        if (state != MusicDirectorState.COOLDOWN) {
+            state = MusicDirectorState.IDLE;
+        }
+        finishFlagSkipWaitIfIdle();
+    }
+
+    private void noteAllFlaggedToast() {
+        String context = settledContextKey();
+        if (context != null && context.equals(allFlaggedToastContext)) {
+            return;
+        }
+        allFlaggedToastContext = context;
+        allFlaggedToastPending = true;
+    }
+
+    private String settledContextKey() {
+        if (settled == null) {
+            return null;
+        }
+        return settled.dimension() + '|' + settled.biomeId() + '|' + settled.environment()
+                + '|' + settled.activity() + '|' + combatOrBossActive;
+    }
+
+    private void finishFlagSkipWaitIfIdle() {
+        if (flagSkipAwaitingNext && pendingStart == null
+                && state != MusicDirectorState.LOADING_OR_GENERATING) {
+            flagSkipAwaitingNext = false;
+        }
+    }
+
     private void startTrack(PlaybackPriority priority, boolean loop, boolean hard, TransitionMode mode) {
         if (!playerEnabled) {
             return;
@@ -1002,6 +1161,10 @@ public final class MusicDirector implements PlaybackListener {
             schedulePlay(match.get(), request, hard, mode);
             return;
         }
+        if (library.lastSelectAllMatchingFlagged()) {
+            handleAllMatchingFlagged(request, hard, mode);
+            return;
+        }
         if (canGenerate()) {
             enterLoading(request);
             return;
@@ -1014,6 +1177,7 @@ public final class MusicDirector implements PlaybackListener {
         if (state != MusicDirectorState.COOLDOWN) {
             state = MusicDirectorState.IDLE;
         }
+        finishFlagSkipWaitIfIdle();
     }
 
     private boolean currentTrackKeepsPlaying() {
@@ -1064,6 +1228,10 @@ public final class MusicDirector implements PlaybackListener {
         }
         if (hardCombatOrBoss(currentPriority)) {
             beginCombatLanePlayback();
+        }
+        if (flagSkipAwaitingNext) {
+            flagSkipAwaitingNext = false;
+            flagSkipNextStartedMillis = clock.millis();
         }
     }
 
@@ -1182,6 +1350,9 @@ public final class MusicDirector implements PlaybackListener {
 
     private void playSavedFallback(boolean generationFinished, boolean timedOut) {
         LibraryTrack saved = fallbackTrack != null ? fallbackTrack : selectPendingMatch();
+        if (saved != null && library.lastSelectAllMatchingFlagged() && fallbackTrack == null) {
+            saved = null;
+        }
         if (saved != null) {
             if (timedOut) {
                 PlaybackLifecycleLog.generationWaitTimeoutFallback(saved.id());
@@ -1194,10 +1365,14 @@ public final class MusicDirector implements PlaybackListener {
         }
         waitingForGeneratedTrack = false;
         fallbackTrack = null;
+        if (library.lastSelectAllMatchingFlagged()) {
+            noteAllFlaggedToast();
+        }
         if (generationFinished) {
             cancelLoading();
             enterCooldown(false);
         }
+        finishFlagSkipWaitIfIdle();
     }
 
     private void playResolvedTrack(LibraryTrack track) {
@@ -1576,6 +1751,12 @@ public final class MusicDirector implements PlaybackListener {
         lastLoopPlayTimer.reset();
         loopPeriodTimer.reset();
         loopRotationFadeTimer.reset();
+        flagSkipFadeTimer.reset();
+        flagSkipFadeActive = false;
+        flagSkipAwaitingNext = false;
+        flagSkipNextStartedMillis = -1L;
+        allFlaggedToastPending = false;
+        allFlaggedToastContext = null;
     }
 
     private void beginCombatLanePlayback() {

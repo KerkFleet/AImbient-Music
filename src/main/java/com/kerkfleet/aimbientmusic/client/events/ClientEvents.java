@@ -13,6 +13,7 @@ import com.kerkfleet.aimbientmusic.client.gather.StructureSightingCollector;
 import com.kerkfleet.aimbientmusic.client.gui.AimbientStatusScreen;
 import com.kerkfleet.aimbientmusic.client.gui.FreePackConsentScreen;
 import com.kerkfleet.aimbientmusic.client.input.AimbientKeyMappings;
+import com.kerkfleet.aimbientmusic.client.input.FlagSkipHotkey;
 import com.kerkfleet.aimbientmusic.client.input.ToggleHotkey;
 import com.kerkfleet.aimbientmusic.client.notice.ByokPauseNotice;
 import com.kerkfleet.aimbientmusic.client.notice.ClientChatNoticeSink;
@@ -96,6 +97,7 @@ public class ClientEvents {
             observeActivity(minecraft);
             openStatusScreenIfRequested(minecraft);
             toggleMusicIfRequested(minecraft);
+            flagSkipIfRequested(minecraft);
             boolean playerPresent = minecraft.player != null;
             boolean levelPresent = minecraft.level != null;
             long gameTime = levelPresent ? minecraft.level.getGameTime() : 0L;
@@ -294,6 +296,27 @@ public class ClientEvents {
             }
         } catch (Exception failure) {
             AImbientMusic.LOGGER.error("Could not toggle AImbient Music", failure);
+        }
+    }
+
+    private static void flagSkipIfRequested(Minecraft minecraft) {
+        try {
+            boolean clicked = AimbientKeyMappings.FLAG_SKIP.consumeClick();
+            boolean inWorld = minecraft.player != null && minecraft.level != null;
+            boolean screenOpen = minecraft.screen != null;
+            MusicSystemManager systemManager = AImbientMusic.getSystemManager();
+            FlagSkipHotkey.handle(clicked, inWorld, screenOpen, systemManager, langKey -> {
+                LocalPlayer player = minecraft.player;
+                if (player != null) {
+                    player.displayClientMessage(Component.translatable(langKey), true);
+                }
+            });
+            if (systemManager != null && systemManager.consumeAllFlaggedToast() && minecraft.player != null) {
+                minecraft.player.displayClientMessage(
+                        Component.translatable(FlagSkipHotkey.TOAST_ALL_FLAGGED), true);
+            }
+        } catch (Exception failure) {
+            AImbientMusic.LOGGER.error("Could not flag and skip the current track", failure);
         }
     }
 

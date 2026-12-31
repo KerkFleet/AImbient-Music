@@ -272,7 +272,7 @@ class ToggleHotkeyTest {
         assertTrue(events.contains("minecraft.screen != null"));
         assertTrue(events.contains("displayClientMessage(Component.translatable(langKey), true)"));
         assertTrue(events.contains("systemManager.playerEnabled()"));
-        assertFalse(events.contains("AimbientKeyMappings.FLAG_SKIP.consumeClick()"));
+        assertTrue(events.contains("AimbientKeyMappings.FLAG_SKIP.consumeClick()"));
     }
 
     private Harness startHarness(String yaml) throws IOException {

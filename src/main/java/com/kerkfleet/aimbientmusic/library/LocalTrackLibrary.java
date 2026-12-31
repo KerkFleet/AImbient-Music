@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.kerkfleet.aimbientmusic.domain.models.FlaggedTrackIndex;
 import com.kerkfleet.aimbientmusic.domain.models.LibraryTrack;
 import com.kerkfleet.aimbientmusic.domain.models.TrackLibraryPort;
 import com.kerkfleet.aimbientmusic.domain.models.TrackRequest;
@@ -57,6 +58,8 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     private final long maxCacheBytes;
     private final boolean backgroundScan;
     private final Set<String> unplayable = new HashSet<>();
+    private FlaggedTrackIndex flaggedTracks = new FlaggedTrackIndex();
+    private boolean lastSelectAllMatchingFlagged;
     private final RecencyHistory recencyHistory;
     private final TrackSelector selector;
 
@@ -311,7 +314,61 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     @Override
     public synchronized Optional<LibraryTrack> select(TrackRequest request) {
         Objects.requireNonNull(request, "request");
-        return selector.select(request, indexedTracks(), recencyHistory);
+        lastSelectAllMatchingFlagged = false;
+        List<LibraryTrack> open = selectableTracks();
+        Optional<LibraryTrack> chosen = selector.select(request, open, recencyHistory);
+        if (chosen.isEmpty() && !flaggedTracks.isEmpty()) {
+            lastSelectAllMatchingFlagged = selector.hasEligibleMatch(
+                    request, indexedTracks(), recencyHistory);
+        }
+        return chosen;
+    }
+
+    @Override
+    public synchronized void setFlaggedTracks(FlaggedTrackIndex index) {
+        this.flaggedTracks = index == null ? new FlaggedTrackIndex() : index;
+    }
+
+    @Override
+    public synchronized Optional<String> sha256Of(String trackId) {
+        return findTrack(trackId).flatMap(track -> {
+            if (track.file() == null || !Files.isRegularFile(track.file())) {
+                return Optional.empty();
+            }
+            try {
+                return Optional.of(CachedTrackSupport.sha256Hex(track.file()));
+            } catch (IOException ex) {
+                LOGGER.debug("Could not hash local track {}: {}", trackId, ex.getMessage());
+                return Optional.empty();
+            }
+        });
+    }
+
+    @Override
+    public synchronized boolean lastSelectAllMatchingFlagged() {
+        return lastSelectAllMatchingFlagged;
+    }
+
+    private List<LibraryTrack> selectableTracks() {
+        List<LibraryTrack> open = new ArrayList<>();
+        for (LibraryTrack track : indexedTracks()) {
+            if (!flaggedTracks.excludes(track, digestOf(track))) {
+                open.add(track);
+            }
+        }
+        return open;
+    }
+
+    private String digestOf(LibraryTrack track) {
+        if (track == null || track.file() == null || !Files.isRegularFile(track.file())) {
+            return "";
+        }
+        try {
+            return CachedTrackSupport.sha256Hex(track.file());
+        } catch (IOException ex) {
+            LOGGER.debug("Could not hash local track {}: {}", track.id(), ex.getMessage());
+            return "";
+        }
     }
 
     @Override

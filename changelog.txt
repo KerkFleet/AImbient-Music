@@ -1,5 +1,6 @@
 AImbient Music
 ====
+ - Flag & Skip on F7 records a local flag and skips the playing track.
  - Player-facing catalog name is now Creator-Funded Catalog.
 
 1.20.1 Changelog
