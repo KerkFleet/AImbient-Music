@@ -112,6 +112,7 @@ class LocationWithoutHeightCapsRegressionTest {
         when(state.getMaxHealth()).thenReturn(20.0f);
         when(state.getTimeSinceLastDamage()).thenReturn(-1L);
         when(state.getTimeSinceLastAttack()).thenReturn(-1L);
+        when(state.getTimeSinceLastCombatDamage()).thenReturn(-1L);
         when(state.getNearbyHostileMobCount()).thenReturn(0);
         when(state.getDistanceToNearestHostile()).thenReturn(-1.0);
         when(state.isBossBarVisible()).thenReturn(false);

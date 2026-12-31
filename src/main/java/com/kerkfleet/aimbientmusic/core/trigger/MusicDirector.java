@@ -1904,7 +1904,7 @@ public final class MusicDirector implements PlaybackListener {
             return;
         }
         if (combatOrBossActive) {
-            deferredCombatEndFade = false;
+            // Keep the hold flag so maybePreempt can resume the current track.
             return;
         }
         if (combatPlayTimer.hasReached(settings.combatMinPlayMillis())

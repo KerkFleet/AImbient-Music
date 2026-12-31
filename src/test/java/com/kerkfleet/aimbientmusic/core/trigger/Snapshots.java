@@ -43,6 +43,7 @@ final class Snapshots {
         private double nearestHostileDistance = Double.POSITIVE_INFINITY;
         private int visibleHostileCountWithin12 = 0;
         private int countingAggroMobCount = 0;
+        private long lastCombatDamageMillis = -1L;
         private boolean bossBarVisible = false;
         private boolean nearbyBossEntity = false;
         private List<StructureSighting> structures = List.of();
@@ -147,6 +148,11 @@ final class Snapshots {
 
         Builder countingAggroMobs(int count) {
             this.countingAggroMobCount = count;
+            return this;
+        }
+
+        Builder combatDamage(long lastCombatDamageMillis) {
+            this.lastCombatDamageMillis = lastCombatDamageMillis;
             return this;
         }
 
@@ -263,7 +269,8 @@ final class Snapshots {
                     sheltered,
                     deepUnderground,
                     visibleHostileCountWithin12,
-                    countingAggroMobCount);
+                    countingAggroMobCount,
+                    lastCombatDamageMillis);
         }
     }
 }

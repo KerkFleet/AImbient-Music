@@ -297,6 +297,7 @@ class LiveClientCombatPathRegressionTest {
         when(state.getMaxHealth()).thenReturn(20.0f);
         when(state.getTimeSinceLastDamage()).thenReturn(timeSinceLastDamage);
         when(state.getTimeSinceLastAttack()).thenReturn(-1L);
+        when(state.getTimeSinceLastCombatDamage()).thenReturn(-1L);
         when(state.getNearbyHostileMobCount()).thenReturn(hostiles);
         when(state.getDistanceToNearestHostile()).thenReturn(nearest);
         when(state.getVisibleHostileCountWithin12()).thenReturn(visibleWithin12);

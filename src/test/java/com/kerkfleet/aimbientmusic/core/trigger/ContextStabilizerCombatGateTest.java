@@ -165,7 +165,7 @@ class ContextStabilizerCombatGateTest {
     }
 
     @Test
-    @DisplayName("Recent damage keeps combat alive after counting aggro drops")
+    @DisplayName("Recent combat damage keeps combat alive after counting aggro drops")
     void recentDamageHoldsCombatWithoutCountingAggro() {
         StabilizerHarness harness = new StabilizerHarness(7L);
         harness.observe(Snapshots.plains());
@@ -175,10 +175,29 @@ class ContextStabilizerCombatGateTest {
         ContextSnapshot recentHit = Snapshots.builder()
                 .nearbyHostilesWithoutAggro(1, 8.0)
                 .lastDamageTakenMillis(harness.clock.millis())
+                .combatDamage(harness.clock.millis())
                 .build();
         harness.observe(recentHit);
         harness.hold(recentHit, 3_000L);
         assertTrue(harness.stabilizer.inCombat());
+    }
+
+    @Test
+    @DisplayName("Generic damage without combat damage does not hold combat")
+    void genericDamageDoesNotHoldCombatWithoutCountingAggro() {
+        StabilizerHarness harness = new StabilizerHarness(7L);
+        harness.observe(Snapshots.plains());
+        harness.observe(Snapshots.builder().countingAggroMobs(1).hostileNearby().build());
+        assertTrue(harness.stabilizer.inCombat());
+
+        ContextSnapshot fall = Snapshots.builder()
+                .nearbyHostilesWithoutAggro(1, 8.0)
+                .lastDamageTakenMillis(harness.clock.millis())
+                .build();
+        harness.hold(fall, 4_900L);
+        assertTrue(harness.stabilizer.inCombat());
+        harness.hold(fall, 100L);
+        assertFalse(harness.stabilizer.inCombat());
     }
 
     @Test

@@ -18,6 +18,7 @@ public final class ClientCombatMemory {
     private float lastHealth = Float.NaN;
     private long lastDamageTakenAtMillis = -1L;
     private long lastDamageDealtAtMillis = -1L;
+    private long lastCombatDamageAtMillis = -1L;
     private final Map<Integer, Float> hostileHealth = new HashMap<>();
     private final Map<Integer, Long> damageTradedAt = new HashMap<>();
     private final Map<Integer, Long> hitPlayerAt = new HashMap<>();
@@ -148,12 +149,32 @@ public final class ClientCombatMemory {
     }
 
     /**
+     * Records cancel-eligible combat damage.
+     *
+     * @param nowMillis current clock millis
+     */
+    public void observeCombatDamage(long nowMillis) {
+        lastCombatDamageAtMillis = nowMillis;
+    }
+
+    /**
+     * Milliseconds since the last cancel-eligible combat damage trade.
+     *
+     * @param nowMillis current clock millis
+     * @return age in milliseconds, or {@code -1} when none
+     */
+    public long millisSinceCombatDamage(long nowMillis) {
+        return age(lastCombatDamageAtMillis, nowMillis);
+    }
+
+    /**
      * Clears latched combat samples. Call on logout or world leave.
      */
     public void reset() {
         lastHealth = Float.NaN;
         lastDamageTakenAtMillis = -1L;
         lastDamageDealtAtMillis = -1L;
+        lastCombatDamageAtMillis = -1L;
         hostileHealth.clear();
         damageTradedAt.clear();
         hitPlayerAt.clear();

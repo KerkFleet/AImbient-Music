@@ -144,7 +144,8 @@ public final class MinecraftClientContextSource implements ClientContextSource {
                 state.isFreezing(),
                 state.getMoonPhase(),
                 state.getVisibleHostileCountWithin12(),
-                state.getCountingAggroMobCount());
+                state.getCountingAggroMobCount(),
+                state.getTimeSinceLastCombatDamage());
     }
 
     private static boolean nearbyBossEntity(List<String> bossEntities) {

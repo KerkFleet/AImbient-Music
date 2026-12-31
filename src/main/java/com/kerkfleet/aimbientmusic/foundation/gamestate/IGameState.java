@@ -248,6 +248,17 @@ public interface IGameState {
     long getTimeSinceLastAttack();
 
     /**
+     * Milliseconds since cancel-eligible combat damage was traded.
+     * Fall, lava, fire, drowning, and hits on passives or unprovoked neutrals
+     * do not update this value.
+     *
+     * @return milliseconds since last combat damage, or {@code -1} if none
+     */
+    default long getTimeSinceLastCombatDamage() {
+        return -1L;
+    }
+
+    /**
      * Checks if the player is holding the sneak key.
      *
      * @return true if Shift is held

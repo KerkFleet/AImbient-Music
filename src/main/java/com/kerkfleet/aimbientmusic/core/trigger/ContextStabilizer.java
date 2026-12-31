@@ -274,10 +274,12 @@ public final class ContextStabilizer {
     private void updateCombat(
             ContextSnapshot snapshot, boolean paused, List<StabilizedTrigger> triggers) {
         boolean countingAggro = snapshot.countingAggroPresent();
-        boolean damagedRecently = damagedWithinWindow(snapshot);
+        boolean combatDamagedRecently = snapshot.combatDamageWithin(
+                clock.millis(), COMBAT_DAMAGE_WINDOW_MILLIS);
 
         if (!inCombat) {
-            if (!paused && countingAggro && !combatSuppressed(snapshot)) {
+            boolean reengaged = countingAggro || combatDamagedRecently;
+            if (!paused && reengaged && !combatSuppressed(snapshot)) {
                 inCombat = true;
                 combatQuietTimer.reset();
                 triggers.add(StabilizedTrigger.COMBAT_START);
@@ -286,7 +288,7 @@ public final class ContextStabilizer {
             return;
         }
 
-        boolean quiet = !damagedRecently && !countingAggro;
+        boolean quiet = !combatDamagedRecently && !countingAggro;
         if (quiet) {
             combatQuietTimer.tick(paused);
             if (!paused && combatQuietTimer.hasReached(COMBAT_EXIT_QUIET_MILLIS)) {
@@ -410,20 +412,6 @@ public final class ContextStabilizer {
     private long drawInclusive(long minMillis, long maxMillis) {
         int span = (int) (maxMillis - minMillis);
         return minMillis + random.nextInt(span + 1);
-    }
-
-    private boolean damagedWithinWindow(ContextSnapshot snapshot) {
-        long now = clock.millis();
-        return timestampWithinWindow(snapshot.lastDamageTakenMillis(), now)
-                || timestampWithinWindow(snapshot.lastDamageDealtMillis(), now);
-    }
-
-    private static boolean timestampWithinWindow(long timestampMillis, long nowMillis) {
-        if (timestampMillis < 0L) {
-            return false;
-        }
-        long age = nowMillis - timestampMillis;
-        return age >= 0L && age <= COMBAT_DAMAGE_WINDOW_MILLIS;
     }
 
     private void logMissingStructureData() {
