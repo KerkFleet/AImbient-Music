@@ -10,7 +10,7 @@ package com.kerkfleet.aimbientmusic.configuration;
 public final class CombatLoopLimits {
 
     /** Default combat minimum play floor in seconds. */
-    public static final double DEFAULT_MIN_PLAY_SECONDS = 25.0;
+    public static final double DEFAULT_MIN_PLAY_SECONDS = 15.0;
 
     /** Shortest allowed combat minimum play floor in seconds. */
     public static final double MIN_MIN_PLAY_SECONDS = 15.0;
@@ -19,7 +19,7 @@ public final class CombatLoopLimits {
     public static final double MAX_MIN_PLAY_SECONDS = 45.0;
 
     /** Default combat minimum play floor in milliseconds. */
-    public static final long DEFAULT_MIN_PLAY_MILLIS = 25_000L;
+    public static final long DEFAULT_MIN_PLAY_MILLIS = 15_000L;
 
     /** Default full-play cap for one looping combat or boss track. */
     public static final int DEFAULT_LOOP_CAP = 3;

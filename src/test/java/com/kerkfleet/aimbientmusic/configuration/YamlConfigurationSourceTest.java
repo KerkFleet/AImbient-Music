@@ -746,6 +746,7 @@ class YamlConfigurationSourceTest {
                 && !path.equals(prefix + "boss_proximity_radius_blocks")
                 && !path.equals(prefix + "generation_wait_seconds")
                 && !path.equals(prefix + "min_play_seconds")
+                && !path.equals(prefix + "min_play_migrated")
                 && !path.equals(prefix + "loop_cap")
                 && !path.equals(prefix + "reentry_cooldown_seconds")
                 && !path.equals(prefix + "marathon_seconds")

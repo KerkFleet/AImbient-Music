@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.core.trigger;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -7,13 +8,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Fake-clock tests for gated combat entry and exit.
+ * Fake-clock tests for counting-aggro combat entry and exit.
  */
 class ContextStabilizerCombatGateTest {
 
     @Test
-    @DisplayName("A stray hit without a nearby hostile does not enter combat")
-    void strayHitWithoutHostileDoesNotEnterCombat() {
+    @DisplayName("A stray hit without counting aggro does not enter combat")
+    void strayHitWithoutAggroDoesNotEnterCombat() {
         StabilizerHarness harness = new StabilizerHarness(7L);
         harness.observe(Snapshots.plains());
 
@@ -29,13 +30,13 @@ class ContextStabilizerCombatGateTest {
     }
 
     @Test
-    @DisplayName("Sustained damage plus a nearby hostile enters combat")
-    void damageAndNearbyHostileEntersCombat() {
+    @DisplayName("One counting aggro mob enters combat")
+    void countingAggroEntersCombat() {
         StabilizerHarness harness = new StabilizerHarness(7L);
         harness.observe(Snapshots.plains());
 
         ContextSnapshot fighting = Snapshots.builder()
-                .lastDamageTakenMillis(harness.clock.millis())
+                .countingAggroMobs(1)
                 .hostileNearby()
                 .build();
         harness.observe(fighting);
@@ -45,45 +46,69 @@ class ContextStabilizerCombatGateTest {
     }
 
     @Test
-    @DisplayName("Damage dealt plus a hostile within 16 blocks enters combat")
-    void damageDealtAndHostileWithinSixteenEntersCombat() {
+    @DisplayName("Walled-in combat stays active at 4.9 s and ends at 5 s")
+    void walledInEndsCombatAfterFiveSecondQuietWait() {
         StabilizerHarness harness = new StabilizerHarness(7L);
         harness.observe(Snapshots.plains());
-
-        ContextSnapshot fighting = Snapshots.builder()
-                .lastDamageDealtMillis(harness.clock.millis())
-                .nearbyHostiles(1, 15.0)
-                .build();
-        harness.observe(fighting);
-
+        harness.observe(Snapshots.builder().countingAggroMobs(1).hostileNearby().build());
         assertTrue(harness.stabilizer.inCombat());
-        assertTrue(harness.lastTick.triggers().contains(StabilizedTrigger.COMBAT_START));
+
+        ContextSnapshot walledIn = Snapshots.builder()
+                .nearbyHostilesWithoutAggro(1, 8.0)
+                .build();
+        harness.hold(walledIn, 4_900L);
+        assertTrue(harness.stabilizer.inCombat());
+
+        harness.hold(walledIn, 100L);
+        assertFalse(harness.stabilizer.inCombat());
+        assertTrue(harness.lastTick.triggers().contains(StabilizedTrigger.COMBAT_END));
     }
 
     @Test
-    @DisplayName("Two visible hostiles within 12 blocks for 6 s enter combat")
-    void twoVisibleHostilesForSixSecondsEnterCombat() {
+    @DisplayName("A hostile within 16 blocks without counting aggro does not start or hold combat")
+    void sixteenBlockKeepAliveNoLongerStartsOrHoldsCombat() {
+        StabilizerHarness harness = new StabilizerHarness(7L);
+        ContextSnapshot nearby = Snapshots.builder()
+                .nearbyHostilesWithoutAggro(1, 15.0)
+                .build();
+
+        harness.observe(Snapshots.plains());
+        harness.observe(nearby);
+        harness.hold(nearby, 6_000L);
+        assertFalse(harness.stabilizer.inCombat());
+        assertFalse(harness.lastTick.triggers().contains(StabilizedTrigger.COMBAT_START));
+
+        harness.observe(Snapshots.builder().countingAggroMobs(1).hostileNearby().build());
+        assertTrue(harness.stabilizer.inCombat());
+
+        harness.hold(nearby, 4_900L);
+        assertTrue(harness.stabilizer.inCombat());
+        harness.hold(nearby, 100L);
+        assertFalse(harness.stabilizer.inCombat());
+    }
+
+    @Test
+    @DisplayName("Two visible hostiles within 12 blocks no longer start combat")
+    void twoVisibleHostilesNoLongerEnterCombat() {
         StabilizerHarness harness = new StabilizerHarness(7L);
         ContextSnapshot visible = Snapshots.builder()
-                .nearbyHostiles(2, 8.0)
+                .nearbyHostilesWithoutAggro(2, 8.0)
                 .visibleHostilesWithin12(2)
                 .build();
 
         harness.observe(Snapshots.plains());
-        harness.hold(visible, 5_000L);
-        assertFalse(harness.stabilizer.inCombat());
+        harness.hold(visible, 7_000L);
 
-        harness.hold(visible, 1_000L);
-        assertTrue(harness.stabilizer.inCombat());
-        assertTrue(harness.lastTick.triggers().contains(StabilizedTrigger.COMBAT_START));
+        assertFalse(harness.stabilizer.inCombat());
+        assertFalse(harness.lastTick.triggers().contains(StabilizedTrigger.COMBAT_START));
     }
 
     @Test
-    @DisplayName("A hostile behind a solid block within 12-16 blocks for over 6 s does not start combat")
+    @DisplayName("A hostile behind a wall without counting aggro does not start combat")
     void hostileBehindWallDoesNotStartCombat() {
         StabilizerHarness harness = new StabilizerHarness(7L);
         ContextSnapshot behindWall = Snapshots.builder()
-                .nearbyHostiles(2, 14.0)
+                .nearbyHostilesWithoutAggro(2, 14.0)
                 .visibleHostilesWithin12(0)
                 .build();
 
@@ -107,77 +132,59 @@ class ContextStabilizerCombatGateTest {
     }
 
     @Test
-    @DisplayName("One visible non-damaging hostile does not start proximity combat")
-    void oneVisibleHostileDoesNotStartProximityCombat() {
+    @DisplayName("Spectator activity does not start combat from counting aggro")
+    void spectatorDoesNotEnterCombat() {
         StabilizerHarness harness = new StabilizerHarness(7L);
-        ContextSnapshot oneVisible = Snapshots.builder()
-                .nearbyHostiles(1, 8.0)
-                .visibleHostilesWithin12(1)
-                .build();
-
-        harness.observe(Snapshots.plains());
-        harness.hold(oneVisible, 7_000L);
-
-        assertFalse(harness.stabilizer.inCombat());
-    }
-
-    @Test
-    @DisplayName("Visible hostiles beyond 12 blocks do not start proximity combat")
-    void hostilesBeyondTwelveBlocksDoNotStartProximityCombat() {
-        StabilizerHarness harness = new StabilizerHarness(7L);
-        ContextSnapshot far = Snapshots.builder()
-                .nearbyHostiles(2, 13.0)
-                .visibleHostilesWithin12(0)
-                .build();
-
-        harness.observe(Snapshots.plains());
-        harness.hold(far, 7_000L);
-
-        assertFalse(harness.stabilizer.inCombat());
-    }
-
-    @Test
-    @DisplayName("Pause freezes the 6 s visible-hostile dwell")
-    void pauseFreezesVisibleHostileDwell() {
-        StabilizerHarness harness = new StabilizerHarness(7L);
-        ContextSnapshot visible = Snapshots.builder()
-                .nearbyHostiles(2, 8.0)
-                .visibleHostilesWithin12(2)
-                .build();
-        ContextSnapshot pausedVisible = Snapshots.builder()
-                .nearbyHostiles(2, 8.0)
-                .visibleHostilesWithin12(2)
-                .paused(true)
-                .build();
-
-        harness.observe(Snapshots.plains());
-        harness.hold(visible, 3_000L);
-        harness.hold(pausedVisible, 6_000L);
-        assertFalse(harness.stabilizer.inCombat());
-
-        harness.hold(visible, 3_000L);
-        assertTrue(harness.stabilizer.inCombat());
-        assertTrue(harness.lastTick.triggers().contains(StabilizedTrigger.COMBAT_START));
-    }
-
-    @Test
-    @DisplayName("Combat exits after 8 s with no damage and no nearby hostile")
-    void combatExitsAfterEightSecondsQuiet() {
-        StabilizerHarness harness = new StabilizerHarness(7L);
-        harness.observe(Snapshots.plains());
-        ContextSnapshot fighting = Snapshots.builder()
-                .lastDamageTakenMillis(harness.clock.millis())
+        ContextSnapshot spectator = Snapshots.builder()
+                .activity("spectator")
+                .countingAggroMobs(1)
                 .hostileNearby()
                 .build();
-        harness.observe(fighting);
+
+        harness.observe(Snapshots.plains());
+        harness.hold(spectator, 2_000L);
+
+        assertFalse(harness.stabilizer.inCombat());
+    }
+
+    @Test
+    @DisplayName("Pause freezes the 5 s combat quiet wait")
+    void pauseFreezesCombatQuietWait() {
+        StabilizerHarness harness = new StabilizerHarness(7L);
+        harness.observe(Snapshots.plains());
+        harness.observe(Snapshots.builder().countingAggroMobs(1).hostileNearby().build());
         assertTrue(harness.stabilizer.inCombat());
 
-        ContextSnapshot quiet = Snapshots.plains();
-        harness.hold(quiet, 7_000L);
+        ContextSnapshot pausedQuiet = Snapshots.builder().paused(true).build();
+        harness.hold(pausedQuiet, 5_000L);
         assertTrue(harness.stabilizer.inCombat());
 
-        harness.hold(quiet, 1_000L);
+        harness.hold(Snapshots.plains(), 5_000L);
         assertFalse(harness.stabilizer.inCombat());
         assertTrue(harness.lastTick.triggers().contains(StabilizedTrigger.COMBAT_END));
+    }
+
+    @Test
+    @DisplayName("Recent damage keeps combat alive after counting aggro drops")
+    void recentDamageHoldsCombatWithoutCountingAggro() {
+        StabilizerHarness harness = new StabilizerHarness(7L);
+        harness.observe(Snapshots.plains());
+        harness.observe(Snapshots.builder().countingAggroMobs(1).hostileNearby().build());
+        assertTrue(harness.stabilizer.inCombat());
+
+        ContextSnapshot recentHit = Snapshots.builder()
+                .nearbyHostilesWithoutAggro(1, 8.0)
+                .lastDamageTakenMillis(harness.clock.millis())
+                .build();
+        harness.observe(recentHit);
+        harness.hold(recentHit, 3_000L);
+        assertTrue(harness.stabilizer.inCombat());
+    }
+
+    @Test
+    @DisplayName("Combat quiet wait is 5 s and boss quiet wait stays 8 s")
+    void combatQuietIsFiveSecondsAndBossQuietStaysEight() {
+        assertEquals(5_000L, ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        assertEquals(8_000L, ContextStabilizer.BOSS_EXIT_QUIET_MILLIS);
     }
 }

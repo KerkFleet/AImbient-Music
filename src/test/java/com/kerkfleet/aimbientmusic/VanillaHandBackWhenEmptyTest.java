@@ -146,6 +146,7 @@ class VanillaHandBackWhenEmptyTest {
                 false,
                 false,
                 20.0f,
+                20.0f,
                 now,
                 -1L,
                 1,
@@ -154,7 +155,16 @@ class VanillaHandBackWhenEmptyTest {
                 false,
                 List.of(),
                 true,
-                false);
+                false,
+                "SURFACE",
+                "",
+                0.8f,
+                "",
+                false,
+                false,
+                false,
+                0,
+                1);
     }
 
     private static PlaySoundEvent playEvent() {

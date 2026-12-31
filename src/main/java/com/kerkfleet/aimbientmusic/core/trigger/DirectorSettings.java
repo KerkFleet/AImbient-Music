@@ -20,7 +20,7 @@ import com.kerkfleet.aimbientmusic.domain.models.TrackLengthPreference;
  * @param warmupMillis                 unpaused world-join warm-up, default 12 s
  * @param fadeOutMillis                interrupt, combat-end, and stark-change fade-out, default 6 s
  * @param combatGenerationWaitMillis   combat generation wait before saved-track fallback, default 8 s
- * @param combatMinPlayMillis          combat minimum play floor, default 25 s
+ * @param combatMinPlayMillis          combat minimum play floor, default 15 s
  * @param combatLoopCap                full plays of one looping combat or boss track, default 3
  * @param combatReentryCooldownMillis  post-combat re-entry cooldown, default 60 s
  * @param combatMarathonMillis         continuous combat-music stretch, default 7 min
@@ -56,7 +56,7 @@ public record DirectorSettings(
     static final long MIN_FADE_OUT_MILLIS = 1_000L;
     static final long MAX_FADE_OUT_MILLIS = 15_000L;
     static final long DEFAULT_COMBAT_GENERATION_WAIT_MILLIS = 8_000L;
-    static final long DEFAULT_COMBAT_MIN_PLAY_MILLIS = 25_000L;
+    static final long DEFAULT_COMBAT_MIN_PLAY_MILLIS = 15_000L;
     static final long MIN_COMBAT_MIN_PLAY_MILLIS = 15_000L;
     static final long MAX_COMBAT_MIN_PLAY_MILLIS = 45_000L;
     static final int DEFAULT_COMBAT_LOOP_CAP = 3;

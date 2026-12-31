@@ -259,6 +259,7 @@ class PlaybackAudioLogTest {
                     false,
                     false,
                     20.0f,
+                    20.0f,
                     damageAt,
                     -1L,
                     hostiles,
@@ -267,7 +268,16 @@ class PlaybackAudioLogTest {
                     false,
                     List.of(),
                     true,
-                    false);
+                    false,
+                    "SURFACE",
+                    "",
+                    0.8f,
+                    "",
+                    false,
+                    false,
+                    false,
+                    0,
+                    hostiles);
         }
     }
 

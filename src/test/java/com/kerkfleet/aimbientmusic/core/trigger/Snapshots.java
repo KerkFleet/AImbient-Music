@@ -42,6 +42,7 @@ final class Snapshots {
         private int nearbyHostileCount = 0;
         private double nearestHostileDistance = Double.POSITIVE_INFINITY;
         private int visibleHostileCountWithin12 = 0;
+        private int countingAggroMobCount = 0;
         private boolean bossBarVisible = false;
         private boolean nearbyBossEntity = false;
         private List<StructureSighting> structures = List.of();
@@ -121,12 +122,21 @@ final class Snapshots {
         Builder hostileNearby() {
             this.nearbyHostileCount = 1;
             this.nearestHostileDistance = 8.0;
+            this.countingAggroMobCount = 1;
             return this;
         }
 
         Builder nearbyHostiles(int count, double nearestDistance) {
             this.nearbyHostileCount = count;
             this.nearestHostileDistance = nearestDistance;
+            this.countingAggroMobCount = count;
+            return this;
+        }
+
+        Builder nearbyHostilesWithoutAggro(int count, double nearestDistance) {
+            this.nearbyHostileCount = count;
+            this.nearestHostileDistance = nearestDistance;
+            this.countingAggroMobCount = 0;
             return this;
         }
 
@@ -135,10 +145,16 @@ final class Snapshots {
             return this;
         }
 
+        Builder countingAggroMobs(int count) {
+            this.countingAggroMobCount = count;
+            return this;
+        }
+
         Builder noHostile() {
             this.nearbyHostileCount = 0;
             this.nearestHostileDistance = Double.POSITIVE_INFINITY;
             this.visibleHostileCountWithin12 = 0;
+            this.countingAggroMobCount = 0;
             return this;
         }
 
@@ -246,7 +262,8 @@ final class Snapshots {
                     highAltitude,
                     sheltered,
                     deepUnderground,
-                    visibleHostileCountWithin12);
+                    visibleHostileCountWithin12,
+                    countingAggroMobCount);
         }
     }
 }

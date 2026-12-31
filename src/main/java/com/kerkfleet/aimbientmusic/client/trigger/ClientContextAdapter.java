@@ -134,7 +134,8 @@ public final class ClientContextAdapter {
                 danger.inDanger(),
                 danger.reason(),
                 MoonPhaseSignals.forTimeOfDay(timeOfDay, observation.moonPhase()),
-                observation.visibleHostileCountWithin12());
+                observation.visibleHostileCountWithin12(),
+                observation.countingAggroMobCount());
     }
 
     private static List<StructureSighting> copyStructures(List<StructureSighting> structures) {

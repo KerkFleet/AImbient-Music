@@ -187,6 +187,7 @@ class FadeInWiringTest {
                 false,
                 false,
                 20.0f,
+                20.0f,
                 lastDamage,
                 combat ? lastDamage : -1L,
                 combat ? 1 : 0,
@@ -195,7 +196,16 @@ class FadeInWiringTest {
                 false,
                 List.of(),
                 true,
-                false);
+                false,
+                "SURFACE",
+                "",
+                0.0f,
+                "",
+                false,
+                false,
+                false,
+                0,
+                combat ? 1 : 0);
     }
 
     private static void copyBundledDefaults(Path destination) throws IOException {
