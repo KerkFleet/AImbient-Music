@@ -240,7 +240,7 @@ class PlaybackAudioLogTest {
         }
 
         static ContextSnapshot combat(long damageAt) {
-            return snapshot(damageAt, 1, 8.0d);
+            return snapshot(damageAt, 3, 8.0d);
         }
 
         static ContextSnapshot snapshot(long damageAt, int hostiles, double distance) {

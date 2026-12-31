@@ -1,7 +1,10 @@
 package com.kerkfleet.aimbientmusic.client.gather;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -15,12 +18,16 @@ import java.util.Set;
  */
 public final class ClientCombatMemory {
 
+    /** Mob-damage window used by the combat-music HP row. */
+    public static final long MOB_DAMAGE_WINDOW_MILLIS = 5_000L;
+
     private float lastHealth = Float.NaN;
     private long lastDamageTakenAtMillis = -1L;
     private long lastDamageDealtAtMillis = -1L;
     private final Map<Integer, Float> hostileHealth = new HashMap<>();
     private final Map<Integer, Long> damageTradedAt = new HashMap<>();
     private final Map<Integer, Long> hitPlayerAt = new HashMap<>();
+    private final List<MobDamageSample> mobDamageSamples = new ArrayList<>();
 
     /**
      * Records player health, the client last-damage source, and any hurt
@@ -40,8 +47,40 @@ public final class ClientCombatMemory {
             int hurtByMobTimestamp,
             int hurtMobTimestamp,
             int tickCount) {
+        observePlayer(
+                nowMillis,
+                health,
+                recentDamageSource,
+                hurtByMobTimestamp,
+                hurtMobTimestamp,
+                tickCount,
+                false);
+    }
+
+    /**
+     * Records player health and, when the hit came from a mob, the HP lost.
+     *
+     * @param nowMillis              current clock millis
+     * @param health                 current player health
+     * @param recentDamageSource     true when {@code getLastDamageSource} is set
+     * @param hurtByMobTimestamp     {@code getLastHurtByMobTimestamp}, or 0
+     * @param hurtMobTimestamp       {@code getLastHurtMobTimestamp}, or 0
+     * @param tickCount              player {@code tickCount}
+     * @param mobDamage              true when the last damage source is a mob
+     */
+    public void observePlayer(
+            long nowMillis,
+            float health,
+            boolean recentDamageSource,
+            int hurtByMobTimestamp,
+            int hurtMobTimestamp,
+            int tickCount,
+            boolean mobDamage) {
         if (!Float.isNaN(lastHealth) && health + 0.001f < lastHealth) {
             lastDamageTakenAtMillis = nowMillis;
+            if (mobDamage) {
+                mobDamageSamples.add(new MobDamageSample(nowMillis, lastHealth - health));
+            }
         }
         lastHealth = health;
         if (recentDamageSource) {
@@ -148,6 +187,21 @@ public final class ClientCombatMemory {
     }
 
     /**
+     * Hit points of mob damage taken within the last 5 s.
+     *
+     * @param nowMillis current clock millis
+     * @return summed HP, or {@code 0} when none
+     */
+    public float recentMobDamageHp(long nowMillis) {
+        pruneMobDamage(nowMillis);
+        float total = 0.0f;
+        for (MobDamageSample sample : mobDamageSamples) {
+            total += sample.hp;
+        }
+        return total;
+    }
+
+    /**
      * Clears latched combat samples. Call on logout or world leave.
      */
     public void reset() {
@@ -157,6 +211,21 @@ public final class ClientCombatMemory {
         hostileHealth.clear();
         damageTradedAt.clear();
         hitPlayerAt.clear();
+        mobDamageSamples.clear();
+    }
+
+    private void pruneMobDamage(long nowMillis) {
+        Iterator<MobDamageSample> iterator = mobDamageSamples.iterator();
+        while (iterator.hasNext()) {
+            MobDamageSample sample = iterator.next();
+            long age = nowMillis - sample.atMillis;
+            if (age < 0L || age > MOB_DAMAGE_WINDOW_MILLIS) {
+                iterator.remove();
+            }
+        }
+    }
+
+    private record MobDamageSample(long atMillis, float hp) {
     }
 
     /**

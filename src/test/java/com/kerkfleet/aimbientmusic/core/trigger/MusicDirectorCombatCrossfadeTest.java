@@ -79,7 +79,7 @@ class MusicDirectorCombatCrossfadeTest {
     private static ContextSnapshot combatSnapshot(DirectorHarness harness) {
         return Snapshots.builder()
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build();
     }
 

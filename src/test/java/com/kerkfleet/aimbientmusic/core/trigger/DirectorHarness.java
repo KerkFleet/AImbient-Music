@@ -23,12 +23,28 @@ final class DirectorHarness {
     }
 
     DirectorHarness(long seed, DirectorSettings settings, FakeGenerationPort generation) {
+        this(seed, settings, generation, CombatIntensity.DEFAULT);
+    }
+
+    DirectorHarness(long seed, CombatIntensity intensity) {
+        this(seed, DirectorSettings.defaults(), new FakeGenerationPort(), intensity);
+    }
+
+    DirectorHarness(long seed, DirectorSettings settings, CombatIntensity intensity) {
+        this(seed, settings, new FakeGenerationPort(), intensity);
+    }
+
+    DirectorHarness(
+            long seed,
+            DirectorSettings settings,
+            FakeGenerationPort generation,
+            CombatIntensity intensity) {
         this.clock = new MutableClock(0L);
         this.library = new FakeTrackLibrary();
         this.audio = new FakeAudioPlayback();
         this.generation = generation;
         this.director = new MusicDirector(
-                clock, SeededRandom.of(seed), library, audio, generation, settings);
+                clock, SeededRandom.of(seed), library, audio, generation, settings, intensity);
     }
 
     static DirectorHarness withNoGeneration(long seed) {

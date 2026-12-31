@@ -216,14 +216,15 @@ class LiveClientCombatPathRegressionTest {
 
         HostileProximity.Result scan = HostileProximity.measure(List.of(
                 new HostileProximity.Sample(true, 6.0, true),
-                new HostileProximity.Sample(true, 8.0, true)));
+                new HostileProximity.Sample(true, 8.0, true),
+                new HostileProximity.Sample(true, 9.0, true)));
         IGameState fighting = survivalState(
                 20.0f,
                 -1L,
                 scan.count(),
                 ClientNearbyMobScan.reportedNearest(scan),
                 scan.visibleCountWithin12(),
-                2);
+                3);
         when(gatherer.gatherState()).thenReturn(fighting);
         director.onTick(adapter.capture().orElseThrow());
 

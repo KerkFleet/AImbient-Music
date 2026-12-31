@@ -1,5 +1,6 @@
 package com.kerkfleet.aimbientmusic.core.trigger;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -16,6 +17,8 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * count of Enemy mobs within 12 blocks that have line of sight.
  * {@code countingAggroMobCount} is the count of mobs that currently count as
  * engaged aggro. Distance alone does not populate this value.
+ * {@code combatThreatMobs} lists those counting mobs for the threat table.
+ * {@code recentMobDamageHp} is mob damage taken within 5 s.
  * {@code structureDataAvailable} is false when the client
  * level exposes no structure starts.
  *
@@ -60,7 +63,9 @@ public record ContextSnapshot(
         String dangerReason,
         Integer moonPhase,
         int visibleHostileCountWithin12,
-        int countingAggroMobCount) {
+        int countingAggroMobCount,
+        List<CombatThreatMob> combatThreatMobs,
+        float recentMobDamageHp) {
 
     /**
      * Copies collections and rejects missing identity fields.
@@ -85,6 +90,10 @@ public record ContextSnapshot(
         }
         if (countingAggroMobCount < 0) {
             countingAggroMobCount = 0;
+        }
+        combatThreatMobs = combatThreatMobs == null ? List.of() : List.copyOf(combatThreatMobs);
+        if (recentMobDamageHp < 0.0f || Float.isNaN(recentMobDamageHp)) {
+            recentMobDamageHp = 0.0f;
         }
         if (Double.isNaN(nearestHostileDistance) || nearestHostileDistance < 0.0) {
             nearestHostileDistance = Double.POSITIVE_INFINITY;
@@ -237,7 +246,9 @@ public record ContextSnapshot(
                 "",
                 null,
                 0,
-                0);
+                0,
+                List.of(),
+                0.0f);
     }
 
     /**
@@ -315,7 +326,9 @@ public record ContextSnapshot(
                 "",
                 null,
                 visibleHostileCountWithin12,
-                0);
+                0,
+                List.of(),
+                0.0f);
     }
 
     /**
@@ -394,7 +407,29 @@ public record ContextSnapshot(
                 "",
                 null,
                 visibleHostileCountWithin12,
-                countingAggroMobCount);
+                countingAggroMobCount,
+                List.of(),
+                0.0f);
+    }
+
+    /**
+     * Counting mobs for the threat table. When the gatherer did not supply a
+     * list, synthesize basic mobs from {@link #countingAggroMobCount()}.
+     *
+     * @return counting threat mobs
+     */
+    public List<CombatThreatMob> resolvedCombatThreatMobs() {
+        if (!combatThreatMobs.isEmpty()) {
+            return combatThreatMobs;
+        }
+        if (countingAggroMobCount <= 0) {
+            return List.of();
+        }
+        List<CombatThreatMob> synthesized = new ArrayList<>(countingAggroMobCount);
+        for (int i = 1; i <= countingAggroMobCount; i++) {
+            synthesized.add(CombatThreatMob.basic(i));
+        }
+        return List.copyOf(synthesized);
     }
 
     /**

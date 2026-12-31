@@ -19,7 +19,9 @@ import com.kerkfleet.aimbientmusic.client.gather.ClientAggroReader;
 import com.kerkfleet.aimbientmusic.client.gather.ClientCombatMemory;
 import com.kerkfleet.aimbientmusic.client.gather.ClientHostileLos;
 import com.kerkfleet.aimbientmusic.client.gather.ClientNearbyMobScan;
+import com.kerkfleet.aimbientmusic.client.gather.CountingAggroMob;
 import com.kerkfleet.aimbientmusic.client.gather.HostileProximity;
+import com.kerkfleet.aimbientmusic.core.trigger.CombatThreatMob;
 import com.kerkfleet.aimbientmusic.client.gather.SplitSlimeTracker;
 import com.kerkfleet.aimbientmusic.client.gather.NearbyStructureScan;
 import com.kerkfleet.aimbientmusic.client.gather.SettlementProximity;
@@ -255,6 +257,30 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
     }
 
     /**
+     * Counting threat mobs from the last successful gather.
+     *
+     * @return threat mobs
+     */
+    public List<CombatThreatMob> getLastCombatThreatMobs() {
+        if (lastState instanceof MinecraftGameState state) {
+            return state.combatThreatMobs;
+        }
+        return List.of();
+    }
+
+    /**
+     * Mob damage taken within 5 s from the last successful gather.
+     *
+     * @return hit points
+     */
+    public float getLastRecentMobDamageHp() {
+        if (lastState instanceof MinecraftGameState state) {
+            return state.recentMobDamageHp;
+        }
+        return 0.0f;
+    }
+
+    /**
      * Raw implementation of IGameState using Minecraft data.
      * 
      * This implementation provides ONLY raw game data without any
@@ -313,6 +339,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
         private final double distanceToNearestHostile;
         private final int visibleHostileCountWithin12;
         private final int countingAggroMobCount;
+        private final List<CombatThreatMob> combatThreatMobs;
+        private final float recentMobDamageHp;
         private final boolean spectator;
         private final boolean creative;
         private final boolean peaceful;
@@ -404,6 +432,8 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             this.distanceToNearestHostile = mobData.nearestHostileDistance;
             this.visibleHostileCountWithin12 = mobData.visibleHostileCountWithin12;
             this.countingAggroMobCount = mobData.countingAggroMobCount;
+            this.combatThreatMobs = mobData.combatThreatMobs;
+            this.recentMobDamageHp = memory.recentMobDamageHp(timestamp);
             this.timeSinceLastDamage = memory.millisSinceDamageTaken(timestamp);
             this.timeSinceLastAttack = memory.millisSinceDamageDealt(timestamp);
 
@@ -521,13 +551,15 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                 // LocalPlayer.hurt is a no-op on the client, so tick timestamps stay unset.
                 // Health drops and getLastDamageSource are the client-visible hit signals.
                 boolean recentDamageSource = player.getLastDamageSource() != null;
+                boolean mobDamage = ClientAggroReader.attackerEntity(player) instanceof Mob;
                 memory.observePlayer(
                         timestamp,
                         player.getHealth(),
                         recentDamageSource,
                         player.getLastHurtByMobTimestamp(),
                         player.getLastHurtMobTimestamp(),
-                        player.tickCount);
+                        player.tickCount,
+                        mobDamage);
             } catch (RuntimeException e) {
                 LOGGER.debug("Error observing client combat damage: {}", e.getMessage());
             }
@@ -621,7 +653,20 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     nearestHostileDistance,
                     villagerCount[0],
                     proximity.visibleCountWithin12(),
-                    counted.mobCount());
+                    counted.mobCount(),
+                    threatMobs(counted));
+        }
+
+        private static List<CombatThreatMob> threatMobs(AggroCountingResult counted) {
+            List<CombatThreatMob> mobs = new ArrayList<>();
+            for (CountingAggroMob mob : counted.countingMobs()) {
+                if (mob == null) {
+                    continue;
+                }
+                mobs.add(new CombatThreatMob(
+                        mob.entityId(), mob.tough(), mob.countsTowardMobCount()));
+            }
+            return List.copyOf(mobs);
         }
 
         private static void addOutsideGhastHit(
@@ -769,6 +814,7 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
             final int villagerCount;
             final int visibleHostileCountWithin12;
             final int countingAggroMobCount;
+            final List<CombatThreatMob> combatThreatMobs;
 
             MobData(
                     int hostileCount,
@@ -776,13 +822,17 @@ public class MinecraftGameStateGatherer implements IGameStateGatherer {
                     double nearestHostileDistance,
                     int villagerCount,
                     int visibleHostileCountWithin12,
-                    int countingAggroMobCount) {
+                    int countingAggroMobCount,
+                    List<CombatThreatMob> combatThreatMobs) {
                 this.hostileCount = hostileCount;
                 this.bossEntities = List.copyOf(bossEntities);
                 this.nearestHostileDistance = nearestHostileDistance;
                 this.villagerCount = villagerCount;
                 this.visibleHostileCountWithin12 = visibleHostileCountWithin12;
                 this.countingAggroMobCount = countingAggroMobCount;
+                this.combatThreatMobs = combatThreatMobs == null
+                        ? List.of()
+                        : List.copyOf(combatThreatMobs);
             }
         }
 

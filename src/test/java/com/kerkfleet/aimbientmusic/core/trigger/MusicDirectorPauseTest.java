@@ -129,7 +129,7 @@ class MusicDirectorPauseTest {
         harness.library.pinTrack(FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "pause-combat"));
         ContextSnapshot fighting = Snapshots.builder()
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build();
         harness.observe(fighting);
         harness.completeEntryDelay();
@@ -138,7 +138,7 @@ class MusicDirectorPauseTest {
         long stretch = harness.director.marathonStretchElapsedMillis();
         harness.hold(Snapshots.builder()
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .paused(true)
                 .build(), 8_000L);
         assertEquals(play, harness.director.combatPlayElapsedMillis());
@@ -170,7 +170,7 @@ class MusicDirectorPauseTest {
         long breather = marathon.director.marathonBreatherElapsedMillis();
         marathon.hold(Snapshots.builder()
                 .lastDamageTakenMillis(marathon.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .paused(true)
                 .build(), 8_000L);
         assertEquals(breather, marathon.director.marathonBreatherElapsedMillis());
@@ -184,7 +184,7 @@ class MusicDirectorPauseTest {
         harness.library.pinTrack(FakeTrackLibrary.trackFor(TrackLengthBucket.MEDIUM, "pause-loop"));
         harness.observe(Snapshots.builder()
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build());
         harness.completeEntryDelay();
         finishCombatLoop(harness);
@@ -195,7 +195,7 @@ class MusicDirectorPauseTest {
         long breather = harness.director.loopBreatherElapsedMillis();
         harness.hold(Snapshots.builder()
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .paused(true)
                 .build(), 8_000L);
         assertEquals(breather, harness.director.loopBreatherElapsedMillis());
@@ -211,7 +211,7 @@ class MusicDirectorPauseTest {
     private static ContextSnapshot fightingSnapshot(DirectorHarness harness) {
         return Snapshots.builder()
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build();
     }
 }

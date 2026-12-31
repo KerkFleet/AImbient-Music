@@ -678,7 +678,7 @@ class MusicDirectorAmbientFadeOnShiftTest {
     private static ContextSnapshot combatSnapshot(DirectorHarness harness) {
         return Snapshots.builder()
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build();
     }
 
@@ -687,7 +687,7 @@ class MusicDirectorAmbientFadeOnShiftTest {
                 .dimension("the_nether")
                 .biomeId("minecraft:nether_wastes")
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build();
     }
 
@@ -697,7 +697,7 @@ class MusicDirectorAmbientFadeOnShiftTest {
                 .biomeId("minecraft:nether_wastes")
                 .environment(ContextFingerprint.ENVIRONMENT_CAVE)
                 .lastDamageTakenMillis(harness.clock.millis())
-                .hostileNearby()
+                .combatMusic()
                 .build();
     }
 
