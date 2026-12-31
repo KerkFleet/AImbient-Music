@@ -116,8 +116,9 @@ class MusicDirectorFlagSkipTest {
 
         harness.holdUntilForest();
         harness.hold(2_000L);
-        assertTrue(harness.director.consumeAllFlaggedToast()
-                || harness.library.lastSelectAllMatchingFlagged());
+        assertTrue(harness.director.consumeAllFlaggedToast());
+        harness.hold(3_000L);
+        assertFalse(harness.director.consumeAllFlaggedToast());
     }
 
     private static Harness playingTwoTracks() {
