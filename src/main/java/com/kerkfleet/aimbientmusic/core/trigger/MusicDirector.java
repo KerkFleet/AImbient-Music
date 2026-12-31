@@ -433,6 +433,25 @@ public final class MusicDirector implements PlaybackListener {
     }
 
     /**
+     * Applies Combat Intensity at the next combat decision. Current combat
+     * music is not cut.
+     *
+     * @param intensity threat table; {@code null} uses the default
+     */
+    public void applyCombatIntensity(CombatIntensity intensity) {
+        stabilizer.applyCombatIntensity(intensity);
+    }
+
+    /**
+     * Threat table used by the next combat-music decision.
+     *
+     * @return current intensity
+     */
+    public CombatIntensity combatIntensity() {
+        return stabilizer.combatIntensity();
+    }
+
+    /**
      * Stops playback and clears session state.
      */
     public void endSession() {

@@ -499,6 +499,7 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 "music_frequency",
                 "track_length",
                 "generation_frequency",
+                "combat_intensity",
                 "master",
                 "fade_in_duration",
                 "fade_in_migrated",

@@ -423,6 +423,8 @@ class YamlConfigurationSourceTest {
         String written = Files.readString(fresh);
 
         assertGroupedNested(written);
+        assertTrue(written.contains("combat_intensity: normal"), written);
+        assertTrue(written.indexOf("generation_frequency:") < written.indexOf("combat_intensity:"), written);
         assertNoDeadTokens(written);
         assertNoDottedKeys(written);
         Map<String, Object> bundledValues = valuesOf(defaults);
@@ -668,6 +670,9 @@ class YamlConfigurationSourceTest {
         assertTrue(yaml.indexOf("enabled:") < yaml.indexOf("music_frequency:"), yaml);
         assertTrue(yaml.indexOf("music_frequency:") < yaml.indexOf("track_length:"), yaml);
         assertTrue(yaml.indexOf("track_length:") < yaml.indexOf("generation_frequency:"), yaml);
+        if (yaml.contains("combat_intensity:")) {
+            assertTrue(yaml.indexOf("generation_frequency:") < yaml.indexOf("combat_intensity:"), yaml);
+        }
         assertTrue(yaml.indexOf("\n  mode:") < yaml.indexOf("server_url:"), yaml);
         assertTrue(yaml.contains("forest_tags: []") || yaml.contains("forest_tags:\n"), yaml);
         assertFalse(yaml.contains("forest_tags: [\""), yaml);

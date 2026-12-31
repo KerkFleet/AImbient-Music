@@ -1,8 +1,11 @@
 package com.kerkfleet.aimbientmusic.core.trigger;
 
+import java.util.Optional;
+
+import com.kerkfleet.aimbientmusic.domain.AsciiText;
+
 /**
- * Combat-music threat table. The player setting lands later; until then the
- * director uses {@link #NORMAL}.
+ * Combat-music threat table selected by {@code combat_intensity}.
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -12,7 +15,7 @@ public enum CombatIntensity {
     NORMAL(3, 10_000L, 6.0f),
     HIGH(2, 8_000L, 4.0f);
 
-    /** Default intensity until the player setting exists. */
+    /** Default intensity when the YAML value is missing or invalid. */
     public static final CombatIntensity DEFAULT = NORMAL;
 
     /** Tough-mob engagement required at every intensity. */
@@ -56,5 +59,43 @@ public enum CombatIntensity {
      */
     public float mobDamageHp() {
         return mobDamageHp;
+    }
+
+    /**
+     * Parses a YAML or screen value. Matching is case-insensitive.
+     *
+     * @param raw stored value, may be null
+     * @return the matching intensity, or empty when the value is missing or unknown
+     */
+    public static Optional<CombatIntensity> parse(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        String normalized = AsciiText.lower(raw.trim());
+        for (CombatIntensity intensity : values()) {
+            if (intensity.yamlValue().equals(normalized)) {
+                return Optional.of(intensity);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * YAML spelling for this intensity.
+     *
+     * @return lowercase enum name
+     */
+    public String yamlValue() {
+        return AsciiText.lower(name());
+    }
+
+    /**
+     * Next value in the in-game cycle order.
+     *
+     * @return the following intensity, wrapping from {@link #HIGH} to {@link #LOW}
+     */
+    public CombatIntensity next() {
+        CombatIntensity[] values = values();
+        return values[(ordinal() + 1) % values.length];
     }
 }

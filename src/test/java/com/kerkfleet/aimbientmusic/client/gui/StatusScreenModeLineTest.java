@@ -68,7 +68,7 @@ class StatusScreenModeLineTest {
         assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.debugOn"));
         assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.debugOff"));
         assertEquals("Mode: Hosted (Creator-Funded Catalog)", snapshot.modeLine());
-        assertEquals(6, StatusScreenLayout.BUTTON_COUNT);
+        assertEquals(7, StatusScreenLayout.BUTTON_COUNT);
         assertTrue(StatusScreenLayout.doneBottom(snapshot.messageKeys().size())
                 <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);
     }
@@ -82,6 +82,6 @@ class StatusScreenModeLineTest {
         assertFalse(screen.contains("connection.mode"));
         assertTrue(screen.contains("generationFrequencyLabel"));
         assertTrue(screen.contains("playerSettings.generationFrequency()"));
-        assertEquals(6, StatusScreenLayout.BUTTON_COUNT);
+        assertEquals(7, StatusScreenLayout.BUTTON_COUNT);
     }
 }

@@ -37,6 +37,7 @@ public class AimbientStatusScreen extends Screen {
     private Button musicFrequencyButton;
     private Button trackLengthButton;
     private Button generationFrequencyButton;
+    private Button combatIntensityButton;
 
     public AimbientStatusScreen(Screen parent) {
         super(Component.translatable("aimbientmusic.config.title"));
@@ -70,9 +71,14 @@ public class AimbientStatusScreen extends Screen {
                 StatusScreenLayout.buttonY(messages, StatusScreenLayout.GENERATION_FREQUENCY_BUTTON_INDEX),
                 buttonWidth, generationFrequencyLabel(),
                 button -> cycleSetting(PlayerSettings::cycleGenerationFrequency));
+        this.combatIntensityButton = cycleButton(buttonX,
+                StatusScreenLayout.buttonY(messages, StatusScreenLayout.COMBAT_INTENSITY_BUTTON_INDEX),
+                buttonWidth, combatIntensityLabel(),
+                button -> cycleSetting(PlayerSettings::cycleCombatIntensity));
         addRenderableWidget(musicFrequencyButton);
         addRenderableWidget(trackLengthButton);
         addRenderableWidget(generationFrequencyButton);
+        addRenderableWidget(combatIntensityButton);
         this.yieldButton = Button.builder(Component.translatable(snapshot.yieldToggleKey()), button -> onToggleYield())
                 .bounds(buttonX, StatusScreenLayout.buttonY(messages, StatusScreenLayout.YIELD_BUTTON_INDEX),
                         buttonWidth, buttonHeight)
@@ -239,6 +245,9 @@ public class AimbientStatusScreen extends Screen {
         if (generationFrequencyButton != null) {
             generationFrequencyButton.setMessage(generationFrequencyLabel());
         }
+        if (combatIntensityButton != null) {
+            combatIntensityButton.setMessage(combatIntensityLabel());
+        }
     }
 
     private Component musicFrequencyLabel() {
@@ -254,6 +263,11 @@ public class AimbientStatusScreen extends Screen {
     private Component generationFrequencyLabel() {
         return Component.translatable("aimbientmusic.status.generationFrequency",
                 playerSettings.generationFrequency());
+    }
+
+    private Component combatIntensityLabel() {
+        return Component.translatable("aimbientmusic.status.combatIntensity",
+                PlayerSettings.displayLabel(playerSettings.combatIntensity()));
     }
 
     @FunctionalInterface
