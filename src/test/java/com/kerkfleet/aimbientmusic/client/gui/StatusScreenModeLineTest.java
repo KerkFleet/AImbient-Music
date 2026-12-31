@@ -27,7 +27,7 @@ class StatusScreenModeLineTest {
     @Test
     @DisplayName("Mode line shows the spec text for each mode and state")
     void modeLineShowsCorrectTextPerModeAndState() {
-        assertEquals("Mode: Hosted (Free Music Pack)", StatusModeLine.format(
+        assertEquals("Mode: Hosted (Creator-Funded Catalog)", StatusModeLine.format(
                 ConnectionMode.HOSTED, HostedAccountSnapshot.unauthenticated(),
                 false, false, true, false));
         assertEquals("Mode: Hosted (Library Pass)", StatusModeLine.format(
@@ -61,14 +61,14 @@ class StatusScreenModeLineTest {
         when(config.getConfig(MusicConfigDefaults.Debug.ENABLE_LOGGING)).thenReturn(true);
 
         StatusSnapshot snapshot = StatusSnapshot.read(
-                config, true, false, false, "Mode: Hosted (Free Music Pack)");
+                config, true, false, false, "Mode: Hosted (Creator-Funded Catalog)");
 
         assertEquals(4, snapshot.messageKeys().size());
         assertTrue(snapshot.messageKeys().size() <= StatusScreenLayout.MAX_STATUS_MESSAGES);
         assertTrue(snapshot.messageKeys().contains(StatusSnapshot.MODE_LINE_KEY));
         assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.debugOn"));
         assertFalse(snapshot.messageKeys().contains("aimbientmusic.status.debugOff"));
-        assertEquals("Mode: Hosted (Free Music Pack)", snapshot.modeLine());
+        assertEquals("Mode: Hosted (Creator-Funded Catalog)", snapshot.modeLine());
         assertEquals(6, StatusScreenLayout.BUTTON_COUNT);
         assertTrue(StatusScreenLayout.doneBottom(snapshot.messageKeys().size())
                 <= StatusScreenLayout.COMPACT_VIEWPORT_HEIGHT);

@@ -928,7 +928,7 @@ public final class AccountSignInSession implements AutoCloseable {
             lines.add(notice);
         }
         lines.add("Sign in through your browser to link your optional hosted account.");
-        lines.add("Free Music Pack, Local, and Bring Your Own Keys (BYOK)");
+        lines.add("Creator-Funded Catalog, Local, and Bring Your Own Keys (BYOK)");
         lines.add("work without an account.");
         if (!hostedMode) {
             lines.add("This account is only used in Hosted mode.");

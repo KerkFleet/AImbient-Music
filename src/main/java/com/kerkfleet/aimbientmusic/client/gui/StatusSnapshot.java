@@ -58,7 +58,7 @@ public final class StatusSnapshot {
         this.optedOutOfYielding = optedOutOfYielding;
         this.channelAction = channelAction;
         this.modeLine = modeLine == null || modeLine.isBlank()
-                ? "Mode: Hosted (Free Music Pack)"
+                ? "Mode: Hosted (Creator-Funded Catalog)"
                 : modeLine;
         this.ownsMusic = ownsMusic;
         this.hourlyCapped = hourlyCapped;
@@ -70,7 +70,7 @@ public final class StatusSnapshot {
     public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,
             boolean knownMusicModLoaded, boolean optedOutOfYielding) {
         return read(config, systemReady, knownMusicModLoaded, optedOutOfYielding,
-                "Mode: Hosted (Free Music Pack)");
+                "Mode: Hosted (Creator-Funded Catalog)");
     }
 
     public static StatusSnapshot read(IConfigurationManager config, boolean systemReady,

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Consent body must disclose AI-generated Free Music Pack files and the
+ * Consent body must disclose AI-generated Creator-Funded Catalog files and the
  * download host. Accept and Decline labels stay unchanged.
  */
 class FreePackConsentLangTest {
@@ -22,11 +22,11 @@ class FreePackConsentLangTest {
             "src/main/resources/assets/aimbientmusic/lang/en_us.json");
 
     @Test
-    @DisplayName("Consent body names AI-generated music and the Free Music Pack download host")
+    @DisplayName("Consent body names AI-generated music and the Creator-Funded Catalog download host")
     void consentBodyDisclosesAiGeneratedPackAndDownloadHost() throws Exception {
         String body = langValue("aimbientmusic.consent.body");
 
-        assertTrue(body.contains("Free Music Pack"), body);
+        assertTrue(body.contains("Creator-Funded Catalog"), body);
         assertTrue(body.contains("AI-generated"), body);
         assertTrue(body.contains("cdn.aimbientmusic.com"), body);
         assertFalse(body.contains("hosted service"), body);

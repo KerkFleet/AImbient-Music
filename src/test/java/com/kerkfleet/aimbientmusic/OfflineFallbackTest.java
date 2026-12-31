@@ -62,7 +62,7 @@ class OfflineFallbackTest {
             waitForPlayable(manager);
             assertTrue(manager.hasPlayableMusic());
             assertTrue(manager.statusModeLine().contains("offline")
-                    || manager.statusModeLine().contains("Free Music Pack")
+                    || manager.statusModeLine().contains("Creator-Funded Catalog")
                     || manager.hasPlayableMusic());
         } finally {
             manager.shutdown();

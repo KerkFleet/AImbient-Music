@@ -751,7 +751,7 @@ public final class MusicSystemManager {
         if (productionRuntime != null) {
             return productionRuntime.modeLine();
         }
-        return "Mode: Hosted (Free Music Pack)";
+        return "Mode: Hosted (Creator-Funded Catalog)";
     }
 
     /**

@@ -1704,7 +1704,7 @@ public final class MusicConfigDefaults {
                                 "connection.free_pack_catalog_url",
                                 String.class,
                                 "https://cdn.aimbientmusic.com/free-pack/catalog.json",
-                                "Free Music Pack catalog URL");
+                                "Creator-Funded Catalog URL");
 
                 /**
                  * One-time Free Music Pack download consent.
@@ -1715,14 +1715,14 @@ public final class MusicConfigDefaults {
                                 "connection.free_pack_download_consent",
                                 String.class,
                                 "unset",
-                                "Free Music Pack download consent (unset/accepted/declined)");
+                                "Creator-Funded Catalog download consent (unset/accepted/declined)");
 
                 /** Persistent Free Music Pack cache cap in megabytes. */
                 public static final ConfigPath<Integer> FREE_PACK_CACHE_MB = ConfigPath.of(
                                 "connection.free_pack_cache_mb",
                                 Integer.class,
                                 250,
-                                "Persistent Free Music Pack cache cap in megabytes");
+                                "Persistent Creator-Funded Catalog cache cap in megabytes");
 
                 /** Session-only Library Pass cache cap in megabytes. */
                 public static final ConfigPath<Integer> SESSION_CACHE_MB = ConfigPath.of(

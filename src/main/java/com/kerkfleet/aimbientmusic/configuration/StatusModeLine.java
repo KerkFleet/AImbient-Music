@@ -60,7 +60,7 @@ public final class StatusModeLine {
                 && hosted.tier() == AccountTier.LIBRARY_PASS) {
             return "Mode: Hosted (Library Pass)";
         }
-        return "Mode: Hosted (Free Music Pack)";
+        return "Mode: Hosted (Creator-Funded Catalog)";
     }
 
     private static String byokLine(boolean byokKeyMissing) {

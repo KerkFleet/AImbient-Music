@@ -48,7 +48,7 @@ Dimension changes use the 30 second debounce window (`strategies.debouncing.dime
 
 `connection.mode` is `hosted` (default), `byok_stability`, or `local_only`. Hosted requests use `connection.server_url`. The bundled default is `https://api.aimbientmusic.com`. Production uses that hardcoded host. Retired `music_system.server.*` keys are ignored.
 
-Account tokens and API keys belong in `config/aimbient-music-credentials.yml`, not in `config/aimbient-music.yml`. Leave `hosted_account_token` empty to use the Free Music Pack. The first Hosted launch asks once before any Free Music Pack download. `local_only` makes no outbound requests.
+Account tokens and API keys belong in `config/aimbient-music-credentials.yml`, not in `config/aimbient-music.yml`. Leave `hosted_account_token` empty to use the Creator-Funded Catalog. The first Hosted launch asks once before any Creator-Funded Catalog download. `local_only` makes no outbound requests.
 
 When a play roll chooses generate, the client posts structured Minecraft context to the hosted service at `POST /v1/generate` and plays the audio that comes back. The client never sends player free text. A reuse roll still plays a similar saved track and does not call the remote API.
 

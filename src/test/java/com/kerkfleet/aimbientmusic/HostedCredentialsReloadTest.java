@@ -308,7 +308,7 @@ class HostedCredentialsReloadTest {
     }
 
     @Test
-    @DisplayName("Clearing the token drops the bearer and returns Free Music Pack")
+    @DisplayName("Clearing the token drops the bearer and returns Creator-Funded Catalog")
     void clearMidSessionDropsBearerAndShowsFreeMusicPack() throws Exception {
         try (HostedMockServer server = HostedMockServer.start()) {
             writeHostedConfig(server, OLD_TOKEN, "accepted");
@@ -324,12 +324,12 @@ class HostedCredentialsReloadTest {
                 manager.reloadHostedCredentials();
                 waitForCatalogAfter(server, requestsAfterStart);
                 waitForRemoteRefreshSettled(manager);
-                waitForModeLine(manager, "Mode: Hosted (Free Music Pack)");
+                waitForModeLine(manager, "Mode: Hosted (Creator-Funded Catalog)");
 
                 assertFalse(CredentialsFile.load(tempDir).hasHostedAccountToken());
                 assertNotNull(manager.productionRuntime().hostedGeneration());
                 assertFalse(manager.productionRuntime().hostedGeneration().accounts().hasToken());
-                assertEquals("Mode: Hosted (Free Music Pack)", manager.statusModeLine());
+                assertEquals("Mode: Hosted (Creator-Funded Catalog)", manager.statusModeLine());
                 for (RecordedRequest request : server.requests.subList(
                         requestsAfterStart, server.requests.size())) {
                     assertTrue(request.authorization == null || request.authorization.isBlank(),

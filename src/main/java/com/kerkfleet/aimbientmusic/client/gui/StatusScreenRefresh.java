@@ -32,7 +32,7 @@ final class StatusScreenRefresh {
             }
             ClientMusicShell shell = ClientMusicShell.get();
             String modeLine = manager == null
-                    ? "Mode: Hosted (Free Music Pack)"
+                    ? "Mode: Hosted (Creator-Funded Catalog)"
                     : manager.statusModeLine();
             boolean ownsMusic = shell.ownsMusic()
                     && manager != null
