@@ -172,6 +172,27 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 getValueFromMap(defaultsData, path.getPath()) != null;
     }
 
+    /**
+     * True when the user config file, not only defaults, contains {@code path}.
+     *
+     * @param path configuration path
+     * @return whether the loaded user file has the key
+     */
+    public boolean hasLoadedPath(String path) {
+        return path != null && configData.containsKey(path);
+    }
+
+    /**
+     * Writes a user-file value without saving. The caller must {@link #save()}.
+     *
+     * @param path  configuration path
+     * @param value value to store
+     */
+    public void setLoadedValue(String path, Object value) {
+        Objects.requireNonNull(path, "path cannot be null");
+        setValueInMap(configData, path, value);
+    }
+
     @Override
     public Set<String> getAllPaths() {
         Set<String> allPaths = new HashSet<>();
@@ -512,6 +533,7 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 "free_pack_catalog_url",
                 "free_pack_download_consent",
                 "free_pack_cache_mb",
+                "free_pack_cache_limit_migrated",
                 "session_cache_mb",
                 "llm_base_url",
                 "llm_model",

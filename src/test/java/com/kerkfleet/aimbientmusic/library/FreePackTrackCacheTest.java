@@ -202,9 +202,99 @@ class FreePackTrackCacheTest {
     }
 
     @Test
-    @DisplayName("Default free-pack cache cap is 250 MB")
-    void defaultCapIs250Mb() {
-        assertEquals(250, FreePackTrackCache.DEFAULT_CACHE_MB);
+    @DisplayName("Default free-pack cache cap is unlimited")
+    void defaultCapIsUnlimited() {
+        assertEquals(0, FreePackTrackCache.DEFAULT_CACHE_MB);
+        assertEquals(0L, FreePackTrackCache.maxCacheBytesForMb(0));
+        assertEquals(0L, FreePackTrackCache.maxCacheBytesForMb(-5));
+        assertEquals(50L * 1024L * 1024L, FreePackTrackCache.maxCacheBytesForMb(50));
+    }
+
+    @Test
+    @DisplayName("Unlimited cache keeps downloads whose total size far exceeds 250 MB")
+    void unlimitedCacheKeepsDownloadsPast250Mb() throws Exception {
+        int padding = 9 * 1024 * 1024;
+        long limit = 250L * 1024L * 1024L;
+        MutableCacheClock clock = new MutableCacheClock(Instant.parse("2026-12-20T00:00:00Z"));
+        Path cacheDir = FreePackTrackCache.cacheDirectory(tempDir);
+        try (CacheHttpFixture server = CacheHttpFixture.start()) {
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            FreePackTrackCache cache = new FreePackTrackCache(cacheDir, 0, clock);
+            cache.start();
+            try {
+                CatalogV1 catalog = CacheTestSupport.parseFixture(
+                        "contracts/v1/examples/catalog.free-pack.valid.json");
+                CatalogTrackV1 template = catalog.tracks().get(0);
+                long total = 0L;
+                int count = 0;
+                while (total <= limit) {
+                    count++;
+                    byte[] audio = SyntheticOgg.bytes(50_000L + count, padding);
+                    String id = "free-" + count;
+                    String path = "/" + id + ".ogg";
+                    server.bytes(path, 200, audio);
+                    LibraryTrack stored = CacheTestSupport.join(
+                            cache.download(entry(template, id, server.url(path), audio), transport));
+                    assertEquals(id, stored.id());
+                    total += audio.length;
+                }
+                assertTrue(total > limit, "fixture total " + total);
+                assertEquals(count, cache.playableTracks().size());
+                String index = Files.readString(cacheDir.resolve("index.json"));
+                for (int i = 1; i <= count; i++) {
+                    String id = "free-" + i;
+                    assertTrue(cache.findTrack(id).isPresent(), id);
+                    assertTrue(Files.isRegularFile(cacheDir.resolve(id + ".ogg")), id);
+                    assertTrue(index.contains(id), index);
+                }
+            } finally {
+                transport.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("A 50 MB cap evicts least-recently-played tracks and keeps the playing track")
+    void fiftyMbCapEvictsLeastRecentlyPlayedExceptPlaying() throws Exception {
+        int padding = 18 * 1024 * 1024;
+        byte[] first = SyntheticOgg.bytes(50_000L, padding);
+        byte[] second = SyntheticOgg.bytes(51_000L, padding);
+        byte[] third = SyntheticOgg.bytes(52_000L, padding);
+        long two = (long) first.length + second.length;
+        long three = two + third.length;
+        assertTrue(two < 50L * 1024L * 1024L, "two fixtures " + two);
+        assertTrue(three > 50L * 1024L * 1024L, "three fixtures " + three);
+        MutableCacheClock clock = new MutableCacheClock(Instant.parse("2026-12-20T00:00:00Z"));
+        try (CacheHttpFixture server = CacheHttpFixture.start()) {
+            server.bytes("/a.ogg", 200, first);
+            server.bytes("/b.ogg", 200, second);
+            server.bytes("/c.ogg", 200, third);
+            RemoteHttpTransport transport = new RemoteHttpTransport();
+            FreePackTrackCache cache = new FreePackTrackCache(
+                    FreePackTrackCache.cacheDirectory(tempDir), 50, clock);
+            cache.start();
+            try {
+                CatalogV1 catalog = CacheTestSupport.parseFixture(
+                        "contracts/v1/examples/catalog.free-pack.valid.json");
+                CatalogTrackV1 template = catalog.tracks().get(0);
+                cache.download(entry(template, "free-a", server.url("/a.ogg"), first), transport)
+                        .orTimeout(30, java.util.concurrent.TimeUnit.SECONDS).join();
+                clock.advanceMillis(1_000L);
+                cache.recordPlayed("free-a");
+                cache.download(entry(template, "free-b", server.url("/b.ogg"), second), transport)
+                        .orTimeout(30, java.util.concurrent.TimeUnit.SECONDS).join();
+                clock.advanceMillis(1_000L);
+                cache.recordPlayed("free-b");
+                cache.setCurrentlyPlaying("free-a");
+                cache.download(entry(template, "free-c", server.url("/c.ogg"), third), transport)
+                        .orTimeout(30, java.util.concurrent.TimeUnit.SECONDS).join();
+                assertTrue(cache.findTrack("free-a").isPresent());
+                assertFalse(cache.findTrack("free-b").isPresent());
+                assertTrue(cache.findTrack("free-c").isPresent());
+            } finally {
+                transport.close();
+            }
+        }
     }
 
     @Test
