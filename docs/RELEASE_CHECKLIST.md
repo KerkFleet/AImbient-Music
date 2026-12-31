@@ -25,6 +25,25 @@ The values in that file come from the defaults bundled inside the jar (`music-co
 
 A tough mob needs 6 s of continuous engagement at every intensity, unless another row is met first. Each mob has its own timer. That timer resets when the mob stops counting. Changing Combat Intensity during a fight applies at the next combat decision and does not cut current combat music.
 
+**Combat play floor** — `music_system.algorithm.combat_detection.min_play_seconds` (default `15.0`, range `15.0`-`45.0`). Missing or unset uses 15 s. If combat ends before combat music has played 15 s, the current track keeps playing until 15 s, then the 6 s fade starts. If combat ends at or after 15 s, the 6 s fade starts immediately. Combat ends after a 5 s quiet wait once no counting aggro remains. During that wait or the minimum-play hold, counting aggro returning, an aggro mob hitting the player, the player hitting a hostile or angry neutral, or a hostile or aggro mob trading damage keeps the same combat track. Nearby mobs that are not counting, hits on passives or unprovoked neutrals, and fall, lava, fire, or drowning damage do not cancel the wait. After a cancel, a new full 5 s quiet wait starts once those signals are gone again.
+
+## Session error notices
+
+Generation and save errors can post a one-time client chat notice prefixed `[AImbient]`. Each error type posts once per game session. A game session lasts from launching Minecraft until closing it. Death, leaving a world, and joining or rejoining a world do not reset the notice. An error while you are not in a world shows once when you next enter a world. Timeouts and errors that recover on their own post nothing. Notices say what failed and what still works, and they never include keys, tokens, or response bodies. The English defaults are:
+
+- Prompt enhancement is off because the OpenAI key was rejected. Music still generates normally.
+- New music generation is off for this session because the Stability key was rejected. Saved tracks still play.
+- New music generation is off for this session because Stability is out of credits or reported a billing error. Check your Stability account. Saved tracks still play.
+- Hosted generation is unavailable because your sign-in expired or is invalid. Sign in again from the AImbient screen. Saved tracks still play.
+- You are out of Hosted credits. Saved tracks and catalog tracks still play.
+- Your Library Pass has ended. Saved tracks and catalog tracks still play.
+- The Hosted service can't be reached. Saved tracks will play until the service is back.
+- AImbient couldn't save a track because the disk is full or the folder isn't writable. Previously saved tracks still play.
+- BYOK generation reached the hourly cap. Saved tracks keep playing.
+- BYOK generation paused after repeated failures. Saved tracks keep playing.
+- Hosted generation is rate limited. Saved tracks keep playing.
+- Hosted generation reached the spend cap. Saved tracks keep playing.
+
 ## Local tracks
 
 Put your own audio under the config directory, in **`config/aimbient-music/tracks`**.

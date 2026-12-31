@@ -28,6 +28,7 @@ The bundled defaults write these sections to `config/aimbient-music.yml`:
 
 ### `music_system.algorithm`
 - Combat detection timings and the ten custom biome tag lists
+- `music_system.algorithm.combat_detection.min_play_seconds` defaults to `15.0`. Missing or unset uses 15 s. Combat ends after a 5 s quiet wait once no counting aggro remains. Counting aggro returning, an aggro mob hitting the player, the player hitting a hostile or angry neutral, or a hostile or aggro mob trading damage cancels that wait and keeps the same combat track. Nearby mobs that are not counting, hits on passives or unprovoked neutrals, and fall, lava, fire, or drowning damage do not cancel the wait.
 
 ### `connection`
 - Mode, hosted URL, Creator-Funded Catalog download settings, and optional BYOK fields
