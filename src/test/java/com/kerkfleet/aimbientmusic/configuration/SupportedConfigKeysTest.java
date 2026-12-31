@@ -53,6 +53,7 @@ class SupportedConfigKeysTest {
             "music_system.player_settings.music_frequency",
             "music_system.player_settings.track_length",
             "music_system.player_settings.generation_frequency",
+            "music_system.player_settings.combat_intensity",
             "music_system.audio.volume.master",
             "music_system.audio.playback.fade_in_duration",
             "music_system.audio.playback.fade_in_migrated",

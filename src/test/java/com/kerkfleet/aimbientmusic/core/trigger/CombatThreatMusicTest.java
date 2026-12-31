@@ -22,7 +22,7 @@ import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
 
 /**
  * Combat music starts only when a threat row is met. Fake clocks and a fixed
- * seed. Default production intensity is Normal until the setting exists.
+ * seed. Default production intensity is Normal.
  */
 class CombatThreatMusicTest {
 

@@ -31,6 +31,7 @@ import com.kerkfleet.aimbientmusic.configuration.MusicConfigDefaults;
 import com.kerkfleet.aimbientmusic.configuration.PlayerSettings;
 import com.kerkfleet.aimbientmusic.configuration.YamlConfigurationManager;
 import com.kerkfleet.aimbientmusic.domain.models.FlaggedTrackIndex;
+import com.kerkfleet.aimbientmusic.core.trigger.CombatIntensity;
 import com.kerkfleet.aimbientmusic.core.trigger.ContextSnapshot;
 import com.kerkfleet.aimbientmusic.core.trigger.DirectorSettings;
 import com.kerkfleet.aimbientmusic.core.trigger.MusicDirector;
@@ -289,7 +290,8 @@ public final class MusicSystemManager {
                     this.library,
                     this.audio,
                     this.generation,
-                    settings);
+                    settings,
+                    combatIntensity(this.configManager));
             this.playerEnabledState = PlayerSettings.load(this.configManager).enabled();
             this.director.applyPlayerEnabled(this.playerEnabledState);
             this.flaggedStore = new FlaggedTracksStore(
@@ -375,6 +377,7 @@ public final class MusicSystemManager {
                 resumeLibraryScanIfNeeded();
             }
             director.updateSettings(directorSettings(configManager));
+            director.applyCombatIntensity(combatIntensity(configManager));
             director.applyPlayerEnabled(playerEnabled());
             director.onTick(snapshot);
         } catch (RuntimeException e) {
@@ -620,6 +623,11 @@ public final class MusicSystemManager {
                 CombatLoopLimits.marathonMillis(marathonSeconds),
                 CombatLoopLimits.marathonBreatherMillis(marathonBreatherSeconds),
                 fadeIn.autoFade() ? DirectorSettings.AUTO_FADE_IN_MILLIS : fadeIn.millis());
+    }
+
+    static CombatIntensity combatIntensity(IConfigurationManager configManager) {
+        return CombatIntensity.parse(PlayerSettings.load(configManager).combatIntensity())
+                .orElse(CombatIntensity.DEFAULT);
     }
 
     private void logSystemStatus() {
@@ -1103,7 +1111,8 @@ public final class MusicSystemManager {
                 library,
                 audio,
                 generation,
-                directorSettings(configManager));
+                directorSettings(configManager),
+                combatIntensity(configManager));
     }
 
     /**
