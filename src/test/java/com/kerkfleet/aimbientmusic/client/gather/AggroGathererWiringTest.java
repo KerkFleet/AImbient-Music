@@ -52,6 +52,8 @@ class AggroGathererWiringTest {
         assertTrue(reader.contains("DefaultAttributes"));
         assertTrue(reader.contains("getBaseValue"));
         assertFalse(reader.contains("getArmorValue()"));
+        assertFalse(reader.contains("getMaxHealth()"));
+        assertFalse(reader.contains(".getHealth()"));
         assertTrue(gatherer.contains("recentMobDamageHp"));
         assertFalse(gatherer.contains(".getTarget("));
         assertFalse(reader.contains(".getTarget("));

@@ -4,11 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+import java.util.Set;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import com.kerkfleet.aimbientmusic.client.gather.AggroCounting;
+import com.kerkfleet.aimbientmusic.client.gather.AggroCountingResult;
+import com.kerkfleet.aimbientmusic.client.gather.AggroMobSample;
+import com.kerkfleet.aimbientmusic.client.gather.ClientCombatMemory;
+import com.kerkfleet.aimbientmusic.client.gather.CountingAggroMob;
 import com.kerkfleet.aimbientmusic.domain.models.MusicFrequency;
 import com.kerkfleet.aimbientmusic.domain.models.PlaybackPriority;
 
@@ -89,7 +97,7 @@ class CombatThreatMusicTest {
     }
 
     @Test
-    @DisplayName("Low: three basic mobs stay ambient until 12 s or 8 HP")
+    @DisplayName("Low: three basic mobs stay ambient through 11.9 s and start music at 12 s")
     void lowThreeBasicMobsStayAmbientUntilAnotherRow() {
         DirectorHarness harness = playingAmbient(CombatIntensity.LOW);
         ContextSnapshot fight = basicFight(3);
@@ -98,6 +106,8 @@ class CombatThreatMusicTest {
         assertAmbient(harness);
         harness.hold(fight, 11_900L);
         assertAmbient(harness);
+        harness.hold(fight, 100L);
+        assertCombatMusic(harness);
 
         DirectorHarness damaged = playingAmbient(CombatIntensity.LOW);
         damaged.observe(Snapshots.builder()
@@ -199,14 +209,22 @@ class CombatThreatMusicTest {
     @DisplayName("A mob that loses line of sight but hit within 3 s keeps its timer")
     void recentHitKeepsTimerWithoutLineOfSight() {
         DirectorHarness harness = playingAmbient(CombatIntensity.NORMAL);
-        ContextSnapshot counting = Snapshots.builder()
-                .combatThreatMobs(CombatThreatMob.basic(21))
-                .build();
+        AggroCounting counting = new AggroCounting();
+        ClientCombatMemory memory = new ClientCombatMemory();
 
-        harness.observe(counting);
-        harness.hold(counting, 9_000L);
+        observeLosFight(harness, counting, memory, true);
+        holdLosFight(harness, counting, memory, 7_000L, true);
+        memory.observeDamageTraded(harness.clock.millis(), 21, true);
+        holdLosFight(harness, counting, memory, 2_000L, false);
         assertAmbient(harness);
-        harness.hold(counting, 1_000L);
+        AggroCountingResult hidden = counting.evaluate(
+                harness.clock.millis(),
+                List.of(AggroMobSample.flagHostile(21, "minecraft:zombie", true, false)),
+                memory,
+                false,
+                Set.of());
+        assertEquals(1, hidden.mobCount());
+        holdLosFight(harness, counting, memory, 1_000L, false);
         assertCombatMusic(harness);
     }
 
@@ -339,6 +357,48 @@ class CombatThreatMusicTest {
 
     private static ContextSnapshot toughFight(int entityId) {
         return Snapshots.builder().toughCountingMob(entityId).build();
+    }
+
+    private static void observeLosFight(
+            DirectorHarness harness,
+            AggroCounting counting,
+            ClientCombatMemory memory,
+            boolean lineOfSight) {
+        harness.observe(losSnapshot(harness, counting, memory, lineOfSight));
+    }
+
+    private static void holdLosFight(
+            DirectorHarness harness,
+            AggroCounting counting,
+            ClientCombatMemory memory,
+            long durationMillis,
+            boolean lineOfSight) {
+        long remaining = durationMillis;
+        while (remaining > 0L) {
+            long step = Math.min(1_000L, remaining);
+            harness.clock.advance(step);
+            observeLosFight(harness, counting, memory, lineOfSight);
+            remaining -= step;
+        }
+    }
+
+    private static ContextSnapshot losSnapshot(
+            DirectorHarness harness,
+            AggroCounting counting,
+            ClientCombatMemory memory,
+            boolean lineOfSight) {
+        AggroCountingResult result = counting.evaluate(
+                harness.clock.millis(),
+                List.of(AggroMobSample.flagHostile(21, "minecraft:zombie", true, lineOfSight)),
+                memory,
+                false,
+                Set.of());
+        assertEquals(1, result.mobCount());
+        CountingAggroMob mob = result.countingMobs().get(0);
+        return Snapshots.builder()
+                .combatThreatMobs(new CombatThreatMob(
+                        mob.entityId(), mob.tough(), mob.countsTowardMobCount()))
+                .build();
     }
 
     private static void assertAmbient(DirectorHarness harness) {

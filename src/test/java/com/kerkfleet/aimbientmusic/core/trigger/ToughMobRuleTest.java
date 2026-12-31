@@ -51,6 +51,33 @@ class ToughMobRuleTest {
     }
 
     @Test
+    @DisplayName("A zombie wearing armor that raises total armor to 10 or more remains basic")
+    void armoredZombieWhoseWornArmorReachesTenStaysBasic() {
+        float baseHealth = 20.0f;
+        float baseArmor = 2.0f;
+        float wornTotalArmor = 10.0f;
+
+        assertTrue(wornTotalArmor >= ToughMobRule.BASE_ARMOR_THRESHOLD);
+        assertFalse(ToughMobRule.isTough("minecraft:zombie", baseHealth, baseArmor));
+        assertTrue(ToughMobRule.isTough("minecraft:zombie", baseHealth, wornTotalArmor));
+    }
+
+    @Test
+    @DisplayName("A leader zombie whose health or armor bonus crosses 40 HP or 10 armor remains basic")
+    void leaderZombieWhoseBonusCrossesThresholdsStaysBasic() {
+        float baseHealth = 20.0f;
+        float baseArmor = 2.0f;
+        float leaderHealth = 40.0f;
+        float leaderArmor = 10.0f;
+
+        assertTrue(leaderHealth >= ToughMobRule.BASE_HEALTH_THRESHOLD);
+        assertTrue(leaderArmor >= ToughMobRule.BASE_ARMOR_THRESHOLD);
+        assertFalse(ToughMobRule.isTough("minecraft:zombie", baseHealth, baseArmor));
+        assertTrue(ToughMobRule.isTough("minecraft:zombie", leaderHealth, baseArmor));
+        assertTrue(ToughMobRule.isTough("minecraft:zombie", baseHealth, leaderArmor));
+    }
+
+    @Test
     @DisplayName("A provoked enderman with 40 base health is tough")
     void endermanIsTough() {
         assertTrue(ToughMobRule.isTough("minecraft:enderman", 40.0f, 0.0f));
