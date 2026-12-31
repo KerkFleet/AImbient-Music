@@ -16,6 +16,7 @@ import java.util.OptionalInt;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -38,6 +39,10 @@ import com.kerkfleet.aimbientmusic.library.select.TrackSelector;
  * {@link #start()} is used. {@link #select(TrackRequest)} and
  * {@link #recordPlayed(String)} never write the tracks directory. Selection
  * uses {@link TrackSelector} against the in-memory index.
+ *
+ * Index rebuilds run off the picker lock. The picker keeps using the last
+ * swapped snapshot until the new rows are published in one short critical
+ * section.
  *
  * @author KerkFleet
  * @since 1.0.0
@@ -62,6 +67,8 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     private boolean lastSelectAllMatchingFlagged;
     private final RecencyHistory recencyHistory;
     private final TrackSelector selector;
+    private final Object scanLock = new Object();
+    private Map<String, String> digestById = Map.of();
 
     private ExecutorService scanExecutor;
     private ScheduledExecutorService incrementalExecutor;
@@ -70,6 +77,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     private int indexWriteCount;
     private volatile boolean closed;
     private boolean sessionPersisted;
+    private volatile ScanHold scanHold;
 
     /**
      * Creates a library with the default 500 MB cache cap.
@@ -132,28 +140,40 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
      *
      * @return future that completes when the first scan finishes
      */
-    public synchronized CompletableFuture<Void> start() {
-        if (closed || started) {
-            return CompletableFuture.completedFuture(null);
+    public CompletableFuture<Void> start() {
+        boolean runInlineScan;
+        synchronized (this) {
+            if (closed || started) {
+                return CompletableFuture.completedFuture(null);
+            }
+            started = true;
+            sessionPersisted = false;
+            runInlineScan = !backgroundScan;
+            if (!runInlineScan) {
+                scanExecutor = Executors.newSingleThreadExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "aimbient-library-scan");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+                incrementalExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "aimbient-library-incremental");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+            }
         }
-        started = true;
-        sessionPersisted = false;
-        if (!backgroundScan) {
+        if (runInlineScan) {
             scanNow();
             return CompletableFuture.completedFuture(null);
         }
-        scanExecutor = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "aimbient-library-scan");
-            thread.setDaemon(true);
-            return thread;
-        });
-        incrementalExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "aimbient-library-incremental");
-            thread.setDaemon(true);
-            return thread;
-        });
-        CompletableFuture<Void> firstScan = CompletableFuture.runAsync(this::scanInBackground, scanExecutor);
-        incrementalExecutor.scheduleAtFixedRate(
+        ExecutorService scan;
+        ScheduledExecutorService incremental;
+        synchronized (this) {
+            scan = scanExecutor;
+            incremental = incrementalExecutor;
+        }
+        CompletableFuture<Void> firstScan = CompletableFuture.runAsync(this::scanInBackground, scan);
+        incremental.scheduleAtFixedRate(
                 this::scanIncremental,
                 INCREMENTAL_SCAN_SECONDS,
                 INCREMENTAL_SCAN_SECONDS,
@@ -163,48 +183,59 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
 
     /**
      * Builds or loads the index on the calling thread. Tests use this instead of
-     * waiting on the background executor.
+     * waiting on the background executor. Disk work stays off the picker lock;
+     * the new rows swap in briefly when the scan finishes.
      */
-    public synchronized void scanNow() {
-        if (closed) {
-            return;
-        }
-        recordDiskIo();
-        refreshWritable();
-        boolean loaded = false;
-        try {
-            loaded = index.loadIfPresent();
-        } catch (TrackIndex.CorruptIndexException ex) {
-            LOGGER.warn("Library index is corrupt; rebuilding from files: {}", ex.getMessage());
-            loaded = false;
-        }
-        if (loaded) {
-            applyIncrementalChanges();
-        } else {
-            boolean migrate = hasPropertiesSidecars();
-            index.replaceAll(scanner.scanAll(migrate));
-        }
-        enforceCacheCap();
-        prepareIndexedLoudness();
-        if (index.save()) {
-            indexWriteCount++;
+    public void scanNow() {
+        synchronized (scanLock) {
+            if (closed) {
+                return;
+            }
+            pauseScanIfRequested();
+            recordDiskIo();
+            TrackIndex working = newWorkingIndex();
+            boolean loaded = false;
+            try {
+                loaded = working.loadIfPresent();
+            } catch (TrackIndex.CorruptIndexException ex) {
+                LOGGER.warn("Library index is corrupt; rebuilding from files: {}", ex.getMessage());
+                loaded = false;
+            }
+            if (loaded) {
+                applyIncrementalChanges(working);
+            } else {
+                boolean migrate = hasPropertiesSidecars();
+                working.replaceAll(scanner.scanAll(migrate));
+            }
+            enforceCacheCap(working);
+            prepareIndexedLoudness(working);
+            Map<String, String> digests = hashDigests(working);
+            boolean saved = working.save();
+            swapIn(working, digests, saved);
         }
     }
 
     /**
      * Picks up added, removed, or changed files by size and modified time.
      */
-    public synchronized void scanIncremental() {
-        if (closed || (backgroundScan && !started)) {
-            return;
-        }
-        recordDiskIo();
-        refreshWritable();
-        applyIncrementalChanges();
-        enforceCacheCap();
-        prepareIndexedLoudness();
-        if (index.save()) {
-            indexWriteCount++;
+    public void scanIncremental() {
+        synchronized (scanLock) {
+            if (closed || (backgroundScan && !started)) {
+                return;
+            }
+            pauseScanIfRequested();
+            recordDiskIo();
+            TrackIndex working;
+            synchronized (this) {
+                working = index.copy();
+            }
+            refreshWritable(working);
+            applyIncrementalChanges(working);
+            enforceCacheCap(working);
+            prepareIndexedLoudness(working);
+            Map<String, String> digests = hashDigests(working);
+            boolean saved = working.save();
+            swapIn(working, digests, saved);
         }
     }
 
@@ -252,14 +283,10 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     public void endSession() {
         ExecutorService scan;
         ScheduledExecutorService incremental;
+        TrackIndex snapshot;
         synchronized (this) {
             recordDiskIo();
-            if (!sessionPersisted) {
-                if (index.save()) {
-                    indexWriteCount++;
-                }
-                sessionPersisted = true;
-            }
+            snapshot = index.copy();
             started = false;
             scan = scanExecutor;
             incremental = incrementalExecutor;
@@ -274,6 +301,16 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         }
         awaitStopped(incremental);
         awaitStopped(scan);
+        synchronized (scanLock) {
+            synchronized (this) {
+                if (!sessionPersisted) {
+                    if (snapshot.save()) {
+                        indexWriteCount++;
+                    }
+                    sessionPersisted = true;
+                }
+            }
+        }
     }
 
     /**
@@ -333,17 +370,14 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
 
     @Override
     public synchronized Optional<String> sha256Of(String trackId) {
-        return findTrack(trackId).flatMap(track -> {
-            if (track.file() == null || !Files.isRegularFile(track.file())) {
-                return Optional.empty();
-            }
-            try {
-                return Optional.of(CachedTrackSupport.sha256Hex(track.file()));
-            } catch (IOException ex) {
-                LOGGER.debug("Could not hash local track {}: {}", trackId, ex.getMessage());
-                return Optional.empty();
-            }
-        });
+        if (trackId == null || trackId.isBlank()) {
+            return Optional.empty();
+        }
+        String cached = digestById.get(trackId);
+        if (cached != null && !cached.isBlank()) {
+            return Optional.of(cached);
+        }
+        return findTrackUnlocked(trackId).flatMap(track -> hashAndRemember(trackId, track));
     }
 
     @Override
@@ -353,8 +387,9 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
 
     private List<LibraryTrack> selectableTracks() {
         List<LibraryTrack> open = new ArrayList<>();
+        boolean flagsPresent = !flaggedTracks.isEmpty();
         for (LibraryTrack track : indexedTracks()) {
-            if (!flaggedTracks.excludes(track, digestOf(track))) {
+            if (!flagsPresent || !flaggedTracks.excludes(track, digestOf(track))) {
                 open.add(track);
             }
         }
@@ -362,15 +397,34 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
     }
 
     private String digestOf(LibraryTrack track) {
-        if (track == null || track.file() == null || !Files.isRegularFile(track.file())) {
+        if (track == null || track.id() == null) {
             return "";
+        }
+        String cached = digestById.get(track.id());
+        if (cached != null && !cached.isBlank()) {
+            return cached;
+        }
+        return hashAndRemember(track.id(), track).orElse("");
+    }
+
+    private Optional<String> hashAndRemember(String trackId, LibraryTrack track) {
+        if (track.file() == null || !Files.isRegularFile(track.file())) {
+            return Optional.empty();
         }
         try {
-            return CachedTrackSupport.sha256Hex(track.file());
+            String digest = CachedTrackSupport.sha256Hex(track.file());
+            Map<String, String> next = new LinkedHashMap<>(digestById);
+            next.put(trackId, digest);
+            digestById = Map.copyOf(next);
+            return Optional.of(digest);
         } catch (IOException ex) {
-            LOGGER.debug("Could not hash local track {}: {}", track.id(), ex.getMessage());
-            return "";
+            LOGGER.debug("Could not hash local track {}: {}", trackId, ex.getMessage());
+            return Optional.empty();
         }
+    }
+
+    private Optional<LibraryTrack> findTrackUnlocked(String trackId) {
+        return index.get(trackId).map(IndexedTrack::toLibraryTrack);
     }
 
     @Override
@@ -403,37 +457,28 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
      *
      * @return number of evicted tracks
      */
-    public synchronized int enforceCacheCap() {
-        if (maxCacheBytes <= 0L) {
-            return 0;
-        }
-        List<IndexedTrack> evictable = new ArrayList<>();
-        long total = 0L;
-        for (IndexedTrack track : index.snapshot()) {
-            total += track.sizeBytes();
-            if (track.evictable()) {
-                evictable.add(track);
+    public int enforceCacheCap() {
+        synchronized (scanLock) {
+            TrackIndex working;
+            synchronized (this) {
+                working = index.copy();
             }
-        }
-        evictable.sort(Comparator
-                .comparingLong(IndexedTrack::lastPlayedMillis)
-                .thenComparing(IndexedTrack::id));
-        int removed = 0;
-        int cursor = 0;
-        while (total > maxCacheBytes && cursor < evictable.size()) {
-            IndexedTrack victim = evictable.get(cursor++);
-            if (deleteTrackFiles(victim)) {
-                index.remove(victim.id());
-                total -= victim.sizeBytes();
-                removed++;
+            int removed = enforceCacheCap(working);
+            if (removed > 0) {
+                Map<String, String> digests = hashDigests(working);
+                swapIn(working, digests, false);
             }
+            return removed;
         }
-        return removed;
     }
 
     @Override
     public void close() {
         closed = true;
+        ScanHold hold = scanHold;
+        if (hold != null) {
+            hold.release.countDown();
+        }
         endSession();
     }
 
@@ -462,9 +507,28 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         return selector;
     }
 
-    private void applyIncrementalChanges() {
+    /**
+     * Holds the next scan after it starts so tests can prove the picker does
+     * not wait on that scan. Production never installs a hold.
+     *
+     * @param enteredScan counted down when the scan has started
+     * @param releaseScan scan waits until this latch is released
+     */
+    void holdNextScanForTest(CountDownLatch enteredScan, CountDownLatch releaseScan) {
+        this.scanHold = new ScanHold(
+                Objects.requireNonNull(enteredScan, "enteredScan"),
+                Objects.requireNonNull(releaseScan, "releaseScan"));
+    }
+
+    private TrackIndex newWorkingIndex() {
+        TrackIndex working = new TrackIndex(tracksDirectory);
+        refreshWritable(working);
+        return working;
+    }
+
+    private void applyIncrementalChanges(TrackIndex working) {
         Map<Path, IndexedTrack> byFile = new LinkedHashMap<>();
-        for (IndexedTrack track : index.snapshot()) {
+        for (IndexedTrack track : working.snapshot()) {
             byFile.put(track.file(), track);
         }
         Set<Path> seen = new HashSet<>();
@@ -477,14 +541,14 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
                 if (existing == null) {
                     IndexedTrack imported = scanner.importFile(oggFile, false);
                     if (imported != null) {
-                        index.put(imported);
+                        working.put(imported);
                     }
                     continue;
                 }
                 if (existing.sizeBytes() != sizeBytes || existing.modifiedMillis() != modifiedMillis) {
                     IndexedTrack imported = scanner.importFile(oggFile, false);
                     if (imported != null) {
-                        index.put(existing.withFileStats(
+                        working.put(existing.withFileStats(
                                 imported.sizeBytes(),
                                 imported.modifiedMillis(),
                                 imported.durationMillis(),
@@ -496,9 +560,77 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
                 LOGGER.warn("Could not stat {}: {}", oggFile, ex.getMessage());
             }
         }
-        for (IndexedTrack track : index.snapshot()) {
+        for (IndexedTrack track : working.snapshot()) {
             if (!seen.contains(track.file())) {
-                index.remove(track.id());
+                working.remove(track.id());
+            }
+        }
+    }
+
+    private int enforceCacheCap(TrackIndex working) {
+        if (maxCacheBytes <= 0L) {
+            return 0;
+        }
+        List<IndexedTrack> evictable = new ArrayList<>();
+        long total = 0L;
+        for (IndexedTrack track : working.snapshot()) {
+            total += track.sizeBytes();
+            if (track.evictable()) {
+                evictable.add(track);
+            }
+        }
+        evictable.sort(Comparator
+                .comparingLong(IndexedTrack::lastPlayedMillis)
+                .thenComparing(IndexedTrack::id));
+        int removed = 0;
+        int cursor = 0;
+        while (total > maxCacheBytes && cursor < evictable.size()) {
+            IndexedTrack victim = evictable.get(cursor++);
+            if (deleteTrackFiles(victim)) {
+                working.remove(victim.id());
+                total -= victim.sizeBytes();
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    private Map<String, String> hashDigests(TrackIndex working) {
+        Map<String, String> digests = new LinkedHashMap<>();
+        for (IndexedTrack track : working.snapshot()) {
+            if (track.file() == null || !Files.isRegularFile(track.file())) {
+                continue;
+            }
+            try {
+                digests.put(track.id(), CachedTrackSupport.sha256Hex(track.file()));
+            } catch (IOException ex) {
+                LOGGER.debug("Could not hash local track {}: {}", track.id(), ex.getMessage());
+            }
+        }
+        return Map.copyOf(digests);
+    }
+
+    private void swapIn(TrackIndex working, Map<String, String> digests, boolean saved) {
+        synchronized (this) {
+            List<IndexedTrack> merged = new ArrayList<>();
+            for (IndexedTrack next : working.snapshot()) {
+                Optional<IndexedTrack> live = index.get(next.id());
+                if (live.isPresent()) {
+                    IndexedTrack current = live.get();
+                    merged.add(next.withLiveStats(
+                            current.playCount(),
+                            current.lastPlayedMillis(),
+                            current.local(),
+                            current.pinned()));
+                } else {
+                    merged.add(next);
+                }
+            }
+            index.replaceAll(merged);
+            index.setWritable(working.isWritable());
+            digestById = digests;
+            if (saved) {
+                indexWriteCount++;
             }
         }
     }
@@ -518,12 +650,12 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         }
     }
 
-    private void refreshWritable() {
+    private void refreshWritable(TrackIndex working) {
         try {
             Files.createDirectories(tracksDirectory);
-            index.setWritable(Files.isWritable(tracksDirectory));
+            working.setWritable(Files.isWritable(tracksDirectory));
         } catch (IOException ex) {
-            index.setWritable(false);
+            working.setWritable(false);
             LOGGER.warn("Tracks directory is not writable; index stays in memory: {}", ex.getMessage());
         }
     }
@@ -543,8 +675,8 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         }
     }
 
-    private void prepareIndexedLoudness() {
-        for (IndexedTrack track : index.snapshot()) {
+    private void prepareIndexedLoudness(TrackIndex working) {
+        for (IndexedTrack track : working.snapshot()) {
             WavLoudnessTrim.prepareNow(track.file());
         }
     }
@@ -554,6 +686,23 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
             return;
         }
         scanNow();
+    }
+
+    private void pauseScanIfRequested() {
+        ScanHold hold = scanHold;
+        if (hold == null) {
+            return;
+        }
+        scanHold = null;
+        hold.entered.countDown();
+        try {
+            if (!hold.release.await(10L, TimeUnit.SECONDS)) {
+                LOGGER.warn("Library scan hold timed out");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            LOGGER.warn("Interrupted while holding a library scan");
+        }
     }
 
     private void recordDiskIo() {
@@ -571,6 +720,16 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             LOGGER.warn("Interrupted while waiting for library scanners to stop");
+        }
+    }
+
+    private static final class ScanHold {
+        private final CountDownLatch entered;
+        private final CountDownLatch release;
+
+        private ScanHold(CountDownLatch entered, CountDownLatch release) {
+            this.entered = entered;
+            this.release = release;
         }
     }
 }

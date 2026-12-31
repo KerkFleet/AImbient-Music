@@ -79,6 +79,19 @@ public final class TrackIndex {
         }
     }
 
+    /**
+     * Independent copy of the current rows and writable flag. Scans mutate the
+     * copy off the picker lock, then swap it in.
+     *
+     * @return detached index with the same directory and rows
+     */
+    synchronized TrackIndex copy() {
+        TrackIndex next = new TrackIndex(tracksDirectory);
+        next.setWritable(writable);
+        next.replaceAll(snapshot());
+        return next;
+    }
+
     synchronized void put(IndexedTrack track) {
         tracks.put(track.id(), track);
     }

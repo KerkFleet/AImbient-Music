@@ -195,14 +195,7 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
     public synchronized void refreshLocalDigests() {
         localDigests.clear();
         for (LibraryTrack track : local.indexedTracks()) {
-            if (track.file() == null || !Files.isRegularFile(track.file())) {
-                continue;
-            }
-            try {
-                localDigests.put(track.id(), CachedTrackSupport.sha256Hex(track.file()));
-            } catch (IOException ex) {
-                LOGGER.debug("Could not hash local track {}: {}", track.id(), ex.getMessage());
-            }
+            local.sha256Of(track.id()).ifPresent(digest -> localDigests.put(track.id(), digest));
         }
     }
 
@@ -544,7 +537,20 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
     }
 
     private String digestOf(LibraryTrack track) {
-        if (track == null || track.file() == null || !Files.isRegularFile(track.file())) {
+        if (track == null) {
+            return "";
+        }
+        if (track.id() != null) {
+            String cached = localDigests.get(track.id());
+            if (cached != null && !cached.isBlank()) {
+                return cached;
+            }
+            Optional<String> localDigest = local.sha256Of(track.id());
+            if (localDigest.isPresent()) {
+                return localDigest.get();
+            }
+        }
+        if (track.file() == null || !Files.isRegularFile(track.file())) {
             return "";
         }
         try {
@@ -608,6 +614,9 @@ public final class CompositeTrackLibrary implements TrackLibraryPort, AutoClosea
     }
 
     private boolean flagged(LibraryTrack track) {
+        if (flaggedTracks.isEmpty()) {
+            return false;
+        }
         return flaggedTracks.excludes(track, digestOf(track));
     }
 

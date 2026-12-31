@@ -40,8 +40,9 @@ import com.kerkfleet.aimbientmusic.generation.GenerationBudgetGate;
  * boss wait up to {@link #AMBIENT_BOSS_GENERATION_WAIT_MILLIS}; combat waits up
  * to the configured combat generation wait (default
  * {@link #COMBAT_GENERATION_WAIT_MILLIS}), then falls back to the saved match
- * and lets background generation finish. A no-match load still waits through
- * the existing HTTP or poll timeout while that request stays in flight.
+ * and lets background generation finish. Soft triggers during that wait keep
+ * waiting instead of playing the saved match. A no-match load still waits
+ * through the existing HTTP or poll timeout while that request stays in flight.
  *
  * Listener callbacks are queued and applied on the next {@link #onTick}.
  * Clock and {@link Random} are injected. This class never opens a network
@@ -921,6 +922,9 @@ public final class MusicDirector implements PlaybackListener {
         if (combatMusicBlocked(plan.priority) || loopBreatherActive || loopRotationFadeActive) {
             return;
         }
+        if (waitingForGeneratedTrack && !plan.hard) {
+            return;
+        }
         if (state == MusicDirectorState.LOADING_OR_GENERATING && plan.hard) {
             cancelLoading();
         }
@@ -1081,6 +1085,9 @@ public final class MusicDirector implements PlaybackListener {
 
     private void tryStartFromIdleOrCooldown(PlaybackPriority priority, boolean hard) {
         if (state == MusicDirectorState.PLAYING || pendingStart != null) {
+            return;
+        }
+        if (waitingForGeneratedTrack && !hard) {
             return;
         }
         if (ambientFadeHoldActive() && priority == PlaybackPriority.AMBIENT) {
