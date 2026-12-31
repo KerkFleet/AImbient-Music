@@ -221,6 +221,7 @@ public final class MusicDirector implements PlaybackListener {
         paused = pausedNow;
         applyPauseAudio(pausedNow);
 
+        stabilizer.setCombatHoldActive(deferredCombatEndFade);
         StabilizerTick tick = stabilizer.tick(snapshot);
         boolean newSession = sessionId == null || !snapshot.sessionId().equals(sessionId);
         if (newSession) {

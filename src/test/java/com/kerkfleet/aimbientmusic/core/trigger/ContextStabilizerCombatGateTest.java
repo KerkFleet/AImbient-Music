@@ -13,6 +13,47 @@ import org.junit.jupiter.api.Test;
 class ContextStabilizerCombatGateTest {
 
     @Test
+    @DisplayName("After combat ends, combat damage without counting aggro does not restart combat")
+    void combatDamageAfterCombatEndsDoesNotRestartCombat() {
+        StabilizerHarness harness = new StabilizerHarness(7L);
+        harness.observe(Snapshots.plains());
+        harness.observe(Snapshots.builder().countingAggroMobs(1).hostileNearby().build());
+        assertTrue(harness.stabilizer.inCombat());
+
+        harness.hold(Snapshots.plains(), 5_000L);
+        assertFalse(harness.stabilizer.inCombat());
+
+        ContextSnapshot combatHit = Snapshots.builder()
+                .nearbyHostilesWithoutAggro(1, 8.0)
+                .lastDamageDealtMillis(harness.clock.millis())
+                .combatDamage(harness.clock.millis())
+                .build();
+        harness.observe(combatHit);
+        harness.hold(combatHit, 3_000L);
+
+        assertFalse(harness.stabilizer.inCombat());
+        assertFalse(harness.lastTick.triggers().contains(StabilizedTrigger.COMBAT_START));
+    }
+
+    @Test
+    @DisplayName("Combat damage without counting aggro does not enter combat")
+    void combatDamageWithoutCountingAggroDoesNotEnterCombat() {
+        StabilizerHarness harness = new StabilizerHarness(7L);
+        harness.observe(Snapshots.plains());
+
+        ContextSnapshot combatHit = Snapshots.builder()
+                .nearbyHostilesWithoutAggro(1, 8.0)
+                .lastDamageDealtMillis(harness.clock.millis())
+                .combatDamage(harness.clock.millis())
+                .build();
+        harness.observe(combatHit);
+        harness.hold(combatHit, 3_000L);
+
+        assertFalse(harness.stabilizer.inCombat());
+        assertFalse(harness.lastTick.triggers().contains(StabilizedTrigger.COMBAT_START));
+    }
+
+    @Test
     @DisplayName("A stray hit without counting aggro does not enter combat")
     void strayHitWithoutAggroDoesNotEnterCombat() {
         StabilizerHarness harness = new StabilizerHarness(7L);

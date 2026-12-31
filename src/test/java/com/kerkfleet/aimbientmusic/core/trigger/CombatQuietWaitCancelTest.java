@@ -181,6 +181,31 @@ class CombatQuietWaitCancelTest {
     }
 
     @Test
+    @DisplayName("Combat damage after the hold ends does not start combat without counting aggro")
+    void combatDamageAfterHoldEndsDoesNotStartCombat() {
+        DirectorHarness harness = playingCombat();
+        harness.hold(countingAggro(), 16_000L);
+        harness.hold(Snapshots.plains(), ContextStabilizer.COMBAT_EXIT_QUIET_MILLIS);
+        assertEquals(MusicDirectorState.COOLDOWN, harness.director.state());
+        assertFalse(harness.audio.fades.isEmpty());
+
+        int plays = harness.audio.plays.size();
+        int generations = harness.generation.requests.size();
+        ContextSnapshot hitWithoutAggro = Snapshots.builder()
+                .nearbyHostilesWithoutAggro(1, 8.0)
+                .lastDamageDealtMillis(harness.clock.millis())
+                .combatDamage(harness.clock.millis())
+                .build();
+        harness.observe(hitWithoutAggro);
+        harness.hold(hitWithoutAggro, 3_000L);
+
+        assertEquals(PlaybackPriority.AMBIENT, harness.director.currentPriority());
+        assertEquals(generations, harness.generation.requests.size());
+        assertFalse(harness.director.looping());
+        assertTrue(harness.audio.plays.size() >= plays);
+    }
+
+    @Test
     @DisplayName("Regression: combat resume during the min-play hold keeps the current track")
     void holdResumeKeepsCurrentTrackWithoutCrossfade() {
         DirectorHarness harness = playingCombat();

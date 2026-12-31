@@ -72,6 +72,7 @@ public final class ContextStabilizer {
     private DwellCandidate undergroundCandidate;
     private DwellCandidate activityCandidate;
     private boolean inCombat;
+    private boolean combatHoldActive;
     private boolean nearBoss;
     private boolean structureTriggersEnabled = true;
     private boolean structureDataMissingLogged;
@@ -156,6 +157,16 @@ public final class ContextStabilizer {
         return nearBoss;
     }
 
+    /**
+     * Marks whether the director is still holding a combat-end fade.
+     * Cancel-eligible damage may resume combat only while that hold is active.
+     *
+     * @param active true while the minimum-play hold is pending
+     */
+    public void setCombatHoldActive(boolean active) {
+        this.combatHoldActive = active;
+    }
+
     private void beginSession(ContextSnapshot snapshot) {
         sessionId = snapshot.sessionId();
         settled = snapshot;
@@ -170,6 +181,7 @@ public final class ContextStabilizer {
         undergroundCandidate = null;
         activityCandidate = null;
         inCombat = false;
+        combatHoldActive = false;
         nearBoss = false;
         structureTriggersEnabled = snapshot.structureDataAvailable();
         structureDataMissingLogged = false;
@@ -278,7 +290,8 @@ public final class ContextStabilizer {
                 clock.millis(), COMBAT_DAMAGE_WINDOW_MILLIS);
 
         if (!inCombat) {
-            boolean reengaged = countingAggro || combatDamagedRecently;
+            boolean holdResume = combatHoldActive && combatDamagedRecently;
+            boolean reengaged = countingAggro || holdResume;
             if (!paused && reengaged && !combatSuppressed(snapshot)) {
                 inCombat = true;
                 combatQuietTimer.reset();
