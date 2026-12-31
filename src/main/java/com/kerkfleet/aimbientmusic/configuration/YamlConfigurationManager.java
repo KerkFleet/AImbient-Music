@@ -1,6 +1,7 @@
 package com.kerkfleet.aimbientmusic.configuration;
 
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -132,6 +133,45 @@ public final class YamlConfigurationManager implements IConfigurationManager {
             LOGGER.error("Error updating configuration for path {}: {}", path.getPath(), e.getMessage(), e);
             throw new ConfigurationException("Failed to update configuration value", e, path.getPath(), value);
         }
+    }
+
+    /**
+     * True when the user YAML file contains {@code path}. Defaults alone do
+     * not count.
+     *
+     * @param path configuration path
+     * @return whether the loaded user file has the key
+     */
+    boolean hasLoadedPath(String path) {
+        return source.hasLoadedPath(path);
+    }
+
+    /**
+     * Raw loaded value, falling back to defaults. Unlike {@link #getConfig},
+     * this does not coerce types, so invalid cache values stay visible.
+     *
+     * @param path configuration path
+     * @return raw value or null
+     */
+    Object rawValue(String path) {
+        return source.getValue(ConfigPath.of(path, Object.class));
+    }
+
+    /**
+     * Writes the given user-file values and saves once. In-memory values stay
+     * even when the save fails.
+     *
+     * @param values path-to-value map
+     */
+    void persistLoadedValues(Map<String, Object> values) {
+        Objects.requireNonNull(values, "values cannot be null");
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            source.setLoadedValue(entry.getKey(), entry.getValue());
+            if (entry.getValue() != null) {
+                configCache.put(entry.getKey(), entry.getValue());
+            }
+        }
+        source.save();
     }
 
     @Override

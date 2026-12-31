@@ -38,8 +38,8 @@ import com.kerkfleet.aimbientmusic.remote.RemoteRequest;
  */
 public final class FreePackTrackCache {
 
-    /** Default YAML {@code connection.free_pack_cache_mb}. */
-    public static final int DEFAULT_CACHE_MB = 250;
+    /** Default YAML {@code connection.free_pack_cache_mb}. {@code 0} is unlimited. */
+    public static final int DEFAULT_CACHE_MB = 0;
 
     private static final Logger LOGGER = LogManager.getLogger(FreePackTrackCache.class);
     private final Path cacheDirectory;
@@ -56,7 +56,7 @@ public final class FreePackTrackCache {
     private String currentlyPlayingId;
 
     /**
-     * Creates a cache with the default 250 MB cap.
+     * Creates a cache with the default unlimited cap.
      *
      * @param cacheDirectory {@code cache/free-pack} directory
      */
@@ -84,7 +84,7 @@ public final class FreePackTrackCache {
      * @param nanoTime       monotonic nanosecond clock for retry cooldown
      */
     public FreePackTrackCache(Path cacheDirectory, int cacheMb, Clock clock, LongSupplier nanoTime) {
-        this(cacheDirectory, Math.max(1, cacheMb) * 1024L * 1024L, clock, nanoTime);
+        this(cacheDirectory, maxCacheBytesForMb(cacheMb), clock, nanoTime);
     }
 
     FreePackTrackCache(Path cacheDirectory, long maxCacheBytes, Clock clock) {
@@ -99,6 +99,16 @@ public final class FreePackTrackCache {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.maxCacheBytes = Math.max(0L, maxCacheBytes);
         this.retry = new CatalogDownloadRetry(nanoTime == null ? System::nanoTime : nanoTime);
+    }
+
+    /**
+     * {@code cacheMb <= 0} is unlimited. A positive value is a megabyte cap.
+     */
+    static long maxCacheBytesForMb(int cacheMb) {
+        if (cacheMb <= 0) {
+            return 0L;
+        }
+        return cacheMb * 1024L * 1024L;
     }
 
     /**
