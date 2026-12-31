@@ -185,6 +185,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
             index.replaceAll(scanner.scanAll(migrate));
         }
         enforceCacheCap();
+        prepareIndexedLoudness();
         if (index.save()) {
             indexWriteCount++;
         }
@@ -201,6 +202,7 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         refreshWritable();
         applyIncrementalChanges();
         enforceCacheCap();
+        prepareIndexedLoudness();
         if (index.save()) {
             indexWriteCount++;
         }
@@ -538,6 +540,12 @@ public final class LocalTrackLibrary implements TrackLibraryPort, AutoCloseable 
         } catch (IOException ex) {
             LOGGER.warn("Could not evict cached track {}: {}", track.id(), ex.getMessage());
             return false;
+        }
+    }
+
+    private void prepareIndexedLoudness() {
+        for (IndexedTrack track : index.snapshot()) {
+            WavLoudnessTrim.prepareNow(track.file());
         }
     }
 
