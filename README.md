@@ -14,7 +14,8 @@
 - **Local and Bring Your Own Keys (BYOK) playback**: Drop your own tracks, or use a Stability key in the credentials file. An optional LLM key can rewrite the BYOK prompt from structured scene fields
 - **Optional hosted account**: Sign In from the status screen to link a hosted account. Creator-Funded Catalog, Local, and BYOK work without an account
 - **YAML configuration**: Edit `config/aimbient-music.yml` after the first client launch
-- **Vanilla override**: Stops Minecraft's music channel while this mod has a playable track
+- **Vanilla override**: Stops Minecraft's music channel while AImbient Music is on. The toggle hotkey returns music to vanilla
+- **Hotkeys**: F6 toggles AImbient Music, F7 flags and skips the playing track, and F8 opens the config screen
 - **Mod compatibility**: Detects known music mods; this mod still stops `SoundSource.MUSIC` when it owns playback
 
 ## Installation
@@ -69,22 +70,42 @@ cd AImbient-Music
 
 ## Configuration
 
-On the first client launch the mod writes `config/aimbient-music.yml` from the bundled defaults. Edit that file to change behavior. YAML options are edited in that file.
+On the first client launch the mod writes `config/aimbient-music.yml` from the bundled defaults. Edit that file to change behavior. YAML options are edited in that file. Unknown and retired keys are ignored.
 
-Open the status screen with `Mods → AImbient Music → Config` from the Title Screen or the Pause Menu. The unbound `Open AImbient Music Status` keybind also opens that screen while in a world. The status screen shows playback state. **Open Config Folder** opens the config directory. **Sign In** or **Account** opens the hosted account screen.
+Open the status screen with `Mods → AImbient Music → Config` from the Title Screen or the Pause Menu. The **Open Config Screen** keybind (default **F8**) also opens that screen while in a world with no other screen open. The status screen shows playback state. **Open Config Folder** opens the config directory. **Sign In** or **Account** opens the hosted account screen. **Docs** asks before opening `https://aimbientmusic.com/docs`. Forge's Mods list uses that same docs URL.
+
+Default hotkeys, all rebindable in `Options → Controls` under **AImbient Music**:
+
+- **F6** Toggle AImbient Music On/Off. Writes `music_system.player_settings.enabled`. Off fades the current track over 2 s, stops new AImbient playback and generation, and returns music to vanilla. On resumes normal playback. The setting persists across world leaves and game restarts. Missing or invalid values mean on.
+- **F7** Flag & Skip Track. Records the playing track in `config/aimbient-music/flagged-tracks.yml` and skips it with a 1.5 s fade. The audio file is not deleted. Further F7 presses wait until 2 s after the next track starts.
+- **F8** Open Config Screen. Existing players whose open-config key is still unbound keep that binding. Set F8 or use **Reset** on that row in Controls.
 
 Settings that exist in the YAML file include:
 
-- **Volume** — `music_system.audio.volume.*`, including `relative_to_minecraft` so playback follows the in-game music slider
-- **Fade timing** — `music_system.audio.playback.fade_in_duration` (default `2.0`) and `fade_out_duration` (default `6.0`, range `1.0`-`15.0`)
+- **Enabled** — `music_system.player_settings.enabled` (default `true`). `false` turns AImbient Music off until it is turned on again.
+- **Volume** — `music_system.audio.volume.master` (0.0–1.0, default `1.0`). Playback always follows Minecraft's Master and Music sliders.
+- **Fade timing** — `music_system.audio.playback.fade_in_duration` (default `auto`, or a fixed fade of `0.5`–`15.0` seconds) and `music_system.audio.playback.fade_out_duration` (default `6.0`, range `1.0`–`15.0`). `auto` keeps a random 2.0–6.0 s ambient start fade. Hard combat and boss starts, crossfades, and loop crossfades keep their own timings.
+- **Music frequency** — `music_system.player_settings.music_frequency`: `sparse`, `balanced`, `frequent`, or `continuous` (default `balanced`).
+- **Track length** — `music_system.player_settings.track_length`: `short`, `dynamic`, or `long` (default `dynamic`).
+- **Generation frequency** — `music_system.player_settings.generation_frequency` (0–100, default `100`). `0` means library reuse only.
 - **Combat generation wait** — `music_system.algorithm.combat_detection.generation_wait_seconds` (default `8.0`). Missing or unset uses 8 s. Ambient and boss generation waits stay 20 s.
 - **Combat play floor** — `music_system.algorithm.combat_detection.min_play_seconds` (default `25.0`, range `15.0`-`45.0`). Missing or unset uses 25 s.
 - **Combat and boss loop cap** — `music_system.algorithm.combat_detection.loop_cap` (default `3`, range `1`-`10`). Missing or unset uses 3.
 - **Post-combat re-entry cooldown** — `music_system.algorithm.combat_detection.reentry_cooldown_seconds` (default `60.0`, range `45.0`-`60.0`). Missing or unset uses 60 s. Boss starts ignore this cooldown.
 - **Continuous combat stretch** — `music_system.algorithm.combat_detection.marathon_seconds` (default `420.0`, range `360.0`-`480.0`). Missing or unset uses 7 min.
 - **Marathon combat breather** — `music_system.algorithm.combat_detection.marathon_breather_seconds` (default `150.0`, range `120.0`-`180.0`). Missing or unset uses 150 s. Boss starts ignore this cooldown.
-- **New generation probability** — `music_system.strategies.track_selection.generation.new_generation_probability` (default `0.3`)
-- **Playback frequency** — `music_system.strategies.cooldown.frequency_setting`: `rare`, `normal`, or `frequent`
+- **Custom biome tags** — extra namespaced tags that map a biome to one category. Defaults are empty lists. Built-in matching still covers vanilla and common modded biome tags. These lists only add mappings; removing an old default entry does not remove built-in matching. A leading `#` is optional. Invalid entries are skipped. Custom tags are checked before built-in matching. If several lists match, priority is `cave_tags`, `savanna_tags`, `jungle_tags`, `swamp_tags`, `forest_tags`, `mountain_tags`, `desert_tags`, `frozen_tags`, `water_tags`, then `plains_tags`. Edits apply on the next world join. See [docs/BIOME_TAG_API.md](docs/BIOME_TAG_API.md).
+  - `music_system.algorithm.biome_categorization.forest_tags`
+  - `music_system.algorithm.biome_categorization.plains_tags`
+  - `music_system.algorithm.biome_categorization.mountain_tags`
+  - `music_system.algorithm.biome_categorization.desert_tags`
+  - `music_system.algorithm.biome_categorization.jungle_tags`
+  - `music_system.algorithm.biome_categorization.savanna_tags`
+  - `music_system.algorithm.biome_categorization.water_tags`
+  - `music_system.algorithm.biome_categorization.frozen_tags`
+  - `music_system.algorithm.biome_categorization.swamp_tags`
+  - `music_system.algorithm.biome_categorization.cave_tags`
+- **Catalog download cache** — `connection.free_pack_cache_mb` (default `0`, unlimited). A positive integer caps downloaded Creator-Funded Catalog tracks in MB. Oldest played tracks are removed first, never the playing track. Players manage disk space.
 - **Debug logging** — `music_system.debug.enable_logging`. Per-second tick, gather, and biome-tag lines also need the matching `music_system.debug.log_components.*` flag.
 
 `connection.mode` is `hosted` (default), `byok_stability`, or `local_only`. A mode change in YAML applies on the next world join or session start. Change the mode in the YAML file through **Open Config Folder**. There is no in-game mode cycle button.
@@ -97,7 +118,7 @@ Optional `llm_api_key` in the credentials file enables a BYOK LLM music director
 
 `connection.stability.hourly_generation_cap` limits BYOK generation requests sent per rolling hour. The default is 20. The request that reaches the cap is sent. Later requests in that hour wait until the window slides. Saved tracks keep playing.
 
-Flag & Skip (default **F7**) records the playing track in `config/aimbient-music/flagged-tracks.yml` and skips it. The audio file is not deleted. Delete the entry, or the file, then restart the game or rejoin the world to allow that track again.
+Flag & Skip (default **F7**) records the playing track in `config/aimbient-music/flagged-tracks.yml` and skips it. The audio file is not deleted. To allow that track again, delete the entry or the file, then restart the game or rejoin the world. There is no in-game unflag button.
 
 Offline players can drop `.ogg` or `.wav` files into `config/aimbient-music/tracks` through **Open Config Folder**. To install the whole Creator-Funded Catalog of AI-generated music before the first online launch, download `aimbient-creator-funded-catalog.zip`, unzip it, and copy the `.ogg` files and their `.json` sidecars into `config/aimbient-music/tracks`. This mod has no in-game zip downloader.
 
@@ -171,7 +192,8 @@ Implemented in this repository:
 - Context gathering and trigger detection
 - Similarity-based track selection, cooldowns, and probability rolls
 - Connection modes, Creator-Funded Catalog selection, and offline local fallback
-- Status screen from Forge Mods Config, the keybind, Sign In, Account, Sign Out, and the config-folder opener
+- Status screen from Forge Mods Config, the Open Config Screen keybind, Sign In, Account, Sign Out, Docs, and the config-folder opener
+- F6 toggle, F7 Flag & Skip, unlimited catalog download cache, and custom biome tag lists
 
 This repository does not ship a generation server or bundled music library.
 
