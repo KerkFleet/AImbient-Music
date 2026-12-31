@@ -664,6 +664,7 @@ class YamlConfigurationSourceTest {
         int library = yaml.indexOf("\nlibrary:");
         assertTrue(music < player && player < audio && audio < debug && debug < biomes, yaml);
         assertTrue(biomes < connection && connection < library, yaml);
+        assertTrue(yaml.indexOf("enabled:") < yaml.indexOf("music_frequency:"), yaml);
         assertTrue(yaml.indexOf("music_frequency:") < yaml.indexOf("track_length:"), yaml);
         assertTrue(yaml.indexOf("track_length:") < yaml.indexOf("generation_frequency:"), yaml);
         assertTrue(yaml.indexOf("\n  mode:") < yaml.indexOf("server_url:"), yaml);

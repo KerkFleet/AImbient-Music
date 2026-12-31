@@ -104,6 +104,8 @@
     "aimbientmusic.account.statusUnavailable": "Account status unavailable",
     "aimbientmusic.account.accountPageHelp": "Opens in your browser. If the page is unavailable, manage your account on the AImbient Music website.",
     "aimbientmusic.account.browserFailed": "Could not open a browser. Use Copy Link instead.",
+    "aimbientmusic.toast.off": "AImbient Music: Off",
+    "aimbientmusic.toast.on": "AImbient Music: On",
     "key.categories.aimbientmusic": "AImbient Music",
     "key.aimbientmusic.toggle": "Toggle AImbient Music On/Off",
     "key.aimbientmusic.flag_skip": "Flag & Skip Track",

@@ -495,6 +495,7 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 "playback",
                 "combat_detection",
                 "biome_categorization",
+                "enabled",
                 "music_frequency",
                 "track_length",
                 "generation_frequency",

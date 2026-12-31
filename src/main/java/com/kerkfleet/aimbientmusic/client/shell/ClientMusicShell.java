@@ -131,6 +131,20 @@ public final class ClientMusicShell {
         }
     }
 
+    /**
+     * Player toggle off. Releases ownership so vanilla music can return.
+     * Does not end the world session or reset the 1 Hz director gate.
+     */
+    public void releasePlayerDisabled() {
+        boolean wasOwning = claimedMusic || ownsMusic;
+        claimedMusic = false;
+        ownsMusic = false;
+        if (wasOwning) {
+            loggedHandBack = true;
+            AImbientMusic.LOGGER.info("Handing vanilla music back to Minecraft");
+        }
+    }
+
     public void releaseClaimWithoutStopping() {
         boolean wasClaimed = claimedMusic || ownsMusic || lastAction == MusicChannelAction.STOP;
         claimedMusic = false;

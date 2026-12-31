@@ -59,7 +59,9 @@ class PlayerSettingsConfigTest {
         assertEquals(MusicFrequency.BALANCED, settings.musicFrequency());
         assertEquals(TrackLengthPreference.DYNAMIC, settings.trackLength());
         assertEquals(100, settings.generationFrequency());
+        assertTrue(settings.enabled());
         assertTrue(settings.requestsGeneration());
+        assertEquals(Boolean.TRUE, configManager.getConfig(MusicConfigDefaults.Player.ENABLED));
         assertEquals("balanced", configManager.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY));
         assertEquals("dynamic", configManager.getConfig(MusicConfigDefaults.Player.TRACK_LENGTH));
         assertEquals(100, configManager.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY));

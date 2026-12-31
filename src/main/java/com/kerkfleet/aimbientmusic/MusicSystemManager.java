@@ -70,6 +70,7 @@ public final class MusicSystemManager {
     private ProductionMusicRuntime productionRuntime;
     private final Path configDirectory;
 
+    private volatile boolean playerEnabledState = true;
     private volatile boolean isInitialized;
     private volatile boolean isShutdown;
     private volatile boolean librarySessionEnded;
@@ -246,6 +247,8 @@ public final class MusicSystemManager {
                     this.audio,
                     this.generation,
                     settings);
+            this.playerEnabledState = PlayerSettings.load(this.configManager).enabled();
+            this.director.applyPlayerEnabled(this.playerEnabledState);
             this.isInitialized = true;
             LOGGER.info("=== AImbient Music System Initialization Complete ===");
             logSystemStatus();
@@ -324,6 +327,7 @@ public final class MusicSystemManager {
                 resumeLibraryScanIfNeeded();
             }
             director.updateSettings(directorSettings(configManager));
+            director.applyPlayerEnabled(playerEnabled());
             director.onTick(snapshot);
         } catch (RuntimeException e) {
             LOGGER.error("Error during director tick processing", e);
@@ -723,6 +727,48 @@ public final class MusicSystemManager {
      */
     public TrackLibraryPort library() {
         return library;
+    }
+
+    /**
+     * Whether the player toggle currently allows AImbient Music.
+     * Missing or invalid YAML means on. A null config manager means on.
+     *
+     * @return true when playback, selection, and generation may run
+     */
+    public boolean playerEnabled() {
+        if (configManager != null) {
+            playerEnabledState = PlayerSettings.load(configManager).enabled();
+        }
+        return playerEnabledState;
+    }
+
+    /**
+     * Flips {@code music_system.player_settings.enabled} and applies the new
+     * state immediately. Off fades the current track over 2 s. On resumes
+     * through the director's normal path with no forced replay.
+     *
+     * @return true when AImbient Music is on after the toggle
+     */
+    public boolean togglePlayerEnabled() {
+        boolean next = !playerEnabled();
+        applyPlayerEnabled(next);
+        return next;
+    }
+
+    /**
+     * Saves the player toggle and applies it to the director.
+     *
+     * @param enabled true to turn AImbient Music on
+     */
+    public void applyPlayerEnabled(boolean enabled) {
+        playerEnabledState = enabled;
+        if (configManager != null) {
+            PlayerSettings.writeEnabled(configManager, enabled);
+            playerEnabledState = PlayerSettings.load(configManager).enabled();
+        }
+        if (director != null) {
+            director.applyPlayerEnabled(playerEnabledState);
+        }
     }
 
     /**
