@@ -49,14 +49,14 @@ class CombatLoopLimitsTest {
                 """);
         configManager = newManager(configFile, defaultsFile);
 
-        assertEquals(25.0d, configManager.getConfig(MusicConfigDefaults.CombatDetection.MIN_PLAY_SECONDS));
+        assertEquals(15.0d, configManager.getConfig(MusicConfigDefaults.CombatDetection.MIN_PLAY_SECONDS));
         assertEquals(3, configManager.getConfig(MusicConfigDefaults.CombatDetection.LOOP_CAP));
         assertEquals(60.0d, configManager.getConfig(
                 MusicConfigDefaults.CombatDetection.REENTRY_COOLDOWN_SECONDS));
         assertEquals(420.0d, configManager.getConfig(MusicConfigDefaults.CombatDetection.MARATHON_SECONDS));
         assertEquals(150.0d, configManager.getConfig(
                 MusicConfigDefaults.CombatDetection.MARATHON_BREATHER_SECONDS));
-        assertEquals(25_000L, CombatLoopLimits.minPlayMillis(null));
+        assertEquals(15_000L, CombatLoopLimits.minPlayMillis(null));
         assertEquals(3, CombatLoopLimits.loopCap(null));
         assertEquals(60_000L, CombatLoopLimits.reentryCooldownMillis(null));
         assertEquals(420_000L, CombatLoopLimits.marathonMillis(null));
@@ -100,7 +100,8 @@ class CombatLoopLimitsTest {
     void bundledDefaultsWriteCombatLoopKeys() throws IOException {
         try (InputStream input = CombatLoopLimitsTest.class.getResourceAsStream("/music-config-defaults.yml")) {
             String yaml = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-            assertTrue(yaml.contains("min_play_seconds: 25.0"));
+            assertTrue(yaml.contains("min_play_seconds: 15.0"));
+            assertTrue(yaml.contains("min_play_migrated: false"));
             assertTrue(yaml.contains("loop_cap: 3"));
             assertTrue(yaml.contains("reentry_cooldown_seconds: 60.0"));
             assertTrue(yaml.contains("marathon_seconds: 420.0"));

@@ -14,6 +14,8 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * {@code nearestHostileDistance} is {@link Double#POSITIVE_INFINITY} when no
  * hostile is nearby. {@code visibleHostileCountWithin12} is the client-only
  * count of Enemy mobs within 12 blocks that have line of sight.
+ * {@code countingAggroMobCount} is the count of mobs that currently count as
+ * engaged aggro. Distance alone does not populate this value.
  * {@code structureDataAvailable} is false when the client
  * level exposes no structure starts.
  *
@@ -57,7 +59,8 @@ public record ContextSnapshot(
         boolean inDanger,
         String dangerReason,
         Integer moonPhase,
-        int visibleHostileCountWithin12) {
+        int visibleHostileCountWithin12,
+        int countingAggroMobCount) {
 
     /**
      * Copies collections and rejects missing identity fields.
@@ -79,6 +82,9 @@ public record ContextSnapshot(
         }
         if (visibleHostileCountWithin12 < 0) {
             visibleHostileCountWithin12 = 0;
+        }
+        if (countingAggroMobCount < 0) {
+            countingAggroMobCount = 0;
         }
         if (Double.isNaN(nearestHostileDistance) || nearestHostileDistance < 0.0) {
             nearestHostileDistance = Double.POSITIVE_INFINITY;
@@ -230,6 +236,7 @@ public record ContextSnapshot(
                 false,
                 "",
                 null,
+                0,
                 0);
     }
 
@@ -307,7 +314,87 @@ public record ContextSnapshot(
                 false,
                 "",
                 null,
-                visibleHostileCountWithin12);
+                visibleHostileCountWithin12,
+                0);
+    }
+
+    /**
+     * Builds a snapshot with settlement defaults, a visible-hostile count,
+     * and a counting-aggro count.
+     */
+    public ContextSnapshot(
+            String sessionId,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            String timeOfDay,
+            String weather,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            float maxHealth,
+            long lastDamageTakenMillis,
+            long lastDamageDealtMillis,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused,
+            String environment,
+            String bossEntityId,
+            float biomeTemperature,
+            String biomePrecipitation,
+            boolean highAltitude,
+            boolean sheltered,
+            boolean deepUnderground,
+            int visibleHostileCountWithin12,
+            int countingAggroMobCount) {
+        this(
+                sessionId,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                timeOfDay,
+                weather,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                maxHealth,
+                lastDamageTakenMillis,
+                lastDamageDealtMillis,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                environment,
+                bossEntityId,
+                biomeTemperature,
+                biomePrecipitation,
+                highAltitude,
+                sheltered,
+                deepUnderground,
+                false,
+                false,
+                false,
+                "",
+                null,
+                visibleHostileCountWithin12,
+                countingAggroMobCount);
     }
 
     /**
@@ -329,6 +416,15 @@ public record ContextSnapshot(
      */
     public boolean visibleHostilesWithin12(int minimum) {
         return visibleHostileCountWithin12 >= minimum;
+    }
+
+    /**
+     * Returns true when at least one mob currently counts as engaged aggro.
+     *
+     * @return true when counting aggro is present
+     */
+    public boolean countingAggroPresent() {
+        return countingAggroMobCount > 0;
     }
 
     /**

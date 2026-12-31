@@ -20,6 +20,7 @@ import org.apache.logging.log4j.Logger;
 
 import com.kerkfleet.aimbientmusic.configuration.CombatGenerationWait;
 import com.kerkfleet.aimbientmusic.configuration.CombatLoopLimits;
+import com.kerkfleet.aimbientmusic.configuration.CombatMinPlay;
 import com.kerkfleet.aimbientmusic.configuration.ConnectionMode;
 import com.kerkfleet.aimbientmusic.configuration.CustomBiomeTags;
 import com.kerkfleet.aimbientmusic.configuration.FadeInDuration;
@@ -589,9 +590,7 @@ public final class MusicSystemManager {
         Double combatWaitSeconds = configManager == null
                 ? null
                 : configManager.getConfig(MusicConfigDefaults.CombatDetection.GENERATION_WAIT_SECONDS);
-        Double minPlaySeconds = configManager == null
-                ? null
-                : configManager.getConfig(MusicConfigDefaults.CombatDetection.MIN_PLAY_SECONDS);
+        Double minPlaySeconds = CombatMinPlay.loadSeconds(configManager);
         Integer loopCap = configManager == null
                 ? null
                 : configManager.getConfig(MusicConfigDefaults.CombatDetection.LOOP_CAP);
