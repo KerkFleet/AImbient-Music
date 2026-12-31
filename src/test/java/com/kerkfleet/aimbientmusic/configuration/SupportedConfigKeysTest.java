@@ -64,6 +64,7 @@ class SupportedConfigKeysTest {
             "music_system.algorithm.combat_detection.boss_proximity_radius_blocks",
             "music_system.algorithm.combat_detection.generation_wait_seconds",
             "music_system.algorithm.combat_detection.min_play_seconds",
+            "music_system.algorithm.combat_detection.min_play_migrated",
             "music_system.algorithm.combat_detection.loop_cap",
             "music_system.algorithm.combat_detection.reentry_cooldown_seconds",
             "music_system.algorithm.combat_detection.marathon_seconds",

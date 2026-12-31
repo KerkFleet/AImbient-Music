@@ -28,18 +28,14 @@ class LiveCombatTargetingRegressionTest {
     private static final long SEED = 7L;
 
     @Test
-    @DisplayName("Five nearby hostiles keep ordinary live combat music working")
+    @DisplayName("Five counting aggro hostiles keep ordinary live combat music working")
     void fiveNearbyHostilesEnterLiveCombat() {
         MutableClock clock = new MutableClock(0L);
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
-        stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L, 0));
+        stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L, 0, 0));
 
-        ContextSnapshot hostiles = plains(5, 8.0, -1L, 5);
+        ContextSnapshot hostiles = plains(5, 8.0, -1L, 5, 5);
         stabilizer.tick(hostiles);
-        hold(stabilizer, clock, hostiles, 5_000L);
-        assertFalse(stabilizer.inCombat());
-
-        hold(stabilizer, clock, hostiles, 1_000L);
         assertTrue(stabilizer.inCombat());
     }
 
@@ -48,9 +44,9 @@ class LiveCombatTargetingRegressionTest {
     void noHostilesStayOutOfLiveCombat() {
         MutableClock clock = new MutableClock(0L);
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
-        stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L, 0));
+        stabilizer.tick(plains(0, Double.POSITIVE_INFINITY, -1L, 0, 0));
 
-        ContextSnapshot quiet = plains(0, Double.POSITIVE_INFINITY, -1L, 0);
+        ContextSnapshot quiet = plains(0, Double.POSITIVE_INFINITY, -1L, 0, 0);
         hold(stabilizer, clock, quiet, 6_000L);
         assertFalse(stabilizer.inCombat());
     }
@@ -82,7 +78,8 @@ class LiveCombatTargetingRegressionTest {
             int nearbyHostileCount,
             double nearestHostileDistance,
             long lastDamageTakenMillis,
-            int visibleHostileCountWithin12) {
+            int visibleHostileCountWithin12,
+            int countingAggroMobCount) {
         return new ContextSnapshot(
                 "session-1",
                 "overworld",
@@ -115,7 +112,8 @@ class LiveCombatTargetingRegressionTest {
                 false,
                 false,
                 false,
-                visibleHostileCountWithin12);
+                visibleHostileCountWithin12,
+                countingAggroMobCount);
     }
 
     private static final class MutableClock extends Clock {

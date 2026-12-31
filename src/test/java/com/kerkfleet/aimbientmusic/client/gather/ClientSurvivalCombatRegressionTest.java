@@ -46,16 +46,16 @@ class ClientSurvivalCombatRegressionTest {
 
         MutableClock clock = new MutableClock(1_000L);
         FakeSource source = new FakeSource();
-        source.observation = survival(20.0f, -1L, 2, 6.0);
+        source.observation = survival(20.0f, -1L, 2, 6.0, 0);
         ClientContextAdapter adapter = new ClientContextAdapter(source, clock);
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
         stabilizer.tick(adapter.capture().orElseThrow());
         assertFalse(stabilizer.inCombat());
 
-        source.observation = survival(17.0f, sinceHit, 2, 6.0);
+        source.observation = survival(17.0f, sinceHit, 2, 6.0, 2);
         ContextSnapshot fighting = adapter.capture().orElseThrow();
         assertEquals(2, fighting.nearbyHostileCount());
-        assertTrue(fighting.hostileWithin(16.0));
+        assertEquals(2, fighting.countingAggroMobCount());
         assertEquals(clock.millis(), fighting.lastDamageTakenMillis());
 
         var tick = stabilizer.tick(fighting);
@@ -81,17 +81,17 @@ class ClientSurvivalCombatRegressionTest {
         FakeSource source = new FakeSource();
         ClientContextAdapter adapter = new ClientContextAdapter(source, clock);
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
-        source.observation = survival(17.0f, memory.millisSinceDamageTaken(3_000L), 2, 6.0);
+        source.observation = survival(17.0f, memory.millisSinceDamageTaken(3_000L), 2, 6.0, 2);
         stabilizer.tick(adapter.capture().orElseThrow());
-        source.observation = survival(17.0f, memory.millisSinceDamageTaken(3_000L), 2, 6.0);
+        source.observation = survival(17.0f, memory.millisSinceDamageTaken(3_000L), 2, 6.0, 2);
         stabilizer.tick(adapter.capture().orElseThrow());
         assertTrue(stabilizer.inCombat());
 
-        source.observation = survival(17.0f, -1L, 0, Double.POSITIVE_INFINITY);
-        hold(stabilizer, clock, adapter, 7_000L);
+        source.observation = survival(17.0f, -1L, 0, Double.POSITIVE_INFINITY, 0);
+        hold(stabilizer, clock, adapter, 4_900L);
         assertTrue(stabilizer.inCombat());
 
-        hold(stabilizer, clock, adapter, 1_000L);
+        hold(stabilizer, clock, adapter, 100L);
         assertFalse(stabilizer.inCombat());
     }
 
@@ -102,18 +102,18 @@ class ClientSurvivalCombatRegressionTest {
         FakeSource source = new FakeSource();
         ClientContextAdapter adapter = new ClientContextAdapter(source, clock);
         ContextStabilizer stabilizer = new ContextStabilizer(clock, new Random(SEED));
-        source.observation = survival(20.0f, -1L, 0, Double.POSITIVE_INFINITY);
+        source.observation = survival(20.0f, -1L, 0, Double.POSITIVE_INFINITY, 0);
         stabilizer.tick(adapter.capture().orElseThrow());
 
-        source.observation = survival(17.0f, 0L, 2, 6.0);
+        source.observation = survival(17.0f, 0L, 2, 6.0, 2);
         stabilizer.tick(adapter.capture().orElseThrow());
         assertTrue(stabilizer.inCombat());
 
-        source.observation = survival(17.0f, -1L, 0, Double.POSITIVE_INFINITY);
-        hold(stabilizer, clock, adapter, 7_000L);
+        source.observation = survival(17.0f, -1L, 0, Double.POSITIVE_INFINITY, 0);
+        hold(stabilizer, clock, adapter, 4_900L);
         assertTrue(stabilizer.inCombat());
 
-        hold(stabilizer, clock, adapter, 1_000L);
+        hold(stabilizer, clock, adapter, 100L);
         assertFalse(stabilizer.inCombat());
     }
 
@@ -149,7 +149,11 @@ class ClientSurvivalCombatRegressionTest {
     }
 
     private static RawClientObservation survival(
-            float health, long timeSinceLastDamage, int hostiles, double nearest) {
+            float health,
+            long timeSinceLastDamage,
+            int hostiles,
+            double nearest,
+            int countingAggro) {
         return new RawClientObservation(
                 true,
                 "minecraft:overworld",
@@ -182,7 +186,9 @@ class ClientSurvivalCombatRegressionTest {
                 "none",
                 false,
                 false,
-                false);
+                false,
+                0,
+                countingAggro);
     }
 
     private static final class FakeSource implements ClientContextSource {

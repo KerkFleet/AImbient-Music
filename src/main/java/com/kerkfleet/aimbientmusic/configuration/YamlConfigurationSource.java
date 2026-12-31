@@ -509,6 +509,7 @@ public final class YamlConfigurationSource implements ConfigurationSource {
                 "boss_proximity_radius_blocks",
                 "generation_wait_seconds",
                 "min_play_seconds",
+                "min_play_migrated",
                 "loop_cap",
                 "reentry_cooldown_seconds",
                 "marathon_seconds",

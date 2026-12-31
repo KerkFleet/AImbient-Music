@@ -45,7 +45,9 @@ music_system:
       # Seconds to wait for a combat generation before falling back to a saved track
       generation_wait_seconds: 8.0
       # Combat minimum play floor in seconds, 15.0-45.0
-      min_play_seconds: 25.0
+      min_play_seconds: 15.0
+      # True after the one-time min-play default migration.
+      min_play_migrated: false
       # Full plays of one looping combat or boss track before rotation, 1-10
       loop_cap: 3
       # Seconds after combat music ends before another non-boss combat start, 45.0-60.0

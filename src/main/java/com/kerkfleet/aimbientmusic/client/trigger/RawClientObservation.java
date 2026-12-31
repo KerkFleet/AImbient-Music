@@ -50,6 +50,7 @@ import com.kerkfleet.aimbientmusic.domain.models.ContextFingerprint;
  * @param freezing              freezing in powder snow
  * @param moonPhase             {@code level.getMoonPhase()} value
  * @param visibleHostileCountWithin12 visible Enemy count within 12 blocks
+ * @param countingAggroMobCount       counting engaged-aggro mob count
  */
 public record RawClientObservation(
         boolean playerAndLevelPresent,
@@ -91,7 +92,8 @@ public record RawClientObservation(
         boolean onFire,
         boolean freezing,
         int moonPhase,
-        int visibleHostileCountWithin12) {
+        int visibleHostileCountWithin12,
+        int countingAggroMobCount) {
 
     /**
      * Copies collections and fills safe defaults for missing identity fields.
@@ -110,6 +112,9 @@ public record RawClientObservation(
         }
         if (visibleHostileCountWithin12 < 0) {
             visibleHostileCountWithin12 = 0;
+        }
+        if (countingAggroMobCount < 0) {
+            countingAggroMobCount = 0;
         }
         if (nearbyVillagerCount < 0) {
             nearbyVillagerCount = 0;
@@ -270,6 +275,7 @@ public record RawClientObservation(
                 false,
                 false,
                 0,
+                0,
                 0);
     }
 
@@ -350,7 +356,178 @@ public record RawClientObservation(
                 false,
                 false,
                 0,
-                visibleHostileCountWithin12);
+                visibleHostileCountWithin12,
+                0);
+    }
+
+    /**
+     * Builds an observation with settlement signals and a visible-hostile count.
+     */
+    public RawClientObservation(
+            boolean playerAndLevelPresent,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            long gameTime,
+            boolean raining,
+            boolean thundering,
+            float biomeTemperature,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            float maxHealth,
+            long timeSinceLastDamage,
+            long timeSinceLastAttack,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused,
+            String environment,
+            String bossEntityId,
+            String biomePrecipitation,
+            boolean highAltitude,
+            boolean sheltered,
+            boolean deepUnderground,
+            int nearbyVillagerCount,
+            boolean raidActive,
+            boolean eyesInWater,
+            int airSupply,
+            boolean onFire,
+            boolean freezing,
+            int moonPhase,
+            int visibleHostileCountWithin12) {
+        this(
+                playerAndLevelPresent,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                gameTime,
+                raining,
+                thundering,
+                biomeTemperature,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                maxHealth,
+                timeSinceLastDamage,
+                timeSinceLastAttack,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                environment,
+                bossEntityId,
+                biomePrecipitation,
+                highAltitude,
+                sheltered,
+                deepUnderground,
+                nearbyVillagerCount,
+                raidActive,
+                eyesInWater,
+                airSupply,
+                onFire,
+                freezing,
+                moonPhase,
+                visibleHostileCountWithin12,
+                0);
+    }
+
+    /**
+     * Builds an observation with a visible-hostile count and counting-aggro count.
+     */
+    public RawClientObservation(
+            boolean playerAndLevelPresent,
+            String dimension,
+            String biomeId,
+            Set<String> biomeTags,
+            int y,
+            int skyLight,
+            boolean canSeeSky,
+            boolean underground,
+            long gameTime,
+            boolean raining,
+            boolean thundering,
+            float biomeTemperature,
+            String activity,
+            boolean elytraFlying,
+            boolean mounted,
+            float health,
+            float maxHealth,
+            long timeSinceLastDamage,
+            long timeSinceLastAttack,
+            int nearbyHostileCount,
+            double nearestHostileDistance,
+            boolean bossBarVisible,
+            boolean nearbyBossEntity,
+            List<StructureSighting> structures,
+            boolean structureDataAvailable,
+            boolean paused,
+            String environment,
+            String bossEntityId,
+            String biomePrecipitation,
+            boolean highAltitude,
+            boolean sheltered,
+            boolean deepUnderground,
+            int visibleHostileCountWithin12,
+            int countingAggroMobCount) {
+        this(
+                playerAndLevelPresent,
+                dimension,
+                biomeId,
+                biomeTags,
+                y,
+                skyLight,
+                canSeeSky,
+                underground,
+                gameTime,
+                raining,
+                thundering,
+                biomeTemperature,
+                activity,
+                elytraFlying,
+                mounted,
+                health,
+                maxHealth,
+                timeSinceLastDamage,
+                timeSinceLastAttack,
+                nearbyHostileCount,
+                nearestHostileDistance,
+                bossBarVisible,
+                nearbyBossEntity,
+                structures,
+                structureDataAvailable,
+                paused,
+                environment,
+                bossEntityId,
+                biomePrecipitation,
+                highAltitude,
+                sheltered,
+                deepUnderground,
+                0,
+                false,
+                false,
+                300,
+                false,
+                false,
+                0,
+                visibleHostileCountWithin12,
+                countingAggroMobCount);
     }
 
     /**
