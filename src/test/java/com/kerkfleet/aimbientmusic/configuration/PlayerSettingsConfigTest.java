@@ -37,6 +37,7 @@ class PlayerSettingsConfigTest {
     @BeforeEach
     void setUp() throws IOException {
         PlayerSettings.resetOldPipelineLogForTests();
+        PlayerSettings.resetCombatIntensityWarnForTests();
         configFile = tempDir.resolve("aimbient-music.yml");
         defaultsFile = tempDir.resolve("music-config-defaults.yml");
         copyBundledDefaults(defaultsFile);
@@ -59,12 +60,14 @@ class PlayerSettingsConfigTest {
         assertEquals(MusicFrequency.BALANCED, settings.musicFrequency());
         assertEquals(TrackLengthPreference.DYNAMIC, settings.trackLength());
         assertEquals(100, settings.generationFrequency());
+        assertEquals("normal", settings.combatIntensity());
         assertTrue(settings.enabled());
         assertTrue(settings.requestsGeneration());
         assertEquals(Boolean.TRUE, configManager.getConfig(MusicConfigDefaults.Player.ENABLED));
         assertEquals("balanced", configManager.getConfig(MusicConfigDefaults.Player.MUSIC_FREQUENCY));
         assertEquals("dynamic", configManager.getConfig(MusicConfigDefaults.Player.TRACK_LENGTH));
         assertEquals(100, configManager.getConfig(MusicConfigDefaults.Player.GENERATION_FREQUENCY));
+        assertEquals("normal", configManager.getConfig(MusicConfigDefaults.Player.COMBAT_INTENSITY));
     }
 
     @Test
@@ -76,6 +79,7 @@ class PlayerSettingsConfigTest {
                     music_frequency: sparse
                     track_length: long
                     generation_frequency: 37
+                    combat_intensity: high
                 """);
         configManager = newManager();
 
@@ -84,6 +88,7 @@ class PlayerSettingsConfigTest {
         assertEquals(MusicFrequency.SPARSE, settings.musicFrequency());
         assertEquals(TrackLengthPreference.LONG, settings.trackLength());
         assertEquals(37, settings.generationFrequency());
+        assertEquals("high", settings.combatIntensity());
     }
 
     @Test
@@ -95,6 +100,7 @@ class PlayerSettingsConfigTest {
                     music_frequency: loud
                     track_length: tiny
                     generation_frequency: 150
+                    combat_intensity: loud
                 """);
         configManager = newManager();
 
@@ -103,6 +109,7 @@ class PlayerSettingsConfigTest {
         assertEquals(MusicFrequency.BALANCED, settings.musicFrequency());
         assertEquals(TrackLengthPreference.DYNAMIC, settings.trackLength());
         assertEquals(100, settings.generationFrequency());
+        assertEquals("normal", settings.combatIntensity());
     }
 
     @Test
@@ -130,10 +137,12 @@ class PlayerSettingsConfigTest {
         PlayerSettings afterFrequency = PlayerSettings.cycleMusicFrequency(configManager);
         PlayerSettings afterLength = PlayerSettings.cycleTrackLength(configManager);
         PlayerSettings afterGeneration = PlayerSettings.cycleGenerationFrequency(configManager);
+        PlayerSettings afterIntensity = PlayerSettings.cycleCombatIntensity(configManager);
 
         assertEquals(MusicFrequency.FREQUENT, afterFrequency.musicFrequency());
         assertEquals(TrackLengthPreference.LONG, afterLength.trackLength());
         assertEquals(0, afterGeneration.generationFrequency());
+        assertEquals("high", afterIntensity.combatIntensity());
 
         configManager.shutdown();
         configManager = newManager();
@@ -142,6 +151,7 @@ class PlayerSettingsConfigTest {
         assertEquals(MusicFrequency.FREQUENT, reloaded.musicFrequency());
         assertEquals(TrackLengthPreference.LONG, reloaded.trackLength());
         assertEquals(0, reloaded.generationFrequency());
+        assertEquals("high", reloaded.combatIntensity());
         assertFalse(reloaded.requestsGeneration());
     }
 

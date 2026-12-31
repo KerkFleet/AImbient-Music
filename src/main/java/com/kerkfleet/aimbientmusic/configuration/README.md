@@ -16,7 +16,9 @@
 The bundled defaults write these sections to `config/aimbient-music.yml`:
 
 ### `music_system.player_settings`
-- `enabled`, `music_frequency`, `track_length`, `generation_frequency`
+- `enabled`, `music_frequency`, `track_length`, `generation_frequency`, `combat_intensity`
+
+`music_system.player_settings.combat_intensity` is `low`, `normal`, or `high` (default `normal`). Missing or invalid values use `normal`. Combat music starts when at least one row is met: counting aggro mobs 4+/3+/2+, one basic mob engaged 12/10/8 s, one tough mob engaged 6 s at every intensity, or mob damage within 5 s of 8/6/4 HP (Low/Normal/High). Each mob timer resets when that mob stops counting. A mid-fight change applies at the next combat decision.
 
 ### `music_system.audio`
 - Volume master and playback fade, crossfade, and duck settings

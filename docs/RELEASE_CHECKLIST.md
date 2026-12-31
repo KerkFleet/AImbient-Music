@@ -14,6 +14,17 @@ On the first client launch the mod writes **`config/aimbient-music.yml`**.
 
 The values in that file come from the defaults bundled inside the jar (`music-config-defaults.yml` on the classpath). They do not come from a `src/main/resources` path in a source checkout. Edit `config/aimbient-music.yml` to change behavior. If the bundled defaults cannot be read, the game still starts and the mod uses its built-in fallbacks.
 
+**Combat Intensity** — `music_system.player_settings.combat_intensity`: `low`, `normal`, or `high` (default `normal`). Missing or invalid values use `normal`. The status screen cycle button changes and saves this value. Combat music starts when combat is active and at least one row of this table is met:
+
+| Condition | Low | Normal | High |
+| --- | --- | --- | --- |
+| Counting aggro mobs | 4+ | 3+ | 2+ |
+| One basic mob engaged | 12 s | 10 s | 8 s |
+| One tough mob engaged | 6 s | 6 s | 6 s |
+| Mob damage within 5 s | 8 HP | 6 HP | 4 HP |
+
+A tough mob needs 6 s of continuous engagement at every intensity, unless another row is met first. Each mob has its own timer. That timer resets when the mob stops counting. Changing Combat Intensity during a fight applies at the next combat decision and does not cut current combat music.
+
 ## Local tracks
 
 Put your own audio under the config directory, in **`config/aimbient-music/tracks`**.

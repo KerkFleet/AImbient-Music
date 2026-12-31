@@ -46,6 +46,7 @@
     "aimbientmusic.status.musicFrequency": "Music Frequency: %s",
     "aimbientmusic.status.trackLength": "Track Length: %s",
     "aimbientmusic.status.generationFrequency": "Generation Frequency: %s%%",
+    "aimbientmusic.status.combatIntensity": "Combat Intensity: %s",
     "aimbientmusic.status.byokHourlyCap": "BYOK generation: hourly cap reached",
     "aimbientmusic.status.byokPaused": "BYOK generation: paused after repeated failures",
     "aimbientmusic.status.hostedRateLimited": "Hosted generation: rate limited",

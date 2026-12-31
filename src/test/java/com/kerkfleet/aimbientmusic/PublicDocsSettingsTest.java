@@ -54,6 +54,7 @@ class PublicDocsSettingsTest {
             "music_system.audio.playback.fade_in_duration",
             "auto",
             "music_system.player_settings.generation_frequency",
+            "music_system.player_settings.combat_intensity",
             "music_system.player_settings.music_frequency",
             "sparse",
             "balanced",
