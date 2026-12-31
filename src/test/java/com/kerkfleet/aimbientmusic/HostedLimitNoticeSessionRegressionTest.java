@@ -57,7 +57,7 @@ class HostedLimitNoticeSessionRegressionTest {
     Path tempDir;
 
     @Test
-    @DisplayName("Leave and rejoin after 429 or 402 does not reprint a stale notice; a fresh trip posts once")
+    @DisplayName("Leave and rejoin after 429 or 402 does not reprint a notice in the same game session")
     void leaveAndRejoinDoesNotReprintStaleLimitNotice() throws Exception {
         try (HostedSessionServer server = HostedSessionServer.start()) {
             writeHostedConfig(server);
@@ -74,7 +74,6 @@ class HostedLimitNoticeSessionRegressionTest {
                 assertEquals(List.of(HostedLimitNotice.RATE_LIMITED_KEY), sink.keys);
 
                 manager.onClientSessionEnded();
-                notice.reset();
                 notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
                 assertEquals(1, sink.keys.size(), "rejoin must not reprint a stale rate-limit notice");
                 assertFalse(manager.hostedRateLimited());
@@ -88,13 +87,10 @@ class HostedLimitNoticeSessionRegressionTest {
                 assertTrue(manager.hostedRateLimited());
                 notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
                 notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
-                assertEquals(
-                        List.of(HostedLimitNotice.RATE_LIMITED_KEY, HostedLimitNotice.RATE_LIMITED_KEY),
-                        sink.keys);
+                assertEquals(List.of(HostedLimitNotice.RATE_LIMITED_KEY), sink.keys);
                 assertEquals(2, server.generateRequests.get());
 
                 manager.onClientSessionEnded();
-                notice.reset();
                 server.generateStatus = 402;
                 server.generateBody = """
                         {"schema_version":1,"error":"spend_cap_reached","message":"spend cap reached"}
@@ -111,21 +107,19 @@ class HostedLimitNoticeSessionRegressionTest {
                 assertEquals(
                         List.of(
                                 HostedLimitNotice.RATE_LIMITED_KEY,
-                                HostedLimitNotice.RATE_LIMITED_KEY,
                                 HostedLimitNotice.SPEND_CAP_KEY),
                         sink.keys);
 
                 manager.onClientSessionEnded();
-                notice.reset();
                 notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
-                assertEquals(3, sink.keys.size(), "rejoin must not reprint a stale spend-cap notice");
+                assertEquals(2, sink.keys.size(), "rejoin must not reprint a stale spend-cap notice");
                 assertFalse(manager.hostedSpendCapReached());
                 assertEquals(3, server.generateRequests.get());
 
                 server.capped.set(false);
                 startAndAwaitGeneration(manager);
                 notice.observe(manager.hostedRateLimited(), manager.hostedSpendCapReached(), sink);
-                assertEquals(3, sink.keys.size());
+                assertEquals(2, sink.keys.size());
                 server.capped.set(true);
                 manager.generation().requestAsync(canonicalRequest(), "req-cap-fresh");
                 awaitGenerate(manager, "req-cap-fresh");
@@ -138,8 +132,6 @@ class HostedLimitNoticeSessionRegressionTest {
                 assertEquals(
                         List.of(
                                 HostedLimitNotice.RATE_LIMITED_KEY,
-                                HostedLimitNotice.RATE_LIMITED_KEY,
-                                HostedLimitNotice.SPEND_CAP_KEY,
                                 HostedLimitNotice.SPEND_CAP_KEY),
                         sink.keys);
                 assertEquals(4, server.generateRequests.get());
