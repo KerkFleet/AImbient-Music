@@ -86,6 +86,8 @@
             <Class name="com.kerkfleet.aimbientmusic.HostedSignOutTest"/>
             <Class name="com.kerkfleet.aimbientmusic.client.gui.AccountSignInAccountStatusTest"/>
             <Class name="com.kerkfleet.aimbientmusic.LibraryIndexIdleMenuRegressionTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.ToggleHotkeyTest"/>
+            <Class name="com.kerkfleet.aimbientmusic.ToggleHotkeyTest$Harness"/>
         </Or>
         <Bug pattern="PREDICTABLE_RANDOM"/>
     </Match>

@@ -6,7 +6,7 @@ import net.minecraft.client.KeyMapping;
 
 /**
  * Rebindable AImbient Music keys in the AImbient Music Controls category.
- * Toggle and flag mappings are registered here. Their actions land later.
+ * Toggle is handled in-world. The flag mapping is registered here; its action lands later.
  * {@code OPEN_STATUS} keeps {@code key.aimbientmusic.open_status} so saved
  * player bindings survive the default change from unbound to F8.
  */
