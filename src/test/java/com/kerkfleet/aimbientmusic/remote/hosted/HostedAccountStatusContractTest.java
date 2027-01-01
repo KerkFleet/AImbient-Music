@@ -342,13 +342,13 @@ class HostedAccountStatusContractTest {
     }
 
     @Test
-    @DisplayName("A delayed older status response must not restore a cleared spend cap")
-    void delayedOlderStatusDoesNotRestoreClearedSpendCap() throws Exception {
+    @DisplayName("Overlapping forced refreshes share one request and keep the later spend-cap state")
+    void overlappingForcedRefreshSharesOneRequest() throws Exception {
         try (HostedHttpFixture server = HostedHttpFixture.start()) {
             AtomicBoolean capped = new AtomicBoolean(false);
             AtomicInteger statusCalls = new AtomicInteger();
-            CountDownLatch staleStarted = new CountDownLatch(1);
-            CountDownLatch releaseStale = new CountDownLatch(1);
+            CountDownLatch refreshStarted = new CountDownLatch(1);
+            CountDownLatch releaseRefresh = new CountDownLatch(1);
             server.on("/v1/account/status", exchange -> {
                 int call = statusCalls.incrementAndGet();
                 boolean allowed = !capped.get();
@@ -364,8 +364,8 @@ class HostedAccountStatusContractTest {
                                 }
                                 """.formatted(server.url("/pass.json"));
                 if (call == 2) {
-                    staleStarted.countDown();
-                    awaitLatch(releaseStale);
+                    refreshStarted.countDown();
+                    awaitLatch(releaseRefresh);
                 }
                 HostedHttpFixture.write(
                         exchange, 200, "application/json", HostedHttpFixture.utf8(body), null);
@@ -377,21 +377,18 @@ class HostedAccountStatusContractTest {
             try {
                 client.startSession().orTimeout(5, TimeUnit.SECONDS).join();
                 capped.set(true);
-                CompletableFuture<HostedAccountSnapshot> stale = client.refreshAfterPaymentRequired();
-                assertTrue(staleStarted.await(5, TimeUnit.SECONDS));
-                capped.set(false);
-                HostedAccountSnapshot latest = client.refreshAfterPaymentRequired()
-                        .orTimeout(5, TimeUnit.SECONDS)
-                        .join();
-                assertTrue(latest.generationAllowed());
-                releaseStale.countDown();
-                stale.orTimeout(5, TimeUnit.SECONDS).join();
-                assertTrue(
-                        client.snapshot().generationAllowed(),
-                        "a delayed older status body must not clamp generation again");
-                assertFalse(EffectiveGenerationClamp.mustClamp(client.snapshot()));
+                CompletableFuture<HostedAccountSnapshot> first = client.refreshAfterPaymentRequired();
+                assertTrue(refreshStarted.await(5, TimeUnit.SECONDS));
+                CompletableFuture<HostedAccountSnapshot> overlapping =
+                        client.refreshAfterPaymentRequired();
+                releaseRefresh.countDown();
+                HostedAccountSnapshot latest = first.orTimeout(5, TimeUnit.SECONDS).join();
+                overlapping.orTimeout(5, TimeUnit.SECONDS).join();
+                assertEquals(2, statusCalls.get());
+                assertFalse(latest.generationAllowed());
+                assertTrue(EffectiveGenerationClamp.mustClamp(client.snapshot()));
             } finally {
-                releaseStale.countDown();
+                releaseRefresh.countDown();
                 transport.close();
             }
         }

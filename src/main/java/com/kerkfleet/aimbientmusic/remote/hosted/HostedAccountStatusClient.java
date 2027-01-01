@@ -2,8 +2,10 @@ package com.kerkfleet.aimbientmusic.remote.hosted;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
@@ -28,11 +30,16 @@ import com.kerkfleet.aimbientmusic.remote.catalog.CatalogParse;
  * Hosted {@code GET /v1/account/status} client and Library Pass catalog resolver.
  *
  * Status is refreshed on session start, at most every 15 minutes, and after
- * {@code 402}. Unknown JSON fields are ignored by the {@code v1} codec.
+ * {@code 402}. HTTP {@code 503} records a capped cooldown. Unknown JSON fields
+ * are ignored by the {@code v1} codec.
  */
 public final class HostedAccountStatusClient {
 
     static final long REFRESH_INTERVAL_MS = TimeUnit.MINUTES.toMillis(15);
+    static final long STATUS_BACKOFF_CAP_MS = 300_000L;
+    private static final long[] STATUS_BACKOFF_MS = {
+        2_000L, 4_000L, 8_000L, 16_000L, 32_000L, 64_000L, 128_000L, 256_000L, STATUS_BACKOFF_CAP_MS
+    };
 
     private static final Logger LOGGER = LogManager.getLogger(HostedAccountStatusClient.class);
 
@@ -40,12 +47,16 @@ public final class HostedAccountStatusClient {
     private final URI serverUrl;
     private final String token;
     private final LongSupplier nanoTime;
+    private final Clock wallClock;
 
     private HostedAccountSnapshot snapshot = HostedAccountSnapshot.unauthenticated();
     private Long lastRefreshNanos;
     private boolean started;
     private long refreshSeq;
     private long appliedSeq;
+    private int statusFailures;
+    private Long cooldownUntilNanos;
+    private CompletableFuture<HostedAccountSnapshot> inFlight;
     private volatile SessionErrorHub sessionErrors;
 
     /**
@@ -56,10 +67,27 @@ public final class HostedAccountStatusClient {
      */
     public HostedAccountStatusClient(
             RemoteHttpTransport transport, URI serverUrl, String token, LongSupplier nanoTime) {
+        this(transport, serverUrl, token, nanoTime, Clock.systemUTC());
+    }
+
+    /**
+     * @param transport HTTP transport
+     * @param serverUrl hosted API base URL
+     * @param token     hosted account token, or blank for Free Music Pack
+     * @param nanoTime  monotonic nanosecond clock
+     * @param wallClock wall clock for HTTP-date {@code Retry-After}
+     */
+    public HostedAccountStatusClient(
+            RemoteHttpTransport transport,
+            URI serverUrl,
+            String token,
+            LongSupplier nanoTime,
+            Clock wallClock) {
         this.transport = Objects.requireNonNull(transport, "transport cannot be null");
         this.serverUrl = Objects.requireNonNull(serverUrl, "serverUrl cannot be null");
         this.token = token == null ? "" : token;
         this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime cannot be null");
+        this.wallClock = Objects.requireNonNull(wallClock, "wallClock cannot be null");
         if (this.token.isBlank()) {
             this.snapshot = HostedAccountSnapshot.unauthenticated();
         }
@@ -175,18 +203,53 @@ public final class HostedAccountStatusClient {
             return CompletableFuture.completedFuture(snapshot());
         }
         final long seq;
+        final CompletableFuture<HostedAccountSnapshot> pending;
         synchronized (this) {
+            if (inFlight != null) {
+                return inFlight;
+            }
+            if (withinCooldown()) {
+                return CompletableFuture.completedFuture(snapshot);
+            }
             if (!force && started && withinRefreshWindow()) {
                 return CompletableFuture.completedFuture(snapshot);
             }
             seq = ++refreshSeq;
+            pending = new CompletableFuture<>();
+            inFlight = pending;
         }
         RemoteRequest request = RemoteRequest.get(
                 HostedUris.accountStatus(serverUrl), RemoteLimits.CATALOG_JSON_MAX_BYTES)
                 .withBearerToken(token);
-        return transport.send(request).handleAsync(
-                (response, error) -> finishStatus(seq, response, error),
+        transport.send(request).whenCompleteAsync(
+                (response, error) -> completeRefresh(pending, seq, response, error),
                 transport::execute);
+        return pending;
+    }
+
+    private void completeRefresh(
+            CompletableFuture<HostedAccountSnapshot> pending,
+            long seq,
+            RemoteResponse response,
+            Throwable error) {
+        HostedAccountSnapshot result = null;
+        RuntimeException failure = null;
+        try {
+            result = finishStatus(seq, response, error);
+        } catch (RuntimeException ex) {
+            failure = ex;
+        } finally {
+            synchronized (this) {
+                if (inFlight == pending) {
+                    inFlight = null;
+                }
+            }
+        }
+        if (failure != null) {
+            pending.completeExceptionally(failure);
+            return;
+        }
+        pending.complete(result);
     }
 
     private HostedAccountSnapshot finishStatus(long seq, RemoteResponse response, Throwable error) {
@@ -207,6 +270,11 @@ public final class HostedAccountStatusClient {
                 hub.markHostedSignInExpired();
             }
             return invalid;
+        }
+        if (status == 503) {
+            LOGGER.debug("Hosted account status returned HTTP {}", Integer.valueOf(status));
+            recordServiceUnavailable(seq, response.retryAfter());
+            return snapshot();
         }
         if (status < 200 || status >= 300) {
             LOGGER.debug("Hosted account status returned HTTP {}", Integer.valueOf(status));
@@ -299,6 +367,8 @@ public final class HostedAccountStatusClient {
         appliedSeq = seq;
         lastRefreshNanos = Long.valueOf(nanoTime.getAsLong());
         started = true;
+        statusFailures = 0;
+        cooldownUntilNanos = null;
         SessionErrorHub hub = sessionErrors;
         if (hub != null) {
             hub.observeLibraryPass(stored.usesLibraryPassCatalog(), stored.tokenInvalid());
@@ -312,5 +382,45 @@ public final class HostedAccountStatusClient {
         }
         long elapsedMs = TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - lastRefreshNanos.longValue());
         return elapsedMs >= 0L && elapsedMs < REFRESH_INTERVAL_MS;
+    }
+
+    private synchronized boolean withinCooldown() {
+        if (cooldownUntilNanos == null) {
+            return false;
+        }
+        return nanoTime.getAsLong() < cooldownUntilNanos.longValue();
+    }
+
+    private synchronized void recordServiceUnavailable(long seq, String retryAfter) {
+        if (seq <= appliedSeq) {
+            return;
+        }
+        appliedSeq = seq;
+        statusFailures++;
+        long backoffMs = backoffDelayMs(statusFailures);
+        OptionalLong hintMs = HostedRetryAfter.validDelayMs(retryAfter, wallClock);
+        long waitMs = hintMs.isPresent() ? Math.max(backoffMs, hintMs.getAsLong()) : backoffMs;
+        cooldownUntilNanos = Long.valueOf(saturatingDeadlineNanos(nanoTime.getAsLong(), waitMs));
+    }
+
+    static long backoffDelayMs(int failures) {
+        if (failures <= 0) {
+            return 0L;
+        }
+        int index = Math.min(failures, STATUS_BACKOFF_MS.length) - 1;
+        return STATUS_BACKOFF_MS[index];
+    }
+
+    static long saturatingDeadlineNanos(long nowNanos, long waitMs) {
+        if (waitMs <= 0L) {
+            return nowNanos;
+        }
+        long waitNanos = waitMs > Long.MAX_VALUE / 1_000_000L
+                ? Long.MAX_VALUE
+                : TimeUnit.MILLISECONDS.toNanos(waitMs);
+        if (nowNanos > Long.MAX_VALUE - waitNanos) {
+            return Long.MAX_VALUE;
+        }
+        return nowNanos + waitNanos;
     }
 }
