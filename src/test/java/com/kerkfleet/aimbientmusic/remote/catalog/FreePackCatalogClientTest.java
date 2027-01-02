@@ -219,7 +219,7 @@ class FreePackCatalogClientTest {
                 assertFalse(client.cachingEnabled());
                 assertFalse(Files.exists(cacheFile));
                 assertEquals(1, logs.warnCount());
-                assertTrue(logs.joined().contains("catalog caching disabled"));
+                assertTrue(logs.joined().contains("Creator-Funded Catalog caching disabled"));
             } finally {
                 transport.close();
             }

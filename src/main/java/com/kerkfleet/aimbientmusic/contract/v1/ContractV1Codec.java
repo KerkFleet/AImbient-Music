@@ -77,7 +77,7 @@ public final class ContractV1Codec {
     /**
      * Serializes a catalog document.
      *
-     * @param catalog catalog
+     * @param catalog document to serialize
      * @return JSON text
      */
     public static String writeCatalog(CatalogV1 catalog) {
