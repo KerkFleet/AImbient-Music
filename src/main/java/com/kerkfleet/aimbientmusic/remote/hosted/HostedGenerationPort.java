@@ -107,7 +107,8 @@ public final class HostedGenerationPort implements GenerationPort, AutoCloseable
         this.token = token == null ? "" : token;
         this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime cannot be null");
         this.wallClock = Objects.requireNonNull(wallClock, "wallClock cannot be null");
-        this.accounts = new HostedAccountStatusClient(transport, serverUrl, this.token, nanoTime);
+        this.accounts = new HostedAccountStatusClient(
+                transport, serverUrl, this.token, nanoTime, wallClock);
         this.store = new HostedTrackStore(tracksDirectory);
         this.library = library;
         this.backoff = new RemoteBackoff(nanoTime);
