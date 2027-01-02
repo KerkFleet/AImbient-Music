@@ -10,8 +10,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,12 +46,14 @@ class FreePackCatalogClientLogRenameTest {
             "Free Music Pack catalog caching disabled"
     };
     private static final String[] NEW_LOG_LINES = {
-            "Creator-Funded Catalog catalog returned HTTP",
-            "Creator-Funded Catalog catalog body was not usable",
-            "Ignoring unreadable Creator-Funded Catalog catalog cache",
-            "Could not read Creator-Funded Catalog catalog cache",
-            "Creator-Funded Catalog catalog caching disabled"
+            "Creator-Funded Catalog returned HTTP",
+            "Creator-Funded Catalog response body was not usable",
+            "Ignoring unreadable Creator-Funded Catalog cache",
+            "Could not read Creator-Funded Catalog cache",
+            "Creator-Funded Catalog caching disabled"
     };
+    private static final Path SRC_MAIN = Path.of("src/main");
+    private static final String DOUBLED_CATALOG = "catalog catalog";
 
     @TempDir
     Path tempDir;
@@ -99,17 +105,45 @@ class FreePackCatalogClientLogRenameTest {
                 + "; config directory is not writable\")"), cacheSource);
 
         String httpLogs = captureHttpStatusAndUnusableBodyLogs();
-        assertLoggedNewName(httpLogs, NEW_LOG_LINES[0] + " 503");
-        assertLoggedNewName(httpLogs, NEW_LOG_LINES[1]);
+        assertLoggedNewName(httpLogs, "DEBUG:" + NEW_LOG_LINES[0] + " 503");
+        assertLoggedNewName(httpLogs, "DEBUG:" + NEW_LOG_LINES[1]);
 
         String unreadableLogs = captureUnreadableCacheLogs();
-        assertLoggedNewName(unreadableLogs, NEW_LOG_LINES[2]);
+        assertLoggedNewName(unreadableLogs, "DEBUG:" + NEW_LOG_LINES[2]);
 
         if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             String unreadLogs = captureUnreadableFileLogs();
-            assertLoggedNewName(unreadLogs, NEW_LOG_LINES[3]);
+            assertLoggedNewName(unreadLogs, "DEBUG:" + NEW_LOG_LINES[3]);
             String readOnlyLogs = captureReadOnlyCacheLogs();
-            assertLoggedNewName(readOnlyLogs, NEW_LOG_LINES[4]);
+            assertLoggedNewName(readOnlyLogs, "WARN:" + NEW_LOG_LINES[4]);
+        }
+    }
+
+    @Test
+    @DisplayName("src/main has no case-insensitive doubled catalog catalog wording")
+    void srcMainHasNoDoubledCatalogWording() throws Exception {
+        List<String> hits = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(SRC_MAIN)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                String text = Files.readString(file, StandardCharsets.UTF_8);
+                if (text.toLowerCase(Locale.ROOT).contains(DOUBLED_CATALOG)) {
+                    hits.add(file.toString());
+                }
+            }
+        }
+        assertTrue(hits.isEmpty(), "doubled catalog wording remains: " + hits);
+    }
+
+    @Test
+    @DisplayName("src/main catalog logs no longer say Free Music Pack")
+    void srcMainCatalogLogsOmitOldFreeMusicPackText() throws Exception {
+        String clientSource = Files.readString(CLIENT);
+        String cacheSource = Files.readString(CACHE);
+        assertFalse(clientSource.contains(OLD_PHRASE), clientSource);
+        assertFalse(cacheSource.contains(OLD_PHRASE), cacheSource);
+        for (String oldLine : OLD_LOG_LINES) {
+            assertFalse(clientSource.contains(oldLine), clientSource);
+            assertFalse(cacheSource.contains(oldLine), cacheSource);
         }
     }
 

@@ -142,12 +142,12 @@ public final class FreePackCatalogClient {
             return keepCachedAfterNotModified();
         }
         if (status < 200 || status >= 300) {
-            LOGGER.debug("Creator-Funded Catalog catalog returned HTTP {}", Integer.valueOf(status));
+            LOGGER.debug("Creator-Funded Catalog returned HTTP {}", Integer.valueOf(status));
             return currentOrOffline();
         }
         Optional<CatalogV1> parsed = CatalogParse.parse(response.body());
         if (parsed.isEmpty()) {
-            LOGGER.debug("Creator-Funded Catalog catalog body was not usable");
+            LOGGER.debug("Creator-Funded Catalog response body was not usable");
             return currentOrOffline();
         }
         return storeSuccess(parsed.get(), response.etag());
